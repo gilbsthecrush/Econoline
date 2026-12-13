@@ -254,7 +254,10 @@ Each of these is behaviour real economies show, not a cap on outcomes. Each has 
 | A good nobody sells is bid up as people go without; the CPI counts only prices paid | shadow prices signal scarcity; statistics measure transactions | built in |
 | Shortages let prices run past the usual markup | scarcity pricing | built in |
 | Banks price start-up loans from their own failure record | credit tightens after waves of failures | built in |
-| Towns in a slump borrow from the bank's spare reserves and repay in good times | automatic fiscal stabilisers | `publicBorrowing` (on), `borrowAboveUnemploymentBp` (800) |
+| Towns in a slump borrow from the bank's spare reserves, only enough to keep about a month of spending in hand, and repay in good times; while the nation owes, surpluses (town and national) go to repaying it before any rebate or grant | automatic fiscal stabilisers; debt is paid down in booms rather than rolled over forever | `publicBorrowing` (on), `borrowAboveUnemploymentBp` (800) |
+| Merchants act on reported shortages: they expect up to half again the going price where buyers go without, and price against the cheapest seller already in town | arbitrage on news of scarcity; competition among sellers | none |
+| Where goods sit unsold, the going price is the cheapest offer; a scarcity bid never exceeds a day's pay for one unit | a bid is limited by what buyers can pay | none |
+| Mines, wells, fisheries and woodlots with a deposit stay where the deposit is; other know-how spreads across a nation | resources are local | `canBuild` |
 | Idle adults grow some staple food at home | home production as a fallback | `subsistence` |
 
 ## 8. World file

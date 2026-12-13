@@ -625,10 +625,17 @@ namespace Econoline
                 if (t.salesUnits[g] > 0) t.avgPrice[g] = t.avgPrice[g] <= 0 ? t.salesValue[g] / t.salesUnits[g] : Ema(t.avgPrice[g], t.salesValue[g] / t.salesUnits[g], 3000);
                 else
                 {
-                    long s = 0; int n = 0, open = 0; foreach (var f in t.sellers[g]) if (f.Open) { open++; if (f.Stock[g] > 0) { s += f.Price[g]; n++; } }
-                    if (n > 0) t.avgPrice[g] = t.avgPrice[g] <= 0 ? s / n : Ema(t.avgPrice[g], s / n, 1000);
-                    // no one sells it here at all and people go without: what they would offer climbs, which is the signal traders and new firms act on
-                    else if (open == 0) { bidOnly = true; if (t.unmetToday[g] > 0) { long b = t.avgPrice[g] > 0 ? t.avgPrice[g] : goods[g].BasePrice; t.avgPrice[g] = b + Math.Max(1, b * S.PriceStepBp / 10000); } }
+                    // goods on offer but nothing sold: the going price is the cheapest offer, not the average asking price
+                    long cheapest = long.MaxValue; int n = 0, open = 0; foreach (var f in t.sellers[g]) if (f.Open) { open++; if (f.Stock[g] > 0) { cheapest = Math.Min(cheapest, f.Price[g]); n++; } }
+                    if (n > 0) t.avgPrice[g] = t.avgPrice[g] <= 0 ? cheapest : Ema(t.avgPrice[g], cheapest, 1000);
+                    // no one sells it here at all and people go without: what they would offer climbs, which is the signal traders and new firms act on.
+                    // A bid is limited by what people can pay: no more than a day's pay for one unit.
+                    else if (open == 0)
+                    {
+                        bidOnly = true;
+                        long b = t.avgPrice[g] > 0 ? t.avgPrice[g] : goods[g].BasePrice;
+                        if (t.unmetToday[g] > 0 && b < DailyWage(t.Wage)) t.avgPrice[g] = b + Math.Max(1, b * S.PriceStepBp / 10000);
+                    }
                 }
                 if (!bidOnly || t.paidPrice[g] <= 0) t.paidPrice[g] = t.avgPrice[g];
                 t.unmetEmaMilli[g] = Ema(t.unmetEmaMilli[g], t.unmetToday[g] * 1000, 700);

@@ -187,6 +187,14 @@ namespace Econoline
                     }
                     detail = "population x" + Pct(e.Bp) + Where(e);
                     break;
+                case "exportPrice":
+                    {
+                        var g = Good(e.Good);
+                        if (nation.exportPrice == null) nation.exportPrice = new long[goods.Count];
+                        nation.exportPrice[g.Index] = e.Amount;
+                        detail = e.Amount > 0 ? nation.Name + " sells " + g.Id + " abroad at no less than " + Money(e.Amount) + " (the state keeps the difference)" : nation.Name + " export price for " + g.Id + " lifted";
+                    }
+                    break;
                 case "tariff": nation.TariffBp = e.Bp; detail = nation.Name + " tariff " + Pct(e.Bp); break;
                 case "borders": nation.OpenBorders = e.Amount != 0; detail = nation.Name + (nation.OpenBorders ? " opens" : " closes") + " its borders"; break;
                 case "interestRate": if (nation.Bank != null) nation.Bank.PolicyRateBp = e.Bp; detail = nation.Name + " policy interest rate " + Pct(e.Bp); break;

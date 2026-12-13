@@ -94,14 +94,14 @@ namespace Econoline
             {
                 long spare = n.Treasury.Balance - n.Reserve;
                 int pop = n.Population;
-                if (spare <= 0 || pop <= 0) continue;
+                if (spare <= 0 || pop <= 0 || n.PublicDebt > 0) continue; // while it owes, the surplus repays the debt (below)
                 foreach (var t in n.towns)
                 {
                     long grant = spare * t.Population / pop;
                     if (grant > 0) Ledger.Transfer(n.Treasury, t.Treasury, grant, "national grant");
                 }
             }
-            // public debt: interest each month; a town short of four months' spending borrows from the bank's spare reserves, and repays from surpluses
+            // public debt: interest each month; a town in a slump that is running out of cash borrows from the bank's spare reserves, and repays from surpluses
             foreach (var n in nations)
             {
                 var b = n.Bank; if (b == null) continue;
@@ -112,18 +112,27 @@ namespace Econoline
                 }
                 foreach (var t in n.towns)
                 {
-                    long keep = t.spendEma * 120 + 1000L * t.Population;
-                    if (S.PublicBorrowing && t.Treasury.Balance < keep && t.UnemploymentBp > S.BorrowAboveUnemploymentBp)
+                    // borrowing covers a cash shortfall in a slump (about a month's spending), not a cushion
+                    long floor = t.spendEma * 30 + 300L * t.Population;
+                    if (S.PublicBorrowing && t.Treasury.Balance < floor && t.UnemploymentBp > S.BorrowAboveUnemploymentBp)
                     {
                         long excess = b.Cash.Balance - b.Deposits * S.BankReserveRatioBp / 10000;
-                        long amt = Math.Min(keep - t.Treasury.Balance, excess);
+                        long amt = Math.Min(floor - t.Treasury.Balance, excess);
                         if (amt > 0) { Ledger.Transfer(b.Cash, t.Treasury, amt, "public borrowing"); n.PublicDebt += amt; b.BondsHeld += amt; }
                     }
-                    else if (n.PublicDebt > 0 && t.Treasury.Balance > keep * 3 / 2)
+                    // in better times the debt is paid down before anything goes back to residents
+                    else if (n.PublicDebt > 0 && t.Treasury.Balance > floor * 2)
                     {
-                        long repay = Math.Min(n.PublicDebt, (t.Treasury.Balance - keep) / 2);
+                        long repay = Math.Min(n.PublicDebt, (t.Treasury.Balance - floor * 2) / 2);
                         if (repay > 0) { Ledger.Transfer(t.Treasury, b.Cash, repay, "public debt repaid"); n.PublicDebt -= repay; b.BondsHeld -= repay; }
                     }
+                }
+                // the nation's own surplus (its tax share, tariffs, seigniorage) pays down the debt before it is granted out
+                long nSpare = n.Treasury.Balance - n.Reserve;
+                if (n.PublicDebt > 0 && nSpare > 0)
+                {
+                    long repay = Math.Min(n.PublicDebt, nSpare);
+                    Ledger.Transfer(n.Treasury, b.Cash, repay, "public debt repaid"); n.PublicDebt -= repay; b.BondsHeld -= repay;
                 }
             }
             // towns keep about four months of spending; a surplus beyond that goes back to residents as an equal payment per head
@@ -132,7 +141,7 @@ namespace Econoline
                 long keep = t.spendEma * 120 + 1000L * t.Population;
                 long spare = t.Treasury.Balance - keep;
                 int heads = 0; foreach (var f in t.families) heads += f.members.Count;
-                if (spare <= 0 || heads == 0) continue;
+                if (spare <= 0 || heads == 0 || (t.Nation != null && t.Nation.PublicDebt > 0)) continue; // no rebates while the nation owes money
                 long perHead = spare / 2 / heads; if (perHead <= 0) continue;
                 foreach (var f in t.families) if (f.members.Count > 0) { PayFamily(t.Treasury, f, perHead * f.members.Count, "tax rebate"); t.rebatesTotal += perHead * f.members.Count; }
             }

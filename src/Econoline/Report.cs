@@ -31,7 +31,7 @@ namespace Econoline
             Csv(dir, "wages.csv", "day,town,wage_per_hour", h.SelectMany(d => d.Towns.Select(t => L(d.Day, t.Id, t.Wage))));
             Csv(dir, "households.csv", "day,town,cohort,population,workforce,cash,cash_per_head,income,spent,discretionary,need_units,unmet_units,births,deaths,migrated_in,migrated_out,moved_up,moved_down,deposit", h.SelectMany(d => d.Towns.SelectMany(t => t.Households.Select(x => L(d.Day, t.Id, x.Id, x.Population, x.Workforce, x.Cash, x.CashPerHead, x.Income, x.Spent, x.Discretionary, x.NeedUnits, x.UnmetUnits, x.Births, x.Deaths, x.MigratedIn, x.MigratedOut, x.MovedUp, x.MovedDown, x.Deposit)))));
             Csv(dir, "treasury.csv", "day,town,nation,treasury,tax_today,public_payroll,till_cash", h.SelectMany(d => d.Towns.Select(t => L(d.Day, t.Id, t.Nation ?? "", t.Treasury, t.TaxToday, t.PublicPayroll, t.TillCash))));
-            Csv(dir, "nations.csv", "day,nation,treasury,population,tariff_bp,open_borders,tariffs_collected", h.SelectMany(d => d.Nations.Select(n => L(d.Day, n.Id, n.Treasury, n.Population, n.TariffBp, n.OpenBorders, n.TariffsCollected))));
+            Csv(dir, "nations.csv", "day,nation,treasury,population,tariff_bp,open_borders,tariffs_collected,export_levies,public_debt", h.SelectMany(d => d.Nations.Select(n => L(d.Day, n.Id, n.Treasury, n.Population, n.TariffBp, n.OpenBorders, n.TariffsCollected, n.ExportLevies, n.PublicDebt))));
             Csv(dir, "firms.csv", "day,firm,town,kind,recipe,good,owner,workers,vacancies,wage_offer,price,output,revenue,cost,profit,cash,unsold,equipment,productivity_bp,utilisation_bp,debt,founded_day", h.SelectMany(d => d.FirmList.Select(f => L(d.Day, f.Id, f.Town, f.Kind, f.Recipe ?? "", f.Good ?? "", f.Owner ?? "", f.Workers, f.Vacancies, f.WageOffer, f.Price, f.Output, f.Revenue, f.Cost, f.Profit, f.Cash, f.Unsold, f.Equipment, f.ProductivityBp, f.UtilisationBp, f.Debt, f.FoundedDay))));
             Csv(dir, "trades.csv", "day,trader,action,town,destination,good,quantity,unit_price,total", world.TradeLog.Select(e => L(e.Day, e.Trader, e.Action, e.Town, e.Destination ?? "", e.Good, e.Quantity, e.UnitPrice, e.Total)));
             Csv(dir, "traders.csv", "day,trader,location,destination,days_left,cash,cargo_units", h.SelectMany(d => d.Traders.Select(x => L(d.Day, x.Id, x.Location, x.Destination ?? "", x.DaysLeft, x.Cash, x.CargoUnits))));
@@ -113,7 +113,7 @@ namespace Econoline
                 ["news"] = world.News.Select(n => new Dictionary<string, object> { ["day"] = n.Day, ["kind"] = n.Kind, ["town"] = n.Town, ["nation"] = n.Nation, ["text"] = n.Text }).ToArray(),
                 ["nations"] = world.Nations.Select((n, ni) => new Dictionary<string, object>
                 {
-                    ["id"] = n.Id, ["name"] = n.Name, ["tariffBp"] = n.TariffBp, ["openBorders"] = n.OpenBorders, ["tariffsCollected"] = n.TariffsCollected / major,
+                    ["id"] = n.Id, ["name"] = n.Name, ["tariffBp"] = n.TariffBp, ["openBorders"] = n.OpenBorders, ["tariffsCollected"] = n.TariffsCollected / major, ["exportLevies"] = n.ExportLevies / major, ["publicDebt"] = n.PublicDebt / major,
                     ["treasury"] = h.Select(d => d.Nations[ni].Treasury / major).ToArray(),
                     ["tariffs"] = h.Select((d, di) => (d.Nations[ni].TariffsCollected - (di == 0 ? 0 : h[di - 1].Nations[ni].TariffsCollected)) / major).ToArray(),
                     ["population"] = h.Select(d => d.Nations[ni].Population).ToArray(),

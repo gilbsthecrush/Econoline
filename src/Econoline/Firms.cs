@@ -801,7 +801,8 @@ namespace Econoline
         List<Recipe> Candidates(Town t)
         {
             var set = new HashSet<string>(t.canBuild);
-            foreach (var tt in t.Nation != null ? t.Nation.towns : new List<Town> { t }) foreach (var f in tt.firms) if (f.Recipe != null) set.Add(f.Recipe.Id);
+            // know-how spreads across a nation, but a mine, well or fishery needs the deposit: those stay where the town can build them or already works them
+            foreach (var tt in t.Nation != null ? t.Nation.towns : new List<Town> { t }) foreach (var f in tt.firms) if (f.Recipe != null && (f.Recipe.Resource == null || tt == t)) set.Add(f.Recipe.Id);
             return set.OrderBy(x => x, StringComparer.Ordinal).Where(recipes.ContainsKey).Select(x => recipes[x]).ToList();
         }
 

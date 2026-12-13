@@ -192,7 +192,7 @@ namespace Econoline
             return e;
         }
 
-        static readonly string[] EventTypes = { "yield", "tax", "stimulus", "closeRoute", "embargo", "minWage", "wage", "publicService", "benefit", "pension", "population", "tariff", "borders", "interestRate", "productivity", "priceFloor", "priceCap", "ration", "randomEvents", "discovery" };
+        static readonly string[] EventTypes = { "yield", "tax", "stimulus", "closeRoute", "embargo", "minWage", "wage", "publicService", "benefit", "pension", "population", "tariff", "borders", "interestRate", "productivity", "priceFloor", "priceCap", "ration", "randomEvents", "discovery", "exportPrice" };
 
         /// <summary>Checks one event against a world definition.</summary>
         public static List<string> ValidateEvent(EventDefinition ev, WorldDefinition d, string p)
@@ -210,6 +210,11 @@ namespace Econoline
                 case "benefit": case "pension": TownOk(false); if (ev.Amount < 0) e.Add(p + ".amount (money per day) cannot be negative."); break;
                 case "priceFloor": case "priceCap": case "ration":
                     TownOk(false);
+                    if (d.Goods.Find(g => g.Id == ev.Good) == null) e.Add(p + ".good: unknown good '" + ev.Good + "'.");
+                    if (ev.Amount < 0) e.Add(p + ".amount cannot be negative (0 lifts it).");
+                    break;
+                case "exportPrice":
+                    if (string.IsNullOrEmpty(ev.Nation)) e.Add(p + ".nation is required (the exporting nation).");
                     if (d.Goods.Find(g => g.Id == ev.Good) == null) e.Add(p + ".good: unknown good '" + ev.Good + "'.");
                     if (ev.Amount < 0) e.Add(p + ".amount cannot be negative (0 lifts it).");
                     break;

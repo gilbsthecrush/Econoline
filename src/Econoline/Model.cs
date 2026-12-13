@@ -396,6 +396,10 @@ namespace Econoline
         public IReadOnlyList<Town> Towns => towns;
         public int Population { get { int p = 0; foreach (var t in towns) p += t.Population; return p; } }
         public long TariffsCollected { get; internal set; }
+        /// <summary>Money the state has kept from selling goods abroad above the home price (see the exportPrice event).</summary>
+        public long ExportLevies { get; internal set; }
+        internal long[] exportPrice;
+        internal long ExportPrice(int g) => exportPrice == null ? 0 : exportPrice[g];
         public Bank Bank { get; internal set; }
         /// <summary>What the nation owes its bank for money borrowed to keep public services and benefits paid in lean times.</summary>
         public long PublicDebt { get; internal set; }

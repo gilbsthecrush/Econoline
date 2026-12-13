@@ -181,9 +181,10 @@ Then let them move one lever (for example the tariff, or the migration speed) an
 | `publicService` | changes how much public service a town hires |
 | `population` | multiplies a town's population: plague, baby boom |
 | `tariff` | sets a nation's tariff |
-| `borders` | opens or closes a nation's borders to migrants |
+| `borders` | opens or closes a nation's borders to migrants and foreign traders |
 | `interestRate` | sets a nation's bank policy rate |
 | `productivity` | permanently raises (or lowers) output of one recipe or of everything |
+| `exportPrice` | an exporting state sets the price abroad and keeps the difference (an oil cartel) |
 
 All fields are in [docs/world-format.md](docs/world-format.md#events).
 

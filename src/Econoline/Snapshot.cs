@@ -41,7 +41,7 @@ namespace Econoline
     public sealed class NationSnapshot
     {
         public string Id, Name;
-        public long Treasury, TariffsCollected;
+        public long Treasury, TariffsCollected, ExportLevies, PublicDebt;
         public int Population, TariffBp;
         public bool OpenBorders;
     }
@@ -115,7 +115,7 @@ namespace Econoline
             foreach (var n in nations)
             {
                 s.NationTreasury += n.Treasury.Balance;
-                s.Nations.Add(new NationSnapshot { Id = n.Id, Name = n.Name, Treasury = n.Treasury.Balance, Population = n.Population, TariffBp = n.TariffBp, OpenBorders = n.OpenBorders, TariffsCollected = n.TariffsCollected });
+                s.Nations.Add(new NationSnapshot { Id = n.Id, Name = n.Name, Treasury = n.Treasury.Balance, Population = n.Population, TariffBp = n.TariffBp, OpenBorders = n.OpenBorders, TariffsCollected = n.TariffsCollected, ExportLevies = n.ExportLevies, PublicDebt = n.PublicDebt });
             }
             foreach (var b in banks)
                 s.Banks.Add(new BankSnapshot

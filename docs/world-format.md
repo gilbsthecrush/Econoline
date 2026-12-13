@@ -229,8 +229,9 @@ Applied at the start of `day`. Also usable in a separate scenario file (`{ "name
 | `publicService` | `town`, `amount` | public-service minutes per resident per day |
 | `population` | `town`, `bp` | multiply every stratum's population by `bp`/10000 (plague, famine, baby boom); wallets stay with the survivors |
 | `tariff` | `nation`, `bp` | set the nation's tariff |
-| `borders` | `nation`, `amount` | `0` closes the nation's borders to migration, `1` opens them |
+| `borders` | `nation`, `amount` | `0` closes the nation's borders to migrants and foreign traders, `1` opens them |
 | `interestRate` | `nation`, `bp` | set the nation's bank policy rate (bp per year) |
 | `productivity` | `bp`, optional `recipe`, optional `town` | permanent output multiplier `bp`/10000: for one recipe, or for all production |
+| `exportPrice` | `nation`, `good`, `amount` | merchants shipping `good` out of `nation` pay at least `amount` a unit; the state keeps the difference over the seller's price (logged as `export levy`). `0` lifts it |
 
 Every event may have a `label`, shown as a marker on the report's charts. Applied events also appear in the news feed.
