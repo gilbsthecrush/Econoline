@@ -1,0 +1,258 @@
+using System;
+using System.Collections.Generic;
+
+namespace Econoline
+{
+    /// <summary>Which side of the market a price is for.</summary>
+    public enum PriceKind
+    {
+        /// <summary>What households and players pay (before sales tax).</summary>
+        Retail,
+        /// <summary>What firms and traders pay for stock (mid plus handling fee).</summary>
+        Wholesale,
+        /// <summary>What the market pays sellers.</summary>
+        Bid,
+        /// <summary>The reference price, before any markup.</summary>
+        Mid
+    }
+
+    public sealed class Good
+    {
+        internal Good(int index, GoodDefinition d) { Index = index; Id = d.Id; Name = d.Name ?? d.Id; BasePrice = d.BasePrice; }
+        public int Index { get; }
+        public string Id { get; }
+        public string Name { get; }
+        public long BasePrice { get; }
+    }
+
+    public sealed class Recipe
+    {
+        internal Recipe(RecipeDefinition d, Func<string, Good> good)
+        {
+            Id = d.Id; Minutes = d.Minutes; SeasonalityBp = d.SeasonalityBp; PeakDay = d.PeakDay; YieldVarianceBp = d.YieldVarianceBp;
+            var ins = new List<KeyValuePair<Good, int>>(); foreach (var kv in d.Inputs) ins.Add(new KeyValuePair<Good, int>(good(kv.Key), kv.Value));
+            var outs = new List<KeyValuePair<Good, int>>(); foreach (var kv in d.Outputs) outs.Add(new KeyValuePair<Good, int>(good(kv.Key), kv.Value));
+            Inputs = ins; Outputs = outs;
+        }
+        public string Id { get; }
+        public IReadOnlyList<KeyValuePair<Good, int>> Inputs { get; }
+        public IReadOnlyList<KeyValuePair<Good, int>> Outputs { get; }
+        public int Minutes { get; }
+        public int SeasonalityBp { get; }
+        public int PeakDay { get; }
+        public int YieldVarianceBp { get; }
+        /// <summary>Production depth: 0 for raw recipes, else 1 + deepest input producer.</summary>
+        public int Tier { get; internal set; }
+        public Good MainOutput => Outputs[0].Key;
+    }
+
+    /// <summary>A town's market: a merchant till that holds stock and cash and quotes prices from stock vs target.</summary>
+    public sealed class Market
+    {
+        internal Market(Town town, World world, Account till, Stockpile stock, long openingCash)
+        {
+            Town = town; this.world = world; Till = till; Stock = stock; OpeningCash = openingCash;
+            int n = world.Goods.Count;
+            target = new long[n]; salesEmaMilli = new long[n]; soldToday = new long[n]; boughtToday = new long[n]; floor = new long[n];
+            lostToday = new long[n]; coverSumBp = new long[n]; refPrice = new long[n];
+            for (int i = 0; i < n; i++) refPrice[i] = world.Goods[i].BasePrice;
+        }
+        readonly World world;
+        internal readonly long[] target, salesEmaMilli, soldToday, boughtToday, floor, lostToday, coverSumBp, refPrice;
+        internal long purchasesToday, purchasesEma;
+        internal Account Owner;
+        internal readonly long OpeningCash;
+
+        public Town Town { get; }
+        /// <summary>The till's cash account.</summary>
+        public Account Till { get; }
+        public Stockpile Stock { get; }
+
+        public long StockOf(string good) => Stock[world.Good(good).Index];
+        public long TargetOf(string good) => target[world.Good(good).Index];
+        /// <summary>Units sold per day, averaged over the recent trend window.</summary>
+        public double SalesTrend(string good) => salesEmaMilli[world.Good(good).Index] / 1000.0;
+
+        /// <summary>Current unit price of a good, in minor units.</summary>
+        public long Price(string good, PriceKind kind) => Price(world.Good(good), kind);
+
+        public long Price(Good g, PriceKind kind)
+        {
+            var s = world.Settings;
+            long mid = Mid(g.Index, refPrice[g.Index]);
+            switch (kind)
+            {
+                case PriceKind.Retail: return Math.Max(1, mid + mid * s.RetailMarkupBp / 10000);
+                case PriceKind.Wholesale: return Math.Max(1, mid + mid * s.HandlingFeeBp / 10000);
+                case PriceKind.Bid: return Math.Max(0, mid - mid * s.BidDiscountBp / 10000);
+                default: return mid;
+            }
+        }
+
+        long Mid(int g, long basePrice)
+        {
+            var s = world.Settings;
+            long t = Math.Max(1, target[g]), st = Math.Max(0, Stock[g]);
+            // pressure: +1 when empty, 0 at target, toward -1 when heavily overstocked
+            decimal pressure = (decimal)(t - st) / (t + st);
+            decimal f = 1m + pressure * s.PriceElasticityBp / 10000m;
+            f = Math.Max(s.MinPriceBp / 10000m, Math.Min(s.MaxPriceBp / 10000m, f));
+            return Math.Max(1, (long)Math.Floor(basePrice * f));
+        }
+
+        /// <summary>Units the till will still take before it is full (twice target).</summary>
+        public long Room(Good g) => Math.Max(0, 2 * Math.Max(1, target[g.Index]) + 2 - Stock[g.Index]);
+    }
+
+    /// <summary>One social stratum of a town (e.g. labourers, artisans, proprietors) with a shared wallet.</summary>
+    public sealed class Household
+    {
+        internal Household(Town town, HouseholdDefinition d, Account wallet, Stockpile pantry)
+        {
+            Town = town; Id = d.Id; Name = d.Name ?? d.Id; Population = d.Population; Workforce = d.Workforce; TasteBp = d.TasteBp; Wallet = wallet; Pantry = pantry;
+        }
+        public Town Town { get; }
+        public string Id { get; }
+        public string Name { get; }
+        public int Population { get; }
+        public int Workforce { get; }
+        public int TasteBp { get; }
+        public Account Wallet { get; }
+        /// <summary>Where purchases land before they are consumed (normally empty at day end).</summary>
+        public Stockpile Pantry { get; }
+        public long Cash => Wallet.Balance;
+        public long CashPerHead => Population <= 0 ? 0 : Wallet.Balance / Population;
+
+        internal long[] needCarryMilli, wantCarry;
+        internal long incomeToday, incomeEma, spentToday;
+        /// <summary>Essential units needed and missed today.</summary>
+        public long NeedUnitsToday { get; internal set; }
+        public long UnmetUnitsToday { get; internal set; }
+        public long IncomeToday => incomeToday;
+        public long SpentToday => spentToday;
+        public long DiscretionaryToday { get; internal set; }
+    }
+
+    /// <summary>A producer: turns inputs and worker-minutes into outputs using one recipe.</summary>
+    public sealed class Firm
+    {
+        internal Firm(Town town, FirmDefinition d, Recipe r, Account cash, Stockpile stock)
+        {
+            Town = town; Id = d.Id; Name = d.Name ?? d.Id; Recipe = r; MaxWorkers = d.MaxWorkers; Cash = cash; Stock = stock; OwnerId = d.Owner;
+        }
+        public Town Town { get; }
+        public string Id { get; }
+        public string Name { get; }
+        public Recipe Recipe { get; }
+        public int MaxWorkers { get; }
+        public Account Cash { get; }
+        /// <summary>Unsold output waiting for market room.</summary>
+        public Stockpile Stock { get; }
+        public string OwnerId { get; }
+        internal Account Owner;
+        internal long plannedBatches, wantedMinutes, grantedMinutes;
+        internal long costPeriod, costEma;
+        public long BatchesToday { get; internal set; }
+        public long OutputToday { get; internal set; }
+        public long MinutesToday { get; internal set; }
+        public long RevenueToday { get; internal set; }
+        public long CostToday { get; internal set; }
+        public long DividendsPaid { get; internal set; }
+    }
+
+    public sealed class Town
+    {
+        internal Town(TownDefinition d) { Id = d.Id; Name = d.Name ?? d.Id; Wage = d.Wage; MinWage = d.MinWage > 0 ? d.MinWage : Math.Max(1, d.Wage / 3); IncomeTaxBp = d.IncomeTaxBp; SalesTaxBp = d.SalesTaxBp; PublicMinutesPerHead = d.PublicMinutesPerHead; }
+        public string Id { get; }
+        public string Name { get; }
+        /// <summary>Current wage per worked hour, set by the town's weekly wage review.</summary>
+        public long Wage { get; internal set; }
+        public long MinWage { get; internal set; }
+        public int IncomeTaxBp { get; internal set; }
+        public int SalesTaxBp { get; internal set; }
+        public int PublicMinutesPerHead { get; internal set; }
+        public Market Market { get; internal set; }
+        public Account Treasury { get; internal set; }
+        internal readonly List<Household> households = new List<Household>();
+        internal readonly List<Firm> firms = new List<Firm>();
+        public IReadOnlyList<Household> Households => households;
+        public IReadOnlyList<Firm> Firms => firms;
+
+        public int Population { get { int p = 0; foreach (var h in households) p += h.Population; return p; } }
+        public int Workforce { get { int p = 0; foreach (var h in households) p += h.Workforce; return p; } }
+
+        internal long labourLeft, employedMinutes, wantedMinutes, publicMinutes, publicWanted;
+        internal long periodEmployed, periodWanted, periodSupply, periodPublicPay, publicPayEma;
+        internal long taxToday, publicPayToday, serviceMinutes;
+        public long ServiceMinutesToday => serviceMinutes;
+        public long EmployedMinutesToday => employedMinutes;
+        public long PublicMinutesToday => publicMinutes;
+        public long PublicMinutesWanted => publicWanted;
+        public long TaxToday => taxToday;
+        public long PublicPayrollToday => publicPayToday;
+        /// <summary>Share of the workforce's minutes employed today, in bp.</summary>
+        public int EmploymentBp(int workMinutes) => Workforce <= 0 ? 0 : (int)Math.Min(10000, employedMinutes * 10000 / ((long)Workforce * workMinutes));
+    }
+
+    /// <summary>A carrier that buys where goods are cheap and sells where they are dear, paying real cash both ends.</summary>
+    public sealed class Trader
+    {
+        internal Trader(TraderDefinition d, Town home, Account cash, Stockpile cargo)
+        {
+            Id = d.Id; Name = d.Name ?? d.Id; Home = home; Location = home; Cash = cash; Cargo = cargo; Capacity = d.Capacity; SpeedKmPerDay = Math.Max(1, d.SpeedKmPerDay); OwnerId = d.Owner;
+        }
+        public string Id { get; }
+        public string Name { get; }
+        public Town Home { get; }
+        /// <summary>Current town, or the town it last left while on the road.</summary>
+        public Town Location { get; internal set; }
+        public Town Destination { get; internal set; }
+        public int DaysLeft { get; internal set; }
+        public Account Cash { get; }
+        public Stockpile Cargo { get; }
+        public int Capacity { get; }
+        public int SpeedKmPerDay { get; }
+        public string OwnerId { get; }
+        internal Account Owner;
+        internal long openingCash;
+        internal int stuckDays;
+        public bool OnRoad => DaysLeft > 0;
+    }
+
+    /// <summary>One leg of a trade (a trader buying at origin or selling at destination).</summary>
+    public sealed class TradeEvent
+    {
+        public int Day;
+        public string Trader, Town, Good, Action;
+        public long Quantity, UnitPrice, Total;
+        public string Destination;
+    }
+
+    /// <summary>Result of a player purchase or sale.</summary>
+    public sealed class TradeReceipt
+    {
+        public long Quantity, UnitPrice, Total, Tax;
+        public bool Ok => Quantity > 0;
+        public string Note;
+    }
+
+    /// <summary>A cash account and goods store for a player or other outside actor.</summary>
+    public sealed class Holder
+    {
+        internal Holder(Account a, Stockpile s) { Account = a; Goods = s; }
+        public Account Account { get; }
+        public Stockpile Goods { get; }
+        public string Id => Account.Id;
+    }
+
+    public sealed class Route
+    {
+        internal Route(Town a, Town b, int km) { A = a; B = b; DistanceKm = km; }
+        public Town A { get; }
+        public Town B { get; }
+        public int DistanceKm { get; }
+        /// <summary>Last day the route is closed (0 = open).</summary>
+        public int ClosedUntilDay { get; internal set; }
+        public Town Other(Town t) => t == A ? B : t == B ? A : null;
+    }
+}

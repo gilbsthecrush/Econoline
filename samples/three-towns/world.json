@@ -1,0 +1,131 @@
+{
+  // Econoline sample: three towns in a river valley. Comments are allowed in world files.
+  "name": "Three Towns",
+  "seed": 1,
+  "currency": { "name": "credit", "symbol": "cr", "minorPerMajor": 100 },
+  "settings": {
+    "workMinutesPerDay": 480,
+    "retailMarkupBp": 800,
+    "bidDiscountBp": 800,
+    "handlingFeeBp": 200,
+    "targetCoverDays": 4,
+    "reviewDays": 7,
+    "savingsDays": 5,
+    "alphaBp": 8500,
+    "lambdaBp": 1000
+  },
+  "goods": [
+    { "id": "grain", "name": "Grain", "basePrice": 300 },
+    { "id": "water", "name": "Water", "basePrice": 40 },
+    { "id": "food",  "name": "Food",  "basePrice": 1050 },
+    { "id": "ale",   "name": "Ale",   "basePrice": 850 },
+    { "id": "fiber", "name": "Fiber", "basePrice": 250 },
+    { "id": "cloth", "name": "Cloth", "basePrice": 2600 },
+    { "id": "ore",   "name": "Ore",   "basePrice": 520 },
+    { "id": "tools", "name": "Tools", "basePrice": 3300 }
+  ],
+  "recipes": [
+    { "id": "grow-grain",  "outputs": { "grain": 20 }, "minutes": 480, "seasonalityBp": 4000, "peakDay": 240, "yieldVarianceBp": 1500 },
+    { "id": "draw-water",  "outputs": { "water": 160 }, "minutes": 480 },
+    { "id": "cook-food",   "inputs": { "grain": 6, "water": 4 }, "outputs": { "food": 8 }, "minutes": 480 },
+    { "id": "brew-ale",    "inputs": { "grain": 6, "water": 3 }, "outputs": { "ale": 10 }, "minutes": 480 },
+    { "id": "grow-fiber",  "outputs": { "fiber": 24 }, "minutes": 480, "seasonalityBp": 3000, "peakDay": 200, "yieldVarianceBp": 1000 },
+    { "id": "weave-cloth", "inputs": { "fiber": 6 }, "outputs": { "cloth": 3 }, "minutes": 480 },
+    { "id": "mine-ore",    "inputs": { "tools": 1 }, "outputs": { "ore": 30 }, "minutes": 960, "yieldVarianceBp": 800 },
+    { "id": "forge-tools", "inputs": { "ore": 6 }, "outputs": { "tools": 3 }, "minutes": 480 }
+  ],
+  "needs": [
+    { "good": "food",  "perHeadMilli": 1000 },
+    { "good": "water", "perHeadMilli": 3000 }
+  ],
+  "wants": [
+    { "good": "ale",   "weight": 4 },
+    { "good": "cloth", "weight": 4 },
+    { "good": "tools", "weight": 3 }
+  ],
+  "nation": { "name": "Valley Compact", "treasury": 500000, "taxShareBp": 1500, "reserve": 300000 },
+  "towns": [
+    {
+      "id": "fairfield", "name": "Fairfield",
+      "wage": 600, "minWage": 300, "incomeTaxBp": 1000, "salesTaxBp": 500,
+      "treasury": 400000, "publicMinutesPerHead": 8,
+      "market": {
+        "cash": 1500000, "owner": "proprietors",
+        "stock": { "grain": 2400, "water": 5000, "food": 1600, "ale": 300, "fiber": 400, "cloth": 60, "ore": 0, "tools": 30 }
+      },
+      "households": [
+        { "id": "labourers",   "name": "Labourers",   "population": 300, "workforce": 170, "cash": 2400000 },
+        { "id": "artisans",    "name": "Artisans",    "population": 80,  "workforce": 45,  "cash": 1200000, "tasteBp": 11000 },
+        { "id": "proprietors", "name": "Proprietors", "population": 30,  "workforce": 10,  "cash": 1800000, "tasteBp": 13000 }
+      ],
+      "firms": [
+        { "id": "ff-north-fields", "name": "North Fields",   "recipe": "grow-grain",  "maxWorkers": 30, "cash": 300000, "owner": "proprietors" },
+        { "id": "ff-south-fields", "name": "South Fields",   "recipe": "grow-grain",  "maxWorkers": 30, "cash": 300000, "owner": "proprietors" },
+        { "id": "ff-well",         "name": "Town Well",      "recipe": "draw-water",  "maxWorkers": 15, "cash": 150000, "owner": "town" },
+        { "id": "ff-flax",         "name": "Flax Rows",      "recipe": "grow-fiber",  "maxWorkers": 40, "cash": 250000, "owner": "artisans" },
+        { "id": "ff-kitchen",      "name": "Long Kitchen",   "recipe": "cook-food",   "maxWorkers": 60, "cash": 600000, "owner": "proprietors" },
+        { "id": "ff-brewery",      "name": "Barrow Brewery", "recipe": "brew-ale",    "maxWorkers": 30, "cash": 200000, "owner": "artisans" },
+        { "id": "ff-looms",        "name": "Cottage Looms",  "recipe": "weave-cloth", "maxWorkers": 15, "cash": 150000, "owner": "artisans" }
+      ]
+    },
+    {
+      "id": "ironridge", "name": "Ironridge",
+      "wage": 650, "minWage": 300, "incomeTaxBp": 1200, "salesTaxBp": 400,
+      "treasury": 350000, "publicMinutesPerHead": 6,
+      "market": {
+        "cash": 1500000, "owner": "proprietors",
+        "stock": { "grain": 800, "water": 4400, "food": 1400, "ale": 250, "fiber": 0, "cloth": 30, "ore": 1200, "tools": 120 }
+      },
+      "households": [
+        { "id": "labourers",   "name": "Miners & Labourers", "population": 260, "workforce": 160, "cash": 2100000 },
+        { "id": "artisans",    "name": "Smiths & Artisans",  "population": 90,  "workforce": 50,  "cash": 1400000, "tasteBp": 11000 },
+        { "id": "proprietors", "name": "Proprietors",        "population": 25,  "workforce": 8,   "cash": 1600000, "tasteBp": 13000 }
+      ],
+      "firms": [
+        { "id": "ir-deep-pit",   "name": "Deep Pit",      "recipe": "mine-ore",    "maxWorkers": 25, "cash": 500000, "owner": "proprietors" },
+        { "id": "ir-old-adit",   "name": "Old Adit",      "recipe": "mine-ore",    "maxWorkers": 15, "cash": 250000, "owner": "town" },
+        { "id": "ir-forge",      "name": "Red Forge",     "recipe": "forge-tools", "maxWorkers": 30, "cash": 450000, "owner": "artisans" },
+        { "id": "ir-well",       "name": "Pump House",    "recipe": "draw-water",  "maxWorkers": 15, "cash": 150000, "owner": "town" },
+        { "id": "ir-terraces",   "name": "Terraces",      "recipe": "grow-grain",  "maxWorkers": 30, "cash": 120000, "owner": "labourers" },
+        { "id": "ir-canteen",    "name": "Pit Canteen",   "recipe": "cook-food",   "maxWorkers": 60, "cash": 550000, "owner": "proprietors" },
+        { "id": "ir-alehouse",   "name": "Alehouse",      "recipe": "brew-ale",    "maxWorkers": 25, "cash": 150000, "owner": "proprietors" }
+      ]
+    },
+    {
+      "id": "crossway", "name": "Crossway",
+      "wage": 620, "minWage": 300, "incomeTaxBp": 1000, "salesTaxBp": 600,
+      "treasury": 450000, "publicMinutesPerHead": 10,
+      "market": {
+        "cash": 1800000, "owner": "proprietors",
+        "stock": { "grain": 1200, "water": 4800, "food": 1600, "ale": 350, "fiber": 500, "cloth": 120, "ore": 300, "tools": 60 }
+      },
+      "households": [
+        { "id": "labourers",   "name": "Porters & Labourers", "population": 220, "workforce": 125, "cash": 1900000 },
+        { "id": "artisans",    "name": "Weavers & Artisans",  "population": 120, "workforce": 65,  "cash": 1800000, "tasteBp": 11000 },
+        { "id": "proprietors", "name": "Merchant Families",   "population": 40,  "workforce": 12,  "cash": 2600000, "tasteBp": 13000 }
+      ],
+      "firms": [
+        { "id": "cw-weavers-row", "name": "Weavers' Row",  "recipe": "weave-cloth", "maxWorkers": 40, "cash": 400000, "owner": "artisans" },
+        { "id": "cw-mill-looms",  "name": "Mill Looms",    "recipe": "weave-cloth", "maxWorkers": 25, "cash": 300000, "owner": "proprietors" },
+        { "id": "cw-cookhouse",   "name": "Cookhouse",     "recipe": "cook-food",   "maxWorkers": 60, "cash": 550000, "owner": "proprietors" },
+        { "id": "cw-cistern",     "name": "Cistern",       "recipe": "draw-water",  "maxWorkers": 15, "cash": 150000, "owner": "town" },
+        { "id": "cw-smithy",      "name": "Gate Smithy",   "recipe": "forge-tools", "maxWorkers": 15, "cash": 180000, "owner": "artisans" },
+        { "id": "cw-taproom",     "name": "Taproom",       "recipe": "brew-ale",    "maxWorkers": 25, "cash": 160000, "owner": "proprietors" },
+        { "id": "cw-gardens",     "name": "Market Gardens","recipe": "grow-grain",  "maxWorkers": 25, "cash": 120000, "owner": "labourers" }
+      ]
+    }
+  ],
+  "routes": [
+    { "from": "fairfield", "to": "crossway",  "distanceKm": 60 },
+    { "from": "crossway",  "to": "ironridge", "distanceKm": 80 },
+    { "from": "fairfield", "to": "ironridge", "distanceKm": 130 }
+  ],
+  "traders": [
+    { "id": "barge-1",  "name": "River Barge",     "home": "fairfield", "cash": 300000, "capacity": 600, "speedKmPerDay": 60, "owner": "fairfield:proprietors" },
+    { "id": "barge-2",  "name": "Slow Barge",      "home": "fairfield", "cash": 300000, "capacity": 600, "speedKmPerDay": 60, "owner": "fairfield:artisans" },
+    { "id": "wagon-1",  "name": "Ore Wagon",       "home": "ironridge", "cash": 250000, "capacity": 300, "speedKmPerDay": 40, "owner": "ironridge:proprietors" },
+    { "id": "wagon-2",  "name": "Smiths' Wagon",   "home": "ironridge", "cash": 250000, "capacity": 300, "speedKmPerDay": 40, "owner": "ironridge:artisans" },
+    { "id": "caravan-1","name": "Crossway Caravan","home": "crossway",  "cash": 400000, "capacity": 500, "speedKmPerDay": 50, "owner": "crossway:proprietors" },
+    { "id": "caravan-2","name": "Porters' Train",  "home": "crossway",  "cash": 300000, "capacity": 400, "speedKmPerDay": 50, "owner": "crossway:labourers" }
+  ]
+}

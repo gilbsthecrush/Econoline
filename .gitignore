@@ -1,0 +1,12 @@
+bin/
+obj/
+out/
+out-*/
+report/
+*.user
+*.suo
+.vs/
+.vscode/
+.idea/
+TestResults/
+*.nupkg

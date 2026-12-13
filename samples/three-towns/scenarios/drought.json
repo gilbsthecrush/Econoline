@@ -1,0 +1,11 @@
+{
+  // A dry summer: grain and fiber yields collapse for two months, then a relief stimulus.
+  // Watch food prices spike, traders reroute grain, and wages and savings react by stratum.
+  "name": "Drought",
+  "description": "Grain at 35% and fiber at 50% output from day 120 to 180; relief money on day 150.",
+  "events": [
+    { "day": 120, "type": "yield", "recipe": "grow-grain", "bp": 3500, "days": 60, "label": "Drought" },
+    { "day": 120, "type": "yield", "recipe": "grow-fiber", "bp": 5000, "days": 60 },
+    { "day": 150, "type": "stimulus", "amount": 3000, "label": "Relief payment" }
+  ]
+}

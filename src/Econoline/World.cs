@@ -1,0 +1,720 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace Econoline
+{
+    /// <summary>
+    /// A whole simulated economy. Build one with <see cref="Load"/> or <see cref="FromJson"/>, then call
+    /// <see cref="StepDay"/> once per in-game day. Every coin has an owner and every unit of goods is tracked;
+    /// the same JSON and seed always give the same <see cref="StateHash"/>.
+    /// </summary>
+    public sealed partial class World
+    {
+        readonly List<Good> goods = new List<Good>();
+        readonly Dictionary<string, Good> goodById = new Dictionary<string, Good>();
+        readonly Dictionary<string, Recipe> recipes = new Dictionary<string, Recipe>();
+        readonly List<Town> towns = new List<Town>();
+        readonly Dictionary<string, Town> townById = new Dictionary<string, Town>();
+        readonly List<Route> routes = new List<Route>();
+        readonly List<Trader> traders = new List<Trader>();
+        readonly List<Holder> holders = new List<Holder>();
+        readonly List<KeyValuePair<Good, int>> needs = new List<KeyValuePair<Good, int>>();
+        readonly List<KeyValuePair<Good, int>> wants = new List<KeyValuePair<Good, int>>();
+        readonly Rng rng;
+
+        /// <summary>The definition this world was built from.</summary>
+        public WorldDefinition Definition { get; }
+        public SettingsDefinition Settings { get; }
+        public string Name => Definition.Name;
+        /// <summary>Days simulated so far (0 before the first step).</summary>
+        public int Day { get; private set; }
+        public Ledger Ledger { get; } = new Ledger();
+        public GoodsLedger GoodsLedger { get; }
+        public IReadOnlyList<Good> Goods => goods;
+        public IReadOnlyList<Town> Towns => towns;
+        public IReadOnlyList<Route> Routes => routes;
+        public IReadOnlyList<Trader> Traders => traders;
+        public IReadOnlyCollection<Recipe> Recipes => recipes.Values;
+        /// <summary>National treasury, or null when the world has no nation.</summary>
+        public Account Nation { get; }
+        /// <summary>Every trade leg made by traders since day 1.</summary>
+        public List<TradeEvent> TradeLog { get; } = new List<TradeEvent>();
+        /// <summary>When true (default false), <see cref="StepDay"/> appends a <see cref="DaySnapshot"/> to <see cref="History"/>.</summary>
+        public bool KeepHistory { get; set; }
+        public List<DaySnapshot> History { get; } = new List<DaySnapshot>();
+        /// <summary>When true (default), a conservation fault throws <see cref="ConservationException"/>.</summary>
+        public bool ThrowOnViolation { get; set; } = true;
+        /// <summary>Null while money and goods balance; otherwise the first fault found.</summary>
+        public string LastConservationError { get; private set; }
+        long[] producedToday, consumedToday;
+
+        public Good Good(string id) => goodById.TryGetValue(id, out var g) ? g : throw new KeyNotFoundException("Unknown good '" + id + "'");
+        public Town Town(string id) => townById.TryGetValue(id, out var t) ? t : throw new KeyNotFoundException("Unknown town '" + id + "'");
+
+        // ---------------------------------------------------------------- construction
+
+        /// <summary>Loads and validates a world file.</summary>
+        public static World Load(string path, ulong? seed = null) => FromDefinition(WorldJson.Load(path), seed);
+
+        /// <summary>Parses and validates world JSON.</summary>
+        public static World FromJson(string json, ulong? seed = null) => FromDefinition(WorldJson.Parse(json), seed);
+
+        /// <summary>Builds a world from an in-memory definition (validated first).</summary>
+        public static World FromDefinition(WorldDefinition def, ulong? seed = null)
+        {
+            var errors = WorldJson.Validate(def);
+            if (errors.Count > 0) throw new WorldValidationException(errors);
+            return new World(def, seed ?? def.Seed);
+        }
+
+        World(WorldDefinition d, ulong seed)
+        {
+            Definition = d; Settings = d.Settings; rng = new Rng(seed);
+            foreach (var gd in d.Goods) { var g = new Good(goods.Count, gd); goods.Add(g); goodById[g.Id] = g; }
+            GoodsLedger = new GoodsLedger(goods.Count);
+            producedToday = new long[goods.Count]; consumedToday = new long[goods.Count];
+            foreach (var rd in d.Recipes ?? new List<RecipeDefinition>()) recipes[rd.Id] = new Recipe(rd, Good);
+            ComputeTiers();
+            foreach (var n in d.Needs ?? new List<NeedDefinition>()) needs.Add(new KeyValuePair<Good, int>(Good(n.Good), n.PerHeadMilli));
+            foreach (var w in d.Wants ?? new List<WantDefinition>()) wants.Add(new KeyValuePair<Good, int>(Good(w.Good), w.Weight));
+
+            if (d.Nation != null) { Nation = Ledger.Open("nation", AccountKind.Nation); Ledger.Issue(Nation, d.Nation.Treasury, "opening"); }
+
+            foreach (var td in d.Towns)
+            {
+                var t = new Town(td); towns.Add(t); townById[t.Id] = t;
+                t.Treasury = Ledger.Open(t.Id + ":treasury", AccountKind.Treasury); Ledger.Issue(t.Treasury, td.Treasury, "opening");
+                foreach (var hd in td.Households)
+                {
+                    var h = new Household(t, hd, Ledger.Open(t.Id + ":" + hd.Id, AccountKind.Household), GoodsLedger.Open(t.Id + ":" + hd.Id));
+                    h.needCarryMilli = new long[goods.Count]; h.wantCarry = new long[goods.Count];
+                    Ledger.Issue(h.Wallet, hd.Cash, "opening");
+                    t.households.Add(h);
+                }
+                var md = td.Market ?? new MarketDefinition();
+                var m = new Market(t, this, Ledger.Open(t.Id + ":till", AccountKind.Till), GoodsLedger.Open(t.Id + ":till"), md.Cash);
+                Ledger.Issue(m.Till, md.Cash, "opening");
+                foreach (var kv in md.Stock ?? new Dictionary<string, long>()) GoodsLedger.Seed(m.Stock, Good(kv.Key).Index, kv.Value);
+                t.Market = m; m.Owner = OwnerAccount(t, md.Owner);
+                foreach (var fd in td.Firms ?? new List<FirmDefinition>())
+                {
+                    var f = new Firm(t, fd, recipes[fd.Recipe], Ledger.Open(fd.Id, AccountKind.Firm), GoodsLedger.Open(fd.Id));
+                    Ledger.Issue(f.Cash, fd.Cash, "opening");
+                    f.Owner = OwnerAccount(t, fd.Owner);
+                    t.firms.Add(f);
+                }
+            }
+            foreach (var rd in d.Routes ?? new List<RouteDefinition>()) routes.Add(new Route(Town(rd.From), Town(rd.To), rd.DistanceKm));
+            foreach (var trd in d.Traders ?? new List<TraderDefinition>())
+            {
+                var tr = new Trader(trd, Town(trd.Home), Ledger.Open("trader:" + trd.Id, AccountKind.Trader), GoodsLedger.Open("trader:" + trd.Id));
+                Ledger.Issue(tr.Cash, trd.Cash, "opening"); tr.openingCash = trd.Cash;
+                var parts = trd.Owner.Split(':'); tr.Owner = OwnerAccount(Town(parts[0]), parts[1]);
+                traders.Add(tr);
+            }
+            foreach (var t in towns) SeedMarket(t);
+            Check();
+        }
+
+        Account OwnerAccount(Town t, string owner)
+            => owner == "town" || string.IsNullOrEmpty(owner) ? t.Treasury : t.households.First(h => h.Id == owner).Wallet;
+
+        void ComputeTiers()
+        {
+            var producers = new Dictionary<Good, List<Recipe>>();
+            foreach (var r in recipes.Values) foreach (var o in r.Outputs) { if (!producers.TryGetValue(o.Key, out var l)) producers[o.Key] = l = new List<Recipe>(); l.Add(r); }
+            var memo = new Dictionary<Recipe, int>();
+            int Tier(Recipe r, int depth)
+            {
+                if (memo.TryGetValue(r, out int v)) return v;
+                if (depth > 32) return 0; // cycle guard
+                int t = 0;
+                foreach (var i in r.Inputs) if (producers.TryGetValue(i.Key, out var ps)) foreach (var p in ps) if (p != r) t = Math.Max(t, Tier(p, depth + 1) + 1);
+                memo[r] = t; return t;
+            }
+            foreach (var r in recipes.Values) r.Tier = Tier(r, 0);
+        }
+
+        void SeedMarket(Town t)
+        {
+            var m = t.Market; int cover = Settings.TargetCoverDays;
+            foreach (var g in goods)
+            {
+                long need = 0;
+                foreach (var n in needs) if (n.Key == g) need += (long)t.Population * n.Value / 1000;
+                m.floor[g.Index] = Math.Max(1, need * Math.Max(1, cover / 2));
+                long stock = m.Stock[g.Index];
+                m.target[g.Index] = Math.Max(m.floor[g.Index], stock);
+                m.salesEmaMilli[g.Index] = Math.Max(need * 1000, m.target[g.Index] * 1000 / cover);
+            }
+            foreach (var h in t.households) h.incomeEma = 0;
+        }
+
+        // ---------------------------------------------------------------- outside actors (players)
+
+        /// <summary>
+        /// Opens a cash-and-goods account for a player or other outside actor. Any opening cash is newly
+        /// issued money and is logged in <see cref="Ledger.IssueLog"/>.
+        /// </summary>
+        public Holder OpenHolder(string id, long openingCash = 0)
+        {
+            var h = new Holder(Ledger.Open("player:" + id, AccountKind.Player), GoodsLedger.Open("player:" + id));
+            Ledger.Issue(h.Account, openingCash, "player opening");
+            holders.Add(h); return h;
+        }
+
+        /// <summary>Buys goods from a town market at retail plus sales tax. Real money leaves the buyer; real goods leave the till.</summary>
+        public TradeReceipt Buy(string town, string good, long qty, Holder buyer)
+        {
+            var t = Town(town); var g = Good(good); var m = t.Market;
+            long price = m.Price(g, PriceKind.Retail);
+            long unitTax = price * t.SalesTaxBp / 10000;
+            long n = Math.Min(Math.Max(0, qty), m.Stock[g.Index]);
+            if (price + unitTax > 0) n = Math.Min(n, buyer.Account.Balance / (price + unitTax));
+            if (n <= 0) return new TradeReceipt { Note = m.Stock[g.Index] <= 0 ? "out of stock" : "cannot afford" };
+            Ledger.Transfer(buyer.Account, m.Till, n * price, "player buy");
+            PayTax(t, buyer.Account, n * unitTax, "sales tax");
+            GoodsLedger.Move(m.Stock, buyer.Goods, g.Index, n);
+            m.soldToday[g.Index] += n;
+            return new TradeReceipt { Quantity = n, UnitPrice = price, Tax = n * unitTax, Total = n * (price + unitTax), Note = n < qty ? "partly filled" : null };
+        }
+
+        /// <summary>Sells goods to a town market at its bid. The till pays only with cash it actually has.</summary>
+        public TradeReceipt Sell(string town, string good, long qty, Holder seller)
+        {
+            var t = Town(town); var g = Good(good); var m = t.Market;
+            long price = m.Price(g, PriceKind.Bid);
+            long n = Math.Min(Math.Max(0, qty), seller.Goods[g.Index]);
+            if (price > 0) n = Math.Min(n, m.Till.Balance / price);
+            if (n <= 0) return new TradeReceipt { Note = "market cannot pay" };
+            Ledger.Transfer(m.Till, seller.Account, n * price, "player sell");
+            GoodsLedger.Move(seller.Goods, m.Stock, g.Index, n);
+            m.boughtToday[g.Index] += n; m.purchasesToday += n * price;
+            return new TradeReceipt { Quantity = n, UnitPrice = price, Total = n * price, Note = n < qty ? "partly filled" : null };
+        }
+
+        /// <summary>Moves cash between any two accounts (e.g. a quest reward paid by a town treasury).</summary>
+        public void Pay(Account from, Account to, long amount, string memo) => Ledger.Transfer(from, to, amount, memo);
+
+        // ---------------------------------------------------------------- running
+
+        /// <summary>Runs <paramref name="days"/> daily steps.</summary>
+        public void Run(int days) { for (int i = 0; i < days; i++) StepDay(); }
+
+        /// <summary>
+        /// Advances one day. Order: prices → public service → firm plans → labour split → production (raw tiers first)
+        /// → traders → households → market review → weekly reviews (wages, dividends, rebates, grants) → conservation check.
+        /// </summary>
+        public void StepDay()
+        {
+            Day++;
+            Ledger.ResetFlows();
+            ApplyScheduledEvents();
+            Array.Clear(producedToday, 0, producedToday.Length); Array.Clear(consumedToday, 0, consumedToday.Length);
+            foreach (var t in towns) BeginDay(t);
+            foreach (var t in towns) PublicService(t);
+            foreach (var t in towns) PlanFirms(t);
+            foreach (var t in towns) Produce(t);
+            foreach (var tr in traders) StepTrader(tr);
+            foreach (var t in towns) Households(t);
+            foreach (var t in towns) ReviewMarket(t);
+            if (Day % Settings.ReviewDays == 0) WeeklyReview();
+            Check();
+            if (KeepHistory) History.Add(Snapshot());
+        }
+
+        void BeginDay(Town t)
+        {
+            var m = t.Market;
+            Array.Clear(m.soldToday, 0, m.soldToday.Length); Array.Clear(m.boughtToday, 0, m.boughtToday.Length); Array.Clear(m.lostToday, 0, m.lostToday.Length); m.purchasesToday = 0;
+            t.labourLeft = (long)t.Workforce * Settings.WorkMinutesPerDay;
+            t.employedMinutes = 0; t.wantedMinutes = 0; t.publicMinutes = 0; t.publicWanted = 0; t.taxToday = 0; t.publicPayToday = 0; t.serviceMinutes = 0;
+            foreach (var h in t.households) { h.incomeToday = 0; h.spentToday = 0; h.NeedUnitsToday = 0; h.UnmetUnitsToday = 0; h.DiscretionaryToday = 0; }
+            foreach (var f in t.firms) { f.BatchesToday = 0; f.OutputToday = 0; f.MinutesToday = 0; f.RevenueToday = 0; f.CostToday = 0; }
+        }
+
+        // ---------------------------------------------------------------- labour and taxes
+
+        long WageFor(Town t, long minutes) => minutes * t.Wage / 60;
+
+        /// <summary>Pays gross wages for worked minutes: income tax to the treasury, the rest split across cohorts by workforce.</summary>
+        void PayLabour(Town t, Account payer, long gross, long minutes)
+        {
+            if (gross <= 0) { t.employedMinutes += minutes; return; }
+            long tax = gross * t.IncomeTaxBp / 10000;
+            PayTax(t, payer, tax, "income tax");
+            long net = gross - tax;
+            int wf = t.Workforce; long left = net;
+            for (int i = 0; i < t.households.Count; i++)
+            {
+                var h = t.households[i];
+                long share = i == t.households.Count - 1 ? left : (wf <= 0 ? 0 : net * h.Workforce / wf);
+                share = Math.Min(share, left);
+                Ledger.Transfer(payer, h.Wallet, share, "wage"); h.incomeToday += share; left -= share;
+            }
+            t.employedMinutes += minutes;
+        }
+
+        void PayTax(Town t, Account payer, long amount, string memo)
+        {
+            if (amount <= 0) return;
+            long national = Nation == null ? 0 : amount * Definition.Nation.TaxShareBp / 10000;
+            Ledger.Transfer(payer, t.Treasury, amount - national, memo);
+            if (national > 0) Ledger.Transfer(payer, Nation, national, memo);
+            t.taxToday += amount;
+        }
+
+        void PublicService(Town t)
+        {
+            long want = (long)t.Population * t.PublicMinutesPerHead;
+            t.publicWanted = want;
+            long perMinute = Math.Max(1, t.Wage);
+            long affordable = t.Treasury.Balance * 60 / perMinute;
+            long minutes = Math.Min(want, Math.Min(affordable, t.labourLeft));
+            if (minutes <= 0) return;
+            long gross = WageFor(t, minutes);
+            t.labourLeft -= minutes; t.publicMinutes = minutes; t.publicPayToday = gross;
+            PayLabour(t, t.Treasury, gross, minutes);
+        }
+
+        // ---------------------------------------------------------------- firms
+
+        long BatchCost(Firm f)
+        {
+            var m = f.Town.Market; long c = WageFor(f.Town, f.Recipe.Minutes);
+            foreach (var i in f.Recipe.Inputs) c += m.Price(i.Key, PriceKind.Wholesale) * i.Value;
+            return c;
+        }
+
+        long BatchRevenue(Firm f)
+        {
+            var m = f.Town.Market; long r = 0;
+            foreach (var o in f.Recipe.Outputs) r += m.Price(o.Key, PriceKind.Bid) * o.Value;
+            return r;
+        }
+
+        void PlanFirms(Town t)
+        {
+            var m = t.Market;
+            // demand per main output: restore the till to target after tomorrow's expected sales
+            var groups = new Dictionary<Good, List<Firm>>();
+            foreach (var f in t.firms) { if (!groups.TryGetValue(f.Recipe.MainOutput, out var l)) groups[f.Recipe.MainOutput] = l = new List<Firm>(); l.Add(f); }
+            foreach (var kv in groups)
+            {
+                var g = kv.Key; long pending = 0; foreach (var f in kv.Value) pending += f.Stock[g.Index];
+                long desired = Math.Max(0, m.target[g.Index] + m.salesEmaMilli[g.Index] / 1000 - m.Stock[g.Index] - pending);
+                long capTotal = 0; foreach (var f in kv.Value) capTotal += Capacity(f);
+                foreach (var f in kv.Value)
+                {
+                    int perBatch = f.Recipe.Outputs[0].Value;
+                    long share = capTotal <= 0 ? 0 : (desired * Capacity(f) + capTotal - 1) / capTotal;
+                    long b = Math.Min(Capacity(f), (share + perBatch - 1) / perBatch);
+                    long cost = BatchCost(f), rev = BatchRevenue(f);
+                    if (rev * (10000 - Settings.FirmMinMarginBp) / 10000 < cost) b = 0;           // profit
+                    if (cost > 0) b = Math.Min(b, f.Cash.Balance / cost);                          // funds
+                    long wantInputs = b;
+                    foreach (var i in f.Recipe.Inputs) b = Math.Min(b, (m.Stock[i.Key.Index] + f.Stock[i.Key.Index]) / i.Value); // inputs on hand or in the till
+                    // inputs the firm could not get still count as demand, so the till raises its target and price
+                    if (b < wantInputs) foreach (var i in f.Recipe.Inputs) m.lostToday[i.Key.Index] += (wantInputs - b) * i.Value;
+                    f.plannedBatches = Math.Max(0, b);
+                    f.wantedMinutes = f.plannedBatches * f.Recipe.Minutes;
+                }
+            }
+            // labour: share what is left after public service pro rata to wanted minutes
+            long wanted = 0; foreach (var f in t.firms) wanted += f.wantedMinutes;
+            t.wantedMinutes = wanted + t.publicWanted;
+            foreach (var f in t.firms)
+                f.grantedMinutes = wanted <= t.labourLeft ? f.wantedMinutes : (wanted == 0 ? 0 : f.wantedMinutes * t.labourLeft / wanted);
+        }
+
+        long Capacity(Firm f) => Math.Max(0, (long)f.MaxWorkers * Settings.WorkMinutesPerDay / f.Recipe.Minutes);
+
+        void Produce(Town t)
+        {
+            var m = t.Market;
+            foreach (var f in t.firms.OrderBy(x => x.Recipe.Tier).ThenBy(x => t.firms.IndexOf(x)))
+            {
+                long b = f.grantedMinutes / f.Recipe.Minutes;
+                long wage = WageFor(t, f.Recipe.Minutes);
+                // re-check inputs and cash at today's prices now that lower tiers have sold
+                long inputCost = 0;
+                foreach (var i in f.Recipe.Inputs)
+                {
+                    long have = f.Stock[i.Key.Index] + m.Stock[i.Key.Index];
+                    b = Math.Min(b, have / i.Value);
+                    inputCost += m.Price(i.Key, PriceKind.Wholesale) * i.Value;
+                }
+                if (inputCost + wage > 0) b = Math.Min(b, f.Cash.Balance / (inputCost + wage));
+                if (b > 0)
+                {
+                    long spent = 0;
+                    foreach (var i in f.Recipe.Inputs)
+                    {
+                        long need = b * i.Value, own = Math.Min(need, f.Stock[i.Key.Index]), buy = need - own;
+                        if (buy > 0)
+                        {
+                            long price = m.Price(i.Key, PriceKind.Wholesale);
+                            Ledger.Transfer(f.Cash, m.Till, buy * price, "input");
+                            GoodsLedger.Move(m.Stock, f.Stock, i.Key.Index, buy);
+                            m.soldToday[i.Key.Index] += buy; spent += buy * price;
+                        }
+                        GoodsLedger.Consume(f.Stock, i.Key.Index, need); consumedToday[i.Key.Index] += need;
+                    }
+                    long minutes = b * f.Recipe.Minutes, gross = WageFor(t, minutes);
+                    gross = Math.Min(gross, f.Cash.Balance);
+                    PayLabour(t, f.Cash, gross, minutes);
+                    t.labourLeft -= minutes;
+                    spent += gross;
+                    int yieldBp = (int)((long)YieldBp(f.Recipe) * ShockBp(f.Recipe, t) / 10000);
+                    foreach (var o in f.Recipe.Outputs)
+                    {
+                        long q = b * o.Value * yieldBp / 10000;
+                        GoodsLedger.Produce(f.Stock, o.Key.Index, q); producedToday[o.Key.Index] += q;
+                        if (o.Key == f.Recipe.MainOutput) f.OutputToday += q;
+                    }
+                    f.BatchesToday = b; f.MinutesToday = minutes; f.CostToday = spent; f.costPeriod += spent;
+                }
+                // offer everything the firm holds of its outputs to the till
+                foreach (var o in f.Recipe.Outputs)
+                {
+                    int g = o.Key.Index; long price = m.Price(o.Key, PriceKind.Bid);
+                    long n = Math.Min(f.Stock[g], m.Room(o.Key));
+                    if (price > 0) n = Math.Min(n, m.Till.Balance / price);
+                    if (n <= 0) continue;
+                    Ledger.Transfer(m.Till, f.Cash, n * price, "output");
+                    GoodsLedger.Move(f.Stock, m.Stock, g, n);
+                    m.boughtToday[g] += n; m.purchasesToday += n * price; f.RevenueToday += n * price;
+                }
+            }
+        }
+
+        int YieldBp(Recipe r)
+        {
+            int bp = 10000;
+            if (r.SeasonalityBp > 0)
+            {
+                // triangle wave over a 360-day year: +amp at PeakDay, -amp half a year later (pure integers)
+                int d = ((Day - r.PeakDay) % 360 + 360) % 360, dist = Math.Min(d, 360 - d); // 0..180
+                bp += r.SeasonalityBp - 2 * r.SeasonalityBp * dist / 180;
+            }
+            if (r.YieldVarianceBp > 0) bp += rng.Range(-r.YieldVarianceBp, r.YieldVarianceBp);
+            return Math.Max(0, bp);
+        }
+
+        // ---------------------------------------------------------------- traders
+
+        void StepTrader(Trader tr)
+        {
+            if (tr.DaysLeft > 0)
+            {
+                tr.DaysLeft--;
+                if (tr.DaysLeft > 0) return;
+                tr.Location = tr.Destination; tr.Destination = null;
+            }
+            var here = tr.Location; var m = here.Market;
+            // sell any cargo
+            bool holding = false;
+            foreach (var g in goods)
+            {
+                long have = tr.Cargo[g.Index]; if (have <= 0) continue;
+                long price = m.Price(g, PriceKind.Bid);
+                long n = tr.stuckDays >= 5 ? have : Math.Min(have, m.Room(g));
+                if (price > 0) n = Math.Min(n, m.Till.Balance / price);
+                if (n > 0)
+                {
+                    Ledger.Transfer(m.Till, tr.Cash, n * price, "trade sale");
+                    GoodsLedger.Move(tr.Cargo, m.Stock, g.Index, n);
+                    m.boughtToday[g.Index] += n; m.purchasesToday += n * price;
+                    TradeLog.Add(new TradeEvent { Day = Day, Trader = tr.Id, Town = here.Id, Good = g.Id, Action = "sell", Quantity = n, UnitPrice = price, Total = n * price });
+                }
+                if (tr.Cargo[g.Index] > 0) holding = true;
+            }
+            if (holding) { tr.stuckDays++; return; }
+            tr.stuckDays = 0;
+
+            // choose the most profitable load from here; if there is none, ride empty to the neighbour with the best load
+            long bestProfit = BestLoad(tr, here, out var best, out var bestGood, out long bestQty);
+            if (best == null)
+            {
+                Route move = null; long moveScore = 0;
+                foreach (var r in routes)
+                {
+                    var o = r.Other(here); if (o == null || r.ClosedUntilDay >= Day) continue;
+                    long gain = BestLoad(tr, o, out var r2, out _, out _);
+                    long days = (r.DistanceKm + tr.SpeedKmPerDay - 1) / tr.SpeedKmPerDay + 1;
+                    if (r2 != null && gain / days > moveScore) { move = r; moveScore = gain / days; }
+                }
+                if (move == null) return;
+                tr.Destination = move.Other(here);
+                tr.DaysLeft = Math.Max(1, (move.DistanceKm + tr.SpeedKmPerDay - 1) / tr.SpeedKmPerDay);
+                TradeLog.Add(new TradeEvent { Day = Day, Trader = tr.Id, Town = here.Id, Good = "", Action = "travel empty", Destination = tr.Destination.Id });
+                return;
+            }
+            var to = best.Other(here);
+            long p = m.Price(bestGood, PriceKind.Wholesale);
+            Ledger.Transfer(tr.Cash, m.Till, bestQty * p, "trade purchase");
+            GoodsLedger.Move(m.Stock, tr.Cargo, bestGood.Index, bestQty);
+            m.soldToday[bestGood.Index] += bestQty;
+            long hm = bestQty * best.DistanceKm * Settings.HaulMinutesPer100UnitKm / 100;
+            here.labourLeft -= hm;
+            PayLabour(here, tr.Cash, Math.Min(tr.Cash.Balance, WageFor(here, hm)), hm);
+            TradeLog.Add(new TradeEvent { Day = Day, Trader = tr.Id, Town = here.Id, Good = bestGood.Id, Action = "buy", Quantity = bestQty, UnitPrice = p, Total = bestQty * p, Destination = to.Id });
+            tr.Destination = to;
+            tr.DaysLeft = Math.Max(1, (best.DistanceKm + tr.SpeedKmPerDay - 1) / tr.SpeedKmPerDay);
+        }
+
+        /// <summary>Best single-good load a trader could buy in <paramref name="from"/> and sell next door. Returns the expected profit.</summary>
+        long BestLoad(Trader tr, Town from, out Route best, out Good bestGood, out long bestQty)
+        {
+            best = null; bestGood = null; bestQty = 0; long bestProfit = 0; var m = from.Market;
+            foreach (var r in routes)
+            {
+                var dest = r.Other(from); if (dest == null || r.ClosedUntilDay >= Day) continue;
+                var dm = dest.Market;
+                long haulMinutes = (long)r.DistanceKm * Settings.HaulMinutesPer100UnitKm / 100;
+                long haulPerUnit = Math.Max(1, (long)r.DistanceKm * Settings.HaulMinutesPer100UnitKm * from.Wage / 6000);
+                foreach (var g in goods)
+                {
+                    long buy = m.Price(g, PriceKind.Wholesale), sell = dm.Price(g, PriceKind.Bid);
+                    long unit = sell - buy - haulPerUnit;
+                    if (unit <= 0 || unit * 10000 < (buy + haulPerUnit) * Settings.TraderMinMarginBp) continue;
+                    long spare = m.Stock[g.Index] - m.target[g.Index] / 2; // exporters may draw the till down to half its target
+                    long room = dm.target[g.Index] + dm.salesEmaMilli[g.Index] / 1000 - dm.Stock[g.Index];
+                    long qty = Math.Min(tr.Capacity, Math.Min(spare, room));
+                    qty = Math.Min(qty, tr.Cash.Balance / Math.Max(1, buy + haulPerUnit));
+                    if (haulMinutes > 0) qty = Math.Min(qty, from.labourLeft / haulMinutes);
+                    if (qty <= 0) continue;
+                    long profit = qty * unit;
+                    if (profit > bestProfit) { best = r; bestGood = g; bestQty = qty; bestProfit = profit; }
+                }
+            }
+            return bestProfit;
+        }
+
+        // ---------------------------------------------------------------- households
+
+        long WithTax(Town t, long price) => price + price * t.SalesTaxBp / 10000;
+
+        void RetailSale(Household h, Good g, long n)
+        {
+            var t = h.Town; var m = t.Market;
+            long price = m.Price(g, PriceKind.Retail), tax = price * t.SalesTaxBp / 10000;
+            Ledger.Transfer(h.Wallet, m.Till, n * price, "retail");
+            PayTax(t, h.Wallet, n * tax, "sales tax");
+            GoodsLedger.Move(m.Stock, h.Pantry, g.Index, n);
+            GoodsLedger.Consume(h.Pantry, g.Index, n); consumedToday[g.Index] += n;
+            m.soldToday[g.Index] += n; h.spentToday += n * (price + tax);
+        }
+
+        void Households(Town t)
+        {
+            var m = t.Market; var s = Settings;
+            // essentials: every cohort's need, rationed pro rata when the till runs short
+            foreach (var n in needs)
+            {
+                var g = n.Key; long unit = WithTax(t, m.Price(g, PriceKind.Retail));
+                var want = new long[t.households.Count]; long total = 0;
+                for (int i = 0; i < t.households.Count; i++)
+                {
+                    var h = t.households[i];
+                    long milli = (long)h.Population * n.Value + h.needCarryMilli[g.Index];
+                    long units = milli / 1000; h.needCarryMilli[g.Index] = milli % 1000;
+                    h.NeedUnitsToday += units;
+                    want[i] = units; total += units;
+                }
+                long stock = m.Stock[g.Index];
+                for (int i = 0; i < t.households.Count; i++)
+                {
+                    var h = t.households[i];
+                    unit = WithTax(t, m.Price(g, PriceKind.Retail));
+                    long get = total <= stock ? want[i] : want[i] * stock / Math.Max(1, total);
+                    get = Math.Min(get, unit <= 0 ? get : h.Wallet.Balance / unit);
+                    get = Math.Min(get, m.Stock[g.Index]);
+                    if (get > 0) RetailSale(h, g, get);
+                    h.UnmetUnitsToday += want[i] - get;
+                    if (total > stock) m.lostToday[g.Index] += want[i] - get;
+                }
+            }
+            // discretionary envelope: alpha of surplus income plus lambda of wealth above the savings buffer
+            foreach (var h in t.households)
+            {
+                long provision = 0;
+                foreach (var n in needs) provision += WithTax(t, m.Price(n.Key, PriceKind.Retail)) * h.Population * n.Value / 1000;
+                long w = h.Wallet.Balance, buffer = provision * s.SavingsDays;
+                long surplusIncome = Math.Max(0, h.incomeEma - provision), excess = Math.Max(0, w - buffer);
+                decimal ramp = provision <= 0 ? 1m : Math.Min(1m, Math.Max(0m, (decimal)(w - provision) / (2m * provision)));
+                decimal d0 = ramp * ((decimal)surplusIncome * s.AlphaBp / 10000 + (decimal)excess * s.LambdaBp / 10000) * h.TasteBp / 10000;
+                long envelope = Math.Max(0, Math.Min((long)d0, w - provision));
+                h.DiscretionaryToday = envelope;
+                // services: part of the envelope hires local labour directly (cooks, carters, entertainers) - real minutes from the labour pool
+                long serviceBudget = envelope * s.ServicesShareBp / 10000;
+                if (serviceBudget > 0 && t.Wage > 0)
+                {
+                    long minutes = Math.Min(serviceBudget * 60 / t.Wage, t.labourLeft);
+                    long pay = Math.Min(WageFor(t, minutes), h.Wallet.Balance);
+                    if (minutes > 0 && pay > 0)
+                    {
+                        t.labourLeft -= minutes; t.serviceMinutes += minutes;
+                        PayLabour(t, h.Wallet, pay, minutes);
+                        h.spentToday += pay; envelope -= pay;
+                    }
+                }
+                if (envelope <= 0 || wants.Count == 0) continue;
+                long weights = 0; foreach (var x in wants) weights += x.Value;
+                foreach (var x in wants)
+                {
+                    var g = x.Key; long unit = WithTax(t, m.Price(g, PriceKind.Retail));
+                    long budget = h.wantCarry[g.Index] + envelope * x.Value / weights;
+                    long n = Math.Min(budget / Math.Max(1, unit), m.Stock[g.Index]);
+                    n = Math.Min(n, h.Wallet.Balance / Math.Max(1, unit));
+                    if (n > 0) RetailSale(h, g, n);
+                    long couldAfford = Math.Min(budget / Math.Max(1, unit), h.Wallet.Balance / Math.Max(1, unit) + n);
+                    if (couldAfford > n) m.lostToday[g.Index] += couldAfford - n; // shelf was empty
+                    // remember a little unspent intent so dear goods are bought every few days, never more than three units' worth
+                    h.wantCarry[g.Index] = Math.Min(3 * unit, Math.Max(0, budget - n * unit));
+                }
+            }
+            foreach (var h in t.households) h.incomeEma += (h.incomeToday - h.incomeEma) / 7;
+        }
+
+        // ---------------------------------------------------------------- market review
+
+        void ReviewMarket(Town t)
+        {
+            var m = t.Market; var s = Settings;
+            foreach (var g in goods)
+            {
+                int i = g.Index;
+                m.salesEmaMilli[i] += ((m.soldToday[i] + m.lostToday[i]) * 1000 - m.salesEmaMilli[i]) / s.SalesTrendDays;
+                m.coverSumBp[i] += Math.Min(30000, m.Stock[i] * 10000 / Math.Max(1, m.target[i]));
+                long raw = Math.Max(m.floor[i], (m.salesEmaMilli[i] * s.TargetCoverDays + 999) / 1000);
+                long old = Math.Max(1, m.target[i]);
+                long low = old * (10000 - s.TargetStepBp) / 10000, high = Math.Max(old + 1, old * (10000 + s.TargetStepBp) / 10000);
+                m.target[i] = Math.Max(1, Math.Max(low, Math.Min(high, raw)));
+            }
+            m.purchasesEma += (m.purchasesToday - m.purchasesEma) / 7;
+            t.periodEmployed += t.employedMinutes; t.periodWanted += t.wantedMinutes + 0; t.periodSupply += (long)t.Workforce * s.WorkMinutesPerDay;
+            t.periodPublicPay += t.publicPayToday;
+        }
+
+        // ---------------------------------------------------------------- weekly review
+
+        void WeeklyReview()
+        {
+            var s = Settings; int days = s.ReviewDays;
+            foreach (var t in towns)
+            {
+                // single wage authority per town: unemployment pulls the wage down, unfilled vacancies push it up
+                long supply = Math.Max(1, t.periodSupply);
+                long unemploymentBp = Math.Max(0, (supply - t.periodEmployed) * 10000 / supply);
+                long vacancyBp = Math.Max(0, (t.periodWanted - t.periodEmployed) * 10000 / supply);
+                if ((vacancyBp > 100 && unemploymentBp < s.TargetUnemploymentBp) || unemploymentBp < s.TargetUnemploymentBp / 2) t.Wage = t.Wage + Math.Max(1, t.Wage * s.WageStepBp / 10000);
+                else if (unemploymentBp > s.TargetUnemploymentBp * 2) t.Wage = Math.Max(t.MinWage, t.Wage - Math.Max(1, t.Wage * s.WageStepBp / 10000));
+                // reference prices drift: a till that stays short raises its anchor, one that stays glutted lowers it
+                var mk = t.Market;
+                foreach (var g in goods)
+                {
+                    int i = g.Index; long cover = mk.coverSumBp[i] / days; mk.coverSumBp[i] = 0;
+                    if (mk.salesEmaMilli[i] < 1000) continue;
+                    long step = Math.Max(1, mk.refPrice[i] * s.PriceDriftBp / 10000);
+                    if (cover < 7000) mk.refPrice[i] += step; else if (cover > 13000) mk.refPrice[i] -= step;
+                    mk.refPrice[i] = Math.Max(Math.Max(1, g.BasePrice / 4), Math.Min(g.BasePrice * 4, mk.refPrice[i]));
+                }
+                t.publicPayEma = t.periodPublicPay / days;
+                t.periodEmployed = t.periodWanted = t.periodSupply = t.periodPublicPay = 0;
+
+                // firms pay profit above their reserve to their owners
+                foreach (var f in t.firms)
+                {
+                    f.costEma = f.costPeriod / days; f.costPeriod = 0;
+                    long oneBatch = BatchCost(f);
+                    long reserve = Math.Max(oneBatch * 2, f.costEma * s.FirmReserveDays);
+                    long surplus = f.Cash.Balance - reserve;
+                    if (surplus > 0 && f.Owner != f.Cash) { Ledger.Transfer(f.Cash, f.Owner, surplus, "dividend"); f.DividendsPaid += surplus; Credit(f.Owner, surplus); }
+                    else if (surplus < 0) Recapitalise(f.Owner, f.Cash, -surplus);
+                }
+                // the till keeps a working reserve and pays the rest to its owner
+                var m = t.Market;
+                long tillReserve = Math.Max(m.OpeningCash / 2, m.purchasesEma * s.TillReserveDays);
+                long tillSurplus = m.Till.Balance - tillReserve;
+                if (tillSurplus > 0) { Ledger.Transfer(m.Till, m.Owner, tillSurplus, "dividend"); Credit(m.Owner, tillSurplus); }
+                else if (tillSurplus < 0) Recapitalise(m.Owner, m.Till, -tillSurplus);
+            }
+            foreach (var tr in traders)
+            {
+                long surplus = tr.Cash.Balance - tr.openingCash;
+                if (surplus > 0) { Ledger.Transfer(tr.Cash, tr.Owner, surplus, "dividend"); Credit(tr.Owner, surplus); }
+            }
+            // nation grants everything above its reserve to towns per head
+            if (Nation != null)
+            {
+                long pool = Nation.Balance - Definition.Nation.Reserve;
+                long pop = 0; foreach (var t in towns) pop += t.Population;
+                if (pool > 0 && pop > 0) foreach (var t in towns) Ledger.Transfer(Nation, t.Treasury, pool * t.Population / pop, "grant");
+            }
+            // treasuries rebate part of their surplus to residents per head
+            foreach (var t in towns)
+            {
+                long reserve = Math.Max(t.publicPayEma, (long)t.Population * t.PublicMinutesPerHead * t.Wage / 60) * s.TreasuryReserveDays;
+                long surplus = (t.Treasury.Balance - reserve) * s.RebateShareBp / 10000;
+                int pop = t.Population;
+                if (surplus <= 0 || pop <= 0) continue;
+                foreach (var h in t.households) { long a = surplus * h.Population / pop; Ledger.Transfer(t.Treasury, h.Wallet, a, "rebate"); Credit(h.Wallet, a); }
+            }
+        }
+
+        /// <summary>An owner tops up a business that has fallen below its working reserve, with at most a quarter of its own cash.</summary>
+        void Recapitalise(Account owner, Account business, long shortfall)
+        {
+            long give = Math.Min(shortfall, owner.Balance / 4);
+            if (give > 0 && owner != business) Ledger.Transfer(owner, business, give, "investment");
+        }
+
+        void Credit(Account to, long amount)
+        {
+            foreach (var t in towns) foreach (var h in t.households) if (h.Wallet == to) { h.incomeEma += amount / 7; h.incomeToday += amount; return; }
+        }
+
+        // ---------------------------------------------------------------- integrity
+
+        void Check()
+        {
+            string err = Ledger.Check() ?? GoodsLedger.Check();
+            LastConservationError = err;
+            if (err != null && ThrowOnViolation) throw new ConservationException("Day " + Day + ": " + err);
+        }
+
+        /// <summary>Units of each good produced and consumed today (by good index).</summary>
+        public long ProducedToday(Good g) => producedToday[g.Index];
+        public long ConsumedToday(Good g) => consumedToday[g.Index];
+
+        /// <summary>
+        /// SHA-256 of the complete simulation state (day, every balance, every stockpile, prices, targets, wages, RNG).
+        /// Two worlds with equal hashes are in identical states.
+        /// </summary>
+        public string StateHash()
+        {
+            var sb = new StringBuilder();
+            sb.Append(Day).Append('|').Append(rng.State).Append('|');
+            foreach (var a in Ledger.Accounts) sb.Append(a.Id).Append('=').Append(a.Balance).Append(';');
+            foreach (var p in GoodsLedger.Piles) { sb.Append(p.Owner).Append(':'); for (int g = 0; g < goods.Count; g++) sb.Append(p[g]).Append(','); }
+            foreach (var t in towns)
+            {
+                sb.Append(t.Id).Append(" w").Append(t.Wage);
+                for (int g = 0; g < goods.Count; g++) sb.Append(' ').Append(t.Market.target[g]).Append('/').Append(t.Market.salesEmaMilli[g]).Append('/').Append(t.Market.refPrice[g]);
+                foreach (var h in t.households) { sb.Append(' ').Append(h.incomeEma); foreach (var c in h.needCarryMilli) sb.Append('.').Append(c); foreach (var c in h.wantCarry) sb.Append('.').Append(c); }
+            }
+            foreach (var s in shocks) sb.Append(s.Recipe.Id).Append(s.Bp).Append(s.UntilDay);
+            foreach (var tr in traders) sb.Append(tr.Id).Append(tr.Location.Id).Append(tr.Destination?.Id).Append(tr.DaysLeft).Append(tr.stuckDays);
+            using (var sha = SHA256.Create())
+            {
+                var bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(sb.ToString()));
+                var hex = new StringBuilder(64); foreach (var b in bytes) hex.Append(b.ToString("x2"));
+                return hex.ToString();
+            }
+        }
+    }
+}
