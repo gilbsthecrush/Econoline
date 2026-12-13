@@ -219,7 +219,7 @@ namespace Econoline
             Id = d.Id; Name = d.Name ?? d.Id; MinWage = d.MinWage; IncomeTaxBp = d.IncomeTaxBp; SalesTaxBp = d.SalesTaxBp; PublicMinutesPerHead = d.PublicMinutesPerHead;
             UnemploymentBenefit = d.UnemploymentBenefit; Pension = d.Pension; SchoolFee = d.SchoolFee; FamilySupport = d.FamilySupport; IndexBenefits = d.IndexBenefits; OpeningWage = d.Wage; Wage = d.Wage;
             sellers = new List<Firm>[goods]; for (int g = 0; g < goods; g++) sellers[g] = new List<Firm>();
-            avgPrice = new long[goods]; unmetEmaMilli = new long[goods]; unmetToday = new long[goods]; salesUnits = new long[goods]; salesValue = new long[goods]; salesEmaMilli = new long[goods];
+            avgPrice = new long[goods]; paidPrice = new long[goods]; unmetEmaMilli = new long[goods]; unmetToday = new long[goods]; salesUnits = new long[goods]; salesValue = new long[goods]; salesEmaMilli = new long[goods];
             priceFloor = new long[goods]; priceCap = new long[goods]; rationMilli = new int[goods]; basketMilli = new long[goods];
         }
         public string Id { get; }
@@ -246,7 +246,7 @@ namespace Econoline
         public Firm Public { get; internal set; }
         internal readonly List<Firm>[] sellers;
         internal bool sellersDirty = true;
-        internal readonly long[] avgPrice, unmetEmaMilli, unmetToday, salesUnits, salesValue, salesEmaMilli, basketMilli;
+        internal readonly long[] avgPrice, paidPrice, unmetEmaMilli, unmetToday, salesUnits, salesValue, salesEmaMilli, basketMilli;
         internal readonly long[] priceFloor, priceCap;
         internal readonly int[] rationMilli;
         internal List<HouseholdDefinition> strata = new List<HouseholdDefinition>();

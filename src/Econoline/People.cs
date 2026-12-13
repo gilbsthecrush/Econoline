@@ -286,7 +286,21 @@ namespace Econoline
                     if (nd.Substitutes != null) foreach (var sd in nd.Substitutes) Consider(Good(sd.Good), Math.Max(1, sd.UnitsMilli));
                     long wantUnits = (today * 3 * chosenMilli + 999) / 1000 - f.Pantry[chosen];
                     if (t.rationMilli[chosen] > 0) wantUnits = Math.Min(wantUnits, Math.Max(1, (long)f.members.Count * t.rationMilli[chosen] / 1000));
-                    if (wantUnits > 0) { FamilyBuy(f, chosen, wantUnits, f.Cash, out long sp); needSpent += sp; }
+                    if (wantUnits > 0)
+                    {
+                        long got = FamilyBuy(f, chosen, wantUnits, f.Cash, out long sp); needSpent += sp;
+                        // the first choice ran out: a hungry family looks for anything else that fills the need
+                        long shortMilli = (wantUnits - got) * 1000000 / Math.Max(1, chosenMilli); // need units x1000
+                        void Fallback(int alt, long milli)
+                        {
+                            if (shortMilli <= 0 || alt == chosen) return;
+                            long q = (shortMilli * milli + 999999) / 1000000 - f.Pantry[alt]; if (q <= 0) return;
+                            long b = FamilyBuy(f, alt, q, f.Cash, out long sp2); needSpent += sp2;
+                            shortMilli -= b * 1000000 / Math.Max(1, milli);
+                        }
+                        Fallback(main.Index, 1000);
+                        if (nd.Substitutes != null) foreach (var sd in nd.Substitutes) Fallback(Good(sd.Good).Index, Math.Max(1, sd.UnitsMilli));
+                    }
                     // eat: the chosen good first, then the main good and substitutes
                     long left = today;
                     left = Eat(f, chosen, chosenMilli, left);
@@ -607,15 +621,19 @@ namespace Econoline
             long cpiNum = 0, cpiDen = 0;
             for (int g = 0; g < goods.Count; g++)
             {
+                bool bidOnly = false;
                 if (t.salesUnits[g] > 0) t.avgPrice[g] = t.avgPrice[g] <= 0 ? t.salesValue[g] / t.salesUnits[g] : Ema(t.avgPrice[g], t.salesValue[g] / t.salesUnits[g], 3000);
                 else
                 {
-                    long s = 0; int n = 0; foreach (var f in t.sellers[g]) if (f.Open && f.Stock[g] > 0) { s += f.Price[g]; n++; }
+                    long s = 0; int n = 0, open = 0; foreach (var f in t.sellers[g]) if (f.Open) { open++; if (f.Stock[g] > 0) { s += f.Price[g]; n++; } }
                     if (n > 0) t.avgPrice[g] = t.avgPrice[g] <= 0 ? s / n : Ema(t.avgPrice[g], s / n, 1000);
+                    // no one sells it here at all and people go without: what they would offer climbs, which is the signal traders and new firms act on
+                    else if (open == 0) { bidOnly = true; if (t.unmetToday[g] > 0) { long b = t.avgPrice[g] > 0 ? t.avgPrice[g] : goods[g].BasePrice; t.avgPrice[g] = b + Math.Max(1, b * S.PriceStepBp / 10000); } }
                 }
+                if (!bidOnly || t.paidPrice[g] <= 0) t.paidPrice[g] = t.avgPrice[g];
                 t.unmetEmaMilli[g] = Ema(t.unmetEmaMilli[g], t.unmetToday[g] * 1000, 700);
                 t.salesEmaMilli[g] = Ema(t.salesEmaMilli[g], t.salesUnits[g] * 1000, 700);
-                long price = t.avgPrice[g] > 0 ? t.avgPrice[g] : goods[g].BasePrice;
+                long price = t.paidPrice[g] > 0 ? t.paidPrice[g] : goods[g].BasePrice; // the CPI counts prices people paid, not the scarcity bid
                 cpiNum += t.basketMilli[g] * price / Math.Max(1, goods[g].BasePrice); cpiDen += t.basketMilli[g];
             }
             if (cpiDen > 0) t.Cpi = cpiNum * 10000 / cpiDen;

@@ -486,7 +486,10 @@ namespace Econoline
             // cost-plus ceiling: the normal cost of a unit (pay at the going offer, inputs at what they cost) plus the firm's top markup
             long normal = NormalUnitCost(f, g);
             long ceiling = normal <= 0 ? long.MaxValue : normal * (10000 + f.MarkupCeilingBp) / 10000;
-            if (canMake && p < ceiling && ((f.missedToday[g] > 0 && stock < target) || stock * 2 < target)) p = Math.Min(ceiling, p + step * (1 + Math.Min(3, f.missedToday[g] / Math.Max(1, f.soldToday[g]))));
+            // a real shortage (buyers turned away, shelves short) lets the price run past the ceiling: scarcity is priced, not hidden
+            bool shortage = f.missedToday[g] > 0 && stock < target;
+            if (canMake && shortage) p += step * (1 + Math.Min(3, f.missedToday[g] / Math.Max(1, f.soldToday[g])));
+            else if (canMake && p < ceiling && stock * 2 < target) p = Math.Min(ceiling, p + step);
             else if (p > ceiling * 11 / 10) p -= step;
             else if (f.unpaidDays > 0 && stock > target / 2) p = Math.Max(Math.Max(1, cost / 2), p - 2 * step);
             else if (stock > target * 3 / 2 || (f.Kind == FirmKind.Producer && f.UtilisationBp < 8500 && stock >= target / 2) || (t.avgPrice[g] > 0 && p > t.avgPrice[g] * 11 / 10 && stock >= target / 2))
@@ -653,7 +656,7 @@ namespace Econoline
             long pBp = expectedProfitPerDay <= 0 ? 6000 : Clamp(monthly * 1500 / Math.Max(1, expectedProfitPerDay * 30), 50, 6000);
             bool startup = Day - f.FoundedDay < 90 && f.Loan == null;
             // a new business is priced from how the bank's past start-up loans turned out
-            if (Day - f.FoundedDay < 90) pBp = Math.Max(pBp, Math.Min(3000, (long)bank.startupsFailed * 10000 / Math.Max(1, bank.startupsLent)));
+            if (Day - f.FoundedDay < 90) pBp = Math.Max(pBp, ((long)bank.startupsFailed * 10000 / Math.Max(1, bank.startupsLent)));
             if (pBp > 3500) return false;
             if (startup) bank.startupsLent++;
             int rate = (int)(bank.PolicyRateBp + S.LoanSpreadBp + pBp * S.RiskPremiumBp / 10000);
@@ -769,7 +772,8 @@ namespace Econoline
                 }
                 int sellers = t.sellers[g.Index].Count;
                 long demandMilli = t.unmetEmaMilli[g.Index] + t.salesEmaMilli[g.Index] / (sellers + 1) - claimed[g.Index];
-                long workers = Clamp(Math.Min(demandMilli / opw, free), 0, 30);
+                // new firms start small and grow by hiring (US Census BDS: start-ups average about six employees)
+                long workers = Clamp(Math.Min(demandMilli / opw, free), 0, S.StartupMaxWorkers);
                 if (workers <= 0) continue;
                 long equipPrice = capitalIdx >= 0 ? t.Market.Price(goods[capitalIdx], PriceKind.Retail) : 0;
                 long perWorker = S.StartupMonths * 30L * dailyWage + equipPrice * S.CapitalPerWorker + inputPerUnit * opw / 1000 * 7;

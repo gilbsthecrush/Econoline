@@ -97,6 +97,8 @@ namespace Econoline
         public int FirmReserveDays { get; set; } = 30;
         public int DividendDays { get; set; } = 30;
         /// <summary>Months of costs a founder plans as working capital.</summary>
+        /// <summary>Most workers a new firm hires at once; it grows after that by hiring. Real start-ups average about six employees.</summary>
+        public int StartupMaxWorkers { get; set; } = 30;
         public int StartupMonths { get; set; } = 2;
 
         // ---- capital and technology
