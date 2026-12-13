@@ -2,36 +2,67 @@
 
 **An economy you can open up and watch: a small, deterministic simulation where every coin has an owner.**
 
-Econoline simulates nations of towns full of people from different social strata (labourers, artisans, proprietors, or any you define). They work in firms, earn wages, pay taxes, buy food and comforts from a town market, save, and spend. Traders carry goods between towns. Each day, money flows from households to markets, on to firms, back to workers as wages, up to treasuries as taxes and back down as public wages and rebates. Nothing is faked: no money appears or vanishes outside a logged channel, and no job exists without real work behind it.
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![.NET 8+](https://img.shields.io/badge/.NET-8%2B-512bd4.svg)
+![C# 9](https://img.shields.io/badge/C%23-9-239120.svg)
+![Version 0.2.0](https://img.shields.io/badge/version-0.2.0-orange.svg)
 
-It is a C# library (no dependencies, `net8.0`, plain C# 9), a command-line runner, a self-contained HTML report, and **Econoline Studio**: a local, offline web page with a slider for every lever and ready-made lesson scenarios you can drop in on any day.
+Econoline simulates nations made of towns full of people from different social strata (labourers, artisans, proprietors, or any classes you define).
 
-![Econoline report: the drought scenario, Fairfield](docs/report-screenshot.jpg)
+- They work in firms, earn wages, pay taxes, buy food and comforts from their town's market, save and spend.
+- Traders carry goods between towns and pay tariffs at borders.
+- People are born and die, migrate to towns with better prospects, and rise or fall between classes.
+
+Every day, money flows from households to markets, on to firms, back to workers as wages, and up to governments as taxes. It comes back down as public wages, rebates and grants. Nothing is faked: no money appears or vanishes outside a logged channel, and no job exists without real work behind it.
+
+Econoline comes in four parts:
+
+- **A C# library**: no dependencies, targets `net8.0`, plain C# 9, so it runs in Unity, Godot, MonoGame or on a server.
+- **Econoline Studio**: a page in your browser with a slider for every lever and ready-made lesson scenarios. It runs on your own computer and needs no internet.
+- **A command-line tool**: runs a world and writes CSVs.
+- **A self-contained HTML report** of every run, which works offline.
+
+![Econoline Studio with the Levers dropdown open](docs/studio-screenshot.png)
+
+## Contents
+
+- [What you can use it for](#what-you-can-use-it-for)
+- [What it simulates](#what-it-simulates)
+- [Quickstart](#quickstart)
+- [Using the Studio](#using-the-studio)
+- [Lessons and scenarios](#lessons-and-scenarios)
+- [Building your own world](#building-your-own-world)
+- [Using it in a game](#using-it-in-a-game)
+- [Command line and output](#command-line-and-output)
+- [How it works](#how-it-works)
+- [Sample worlds](#sample-worlds)
+- [Project layout and contributing](#project-layout-and-contributing)
+- [Roadmap](#roadmap)
 
 ## What you can use it for
 
 | You are... | Use Econoline to... |
 |---|---|
-| **A game developer** | Give your game a living economy: prices that respond to scarcity, towns that boom and bust, NPC strata with real budgets, traders that move goods, and player buy/sell that moves real money. Drop the library into Unity, Godot (C#), MonoGame or a server and call `world.StepDay()`. |
-| **A student or teacher** | See economics happen instead of reading about it. Change one number (a tax rate, a harvest, the wage floor) and watch inflation, unemployment, trade imbalances, inequality between strata, and fiscal policy play out over a simulated year. Everything is in plain JSON and CSV. |
-| **A designer, modder or tinkerer** | Just mess around: edit the JSON, run, open `report.html`. Build a famine, a gold rush, a trade embargo, a welfare state. |
-| **A researcher or analyst** | Run reproducible what-if experiments with an agent-style model that conserves money and goods exactly. Same input and seed always give the same result, so runs can be compared and shared. |
+| **A game developer** | Give your game a living economy: prices that respond to scarcity, towns that boom and bust, social classes with real budgets, traders that move goods, nations with borders and tariffs, and player trades that move real money. Call `world.StepDay()` from your game loop. |
+| **A student or teacher** | See economics happen instead of reading about it. Move one slider (a tax rate, a harvest, a tariff, the minimum wage) and watch inflation, unemployment, trade, migration, inequality between classes and fiscal policy play out over a simulated year. Six ready-made lessons are included. |
+| **A designer, modder or tinkerer** | Just mess around: build a famine, a gold rush, a trade war, a welfare state, or a world of your own in plain JSON. |
+| **A researcher or analyst** | Run reproducible what-if experiments with an agent-based model that conserves money and goods exactly. The same input and seed always give the same result, so runs can be compared and shared. |
 
-### Dynamics it shows
+## What it simulates
 
-- **Supply and demand:** each market prices goods from stock against a moving target. Shortages raise prices; gluts lower them.
+- **Supply and demand:** each town market prices goods from its stock against a moving target. Shortages raise prices; gluts lower them.
 - **Inflation and deflation:** reference prices drift when shortages or gluts persist, and wages follow vacancies and unemployment.
 - **The circular flow of income:** households → markets → firms → wages, dividends and taxes → households.
-- **Inequality between strata:** profits go to owners, wages to workers; you can watch wealth concentrate or spread.
-- **Fiscal policy:** income and sales tax, public-service jobs, rebates to residents, a national treasury that redistributes between towns.
-- **Nations and tariffs:** several nations, each with its own treasury, tariff, border policy and needs (a cold country also needs fuel). Tariffs make imports dearer and fill the treasury.
-- **Population, migration and social mobility:** births and deaths respond to hardship, people migrate towards better prospects (unless borders are closed), and families rise or fall between strata as their wealth changes.
-- **Trade and comparative advantage:** traders buy where goods are cheap and sell where they are dear, but only when the spread beats the cost of hauling.
-- **Shocks and scenarios:** schedule droughts, money printing, tariff wars, minimum wages, plagues, famines, border closures and blocked trade routes, then compare the outcome with the baseline.
+- **Inequality between classes:** profits go to owners and wages to workers, so you can watch wealth concentrate or spread.
+- **Fiscal policy:** income and sales tax, public-service jobs, rebates to residents, and national treasuries that redistribute between towns.
+- **Nations and tariffs:** each nation has its own treasury, tariff, border policy and needs (people in a cold country also need fuel). Tariffs make imports dearer and raise government revenue.
+- **Population, migration and social mobility:** births and deaths respond to hardship, people migrate towards better prospects unless borders are closed, and families rise or fall between classes as their wealth changes.
+- **Trade and comparative advantage:** traders buy where goods are cheap and sell where they are dear, but only when the price gap beats the cost of hauling and the tariff.
+- **Shocks and policy:** droughts, money printing, tariff wars, minimum wages, plagues, famines, border closures and blocked routes, scheduled on any day and compared with a normal year.
 
-## Quickstart (30 seconds)
+## Quickstart
 
-You need the [.NET 8 SDK or newer](https://dotnet.microsoft.com/download).
+You need the [.NET 8 SDK or newer](https://dotnet.microsoft.com/download) (Windows, macOS or Linux).
 
 ```bash
 git clone https://github.com/gilbsthecrush/Econoline.git
@@ -39,58 +70,87 @@ cd Econoline
 dotnet run --project src/Econoline.Cli -- studio
 ```
 
-Your browser opens **Econoline Studio** at `http://localhost:5170`. It runs on your computer only and needs no internet.
+Your browser opens Econoline Studio at `http://localhost:5170` with the two-nations sample loaded. Keep the terminal open while you use it; press Enter there to stop it.
 
-![Econoline Studio with the Levers dropdown open](docs/studio-screenshot.png)
+## Using the Studio
 
-- **Levers ▾** opens a panel with a slider for every important number: global settings, each nation, each town, each stratum, firm, good, recipe, need, route and trader. Every change re-runs the year and redraws the charts. Use the filter box to find a lever ("tax", "Saltmere", "grain").
-- **Scenarios ▾** lists ready-made lessons. Pick a start day and click *Add to this run*; add several, remove any.
-- **More ▾** pins a run as a baseline (the next runs are compared with it), saves your edited `world.json`, loads another world file, and downloads the HTML report.
+Start it with `econoline studio` (or `econoline studio path/to/world.json` to open your own world). The page only talks to your own computer.
 
-Prefer the command line? Run a year and get CSVs plus an offline report:
+**The top bar**
 
-```bash
-dotnet run --project src/Econoline.Cli -- run samples/two-nations/world.json --out out
-dotnet run --project src/Econoline.Cli -- run samples/two-nations/world.json --scenario samples/two-nations/scenarios/famine.json --out out-famine
-```
+- **World**: choose a sample, or your own file if you opened one.
+- **Days**: how long to simulate (30 to 1,095).
+- **Seed**: a different seed gives different harvest luck.
+- **Run**: re-runs the simulation. With **Auto-run: on**, every change re-runs it by itself (a year takes well under a second).
 
-Compare `out/report.html` and `out-famine/report.html`: Highland food prices jump by half, hunger appears, deaths rise, and people migrate to the Valley.
+**Levers ▾**
 
-## How to use it
+This dropdown has a slider for every important number. Labels turn blue when a value differs from the loaded world, and **Reset all levers** undoes your changes. Type in the filter box to find a lever quickly ("tax", "wage", "Saltmere", "grain").
 
-### 1. Play with the sample world (no code)
-
-1. Open the Studio (see Quickstart) and move some levers, or run the sample and open the report.
-2. Open `samples/two-nations/world.json` in any text editor. It is commented. (`samples/three-towns` is a smaller one-nation world.)
-3. Change something and run again. Ideas:
-   - Double a town's `incomeTaxBp` and watch the treasury, public service and household cash.
-   - Set `"maxWorkers"` of a farm to a small number and watch food prices and imports.
-   - Give the proprietors far more `cash` and see where the money goes.
-   - Add a fourth town and a route to it.
-4. Check your file at any time with `econoline validate world.json`. It lists every problem with its location.
-
-Start your own world from a sample with `econoline new my-world` (add `--sample three-towns` for the smaller one), then `econoline studio my-world/world.json`.
-
-### 2. Run scenarios (shocks and policies)
-
-A scenario is a small JSON file with a list of events, layered onto any world with `--scenario` (or added from the Studio's Scenarios menu). `--scenario-start DAY` moves it so its first event lands on that day.
-
-Bundled lessons for `samples/two-nations` (each file explains what to watch):
-
-| Scenario | What it teaches |
+| Group | What you can change |
 |---|---|
-| `money-printing` | three handouts of new money: prices and wages rise, real output barely moves |
-| `tariff-war` | a tariff and a retaliation: cross-border trade falls, import prices rise, treasuries collect tariffs |
-| `minimum-wage` | a high and a moderate wage floor in two towns: employment, wages and migration react |
-| `famine` | the fishing season fails: food prices spike, hunger, deaths, migration to the neighbour |
-| `plague` | a sudden loss of people: labour becomes scarce, wages and survivors' wealth per head rise |
-| `border-closure` | the famine again, but the neighbour shuts its border: people are trapped, goods still flow |
+| Global settings | prices and markups, how fast prices react, wage rules, how households save and spend, business reserves, government rebates, hauling cost, birth, death, migration and mobility rates |
+| Nations | tax share, tariff, open or closed borders, reserve, needs and wants |
+| Towns | wage, minimum wage, income and sales tax, public service, treasury, market cash and stock |
+| Strata (classes) | population, workforce, savings, appetite for comforts |
+| Firms | workers and cash |
+| Goods, recipes | base prices; production time, outputs, inputs, seasons, randomness |
+| Needs, wants, trade | daily needs per person, spending weights, route distances, trader capacity, speed and cash |
 
-A scenario file looks like this:
+**Scenarios ▾**
+
+This dropdown lists the lessons for the loaded world.
+
+1. Choose a lesson.
+2. Set **Start on day**.
+3. Click **Add to this run**.
+
+You can stack several lessons, and remove any event with **×** under *Active events*. Each event appears as a dashed line on every chart. If you opened your own world, the Studio also lists the files in a `scenarios` folder next to it.
+
+**More ▾**
+
+- **Pin this run as baseline**: later runs show a comparison table against it. For example, pin a normal year, then add *Famine*.
+- **Save world.json**: keeps your slider changes as a file.
+- **Load a world file**: opens a world you saved earlier.
+- **Download report.html**: a standalone report you can share.
+
+**Reading the page**
+
+- **Tiles** at the top: whether money and goods were conserved, total money, output, population, trader trips, employment and the share of essential needs met.
+- **World** charts: money, output, trade, population per nation and tariff revenue.
+- **One section per nation and town**: prices, employment, wage, cash per head and population for each class, the town treasury and unmet needs.
+- Hover over any chart to read exact values. *Final-day tables* under each town list prices, plus births, deaths, migration and mobility for each class.
+
+## Lessons and scenarios
+
+A scenario is a small JSON file of scheduled events, layered on top of a world. The two-nations sample comes with six lessons, and each file explains what to watch:
+
+| Lesson | What happens | What to watch |
+|---|---|---|
+| **Money printing** | three handouts of new money, a month apart | total money steps up, prices and wages climb, real output barely moves |
+| **Tariff war** | the Valley raises its tariff, the Highlands retaliate, then a truce | cross-border trade falls, import prices rise, tariff revenue spikes |
+| **Minimum wage** | a high wage floor in one town, a moderate one in another | employment, labourers' income and migration in each town |
+| **Famine** | the fishing season fails and the peat bogs flood | food prices jump by half, unmet needs, deaths, migration to the Valley |
+| **Plague** | two towns lose a third and a quarter of their people | labour becomes scarce, wages and survivors' wealth per head rise |
+| **Border closure** | the famine again, but the Valley shuts its border | people are trapped, goods still flow, more deaths than in the plain famine |
+
+The `three-towns` sample also has *Drought* and *Policy* (a tax rise, a minimum wage and a flooded route).
+
+**For teachers:** one simple routine works for every lesson.
+
+1. Run a normal year and pin it as the baseline.
+2. Add one lesson.
+3. Ask students to predict what will happen before they look.
+4. Compare the two runs.
+
+Then let them move one lever (for example the tariff, or the migration speed) and explain the difference. Every number can be exported as CSV for spreadsheet work.
+
+**Write your own** (from the command line, `--scenario FILE` adds one; `--scenario-start DAY` moves it so its first event lands on that day):
 
 ```json
 {
   "name": "Drought",
+  "description": "Grain at 35% for two months, then a relief payment.",
   "events": [
     { "day": 120, "type": "yield", "recipe": "grow-grain", "bp": 3500, "days": 60, "label": "Drought" },
     { "day": 150, "type": "stimulus", "amount": 3000, "label": "Relief payment" }
@@ -98,11 +158,67 @@ A scenario file looks like this:
 }
 ```
 
-Event types: `yield` (harvests, blights, booms), `tax`, `stimulus` (new money per head, logged), `closeRoute` (embargo, flood, war), `minWage`, `wage`, `publicService`, `population` (plague, baby boom), `tariff` and `borders`. Events can also live in the world file under `"events"`. See [docs/world-format.md](docs/world-format.md#events).
+**Event types:**
 
-### 3. Use it as your game's economy
+| Type | What it does |
+|---|---|
+| `yield` | changes how much a recipe produces: harvests, blights, booms |
+| `tax` | changes a town's income or sales tax |
+| `stimulus` | issues new money per head (logged) |
+| `closeRoute` | blocks a route: embargo, flood, war |
+| `minWage` | sets a town's minimum wage |
+| `wage` | sets a town's wage |
+| `publicService` | changes how much public service a town hires |
+| `population` | multiplies a town's population: plague, baby boom |
+| `tariff` | sets a nation's tariff |
+| `borders` | opens or closes a nation's borders to migrants |
 
-Reference the library (copy `src/Econoline` into your project, or reference the built `Econoline.dll`), then drive it from your game loop:
+All fields are in [docs/world-format.md](docs/world-format.md#events).
+
+## Building your own world
+
+A world is one JSON file (comments allowed). Start from a sample:
+
+```bash
+dotnet run --project src/Econoline.Cli -- new my-world                 # two-nations plus its scenarios
+dotnet run --project src/Econoline.Cli -- new my-world --sample three-towns
+dotnet run --project src/Econoline.Cli -- studio my-world/world.json
+```
+
+Edit it in any text editor, or move the Studio's sliders and use **Save world.json**. Check it at any time with `econoline validate world.json`, which lists every problem with its location.
+
+```jsonc
+{
+  "name": "My world", "seed": 1,
+  "goods":   [ { "id": "grain", "basePrice": 300 }, { "id": "food", "basePrice": 1050 } ],
+  "recipes": [ { "id": "grow-grain", "outputs": { "grain": 20 }, "minutes": 480 } ],
+  "needs":   [ { "good": "food", "perHeadMilli": 1000 } ],          // 1 unit per person per day
+  "wants":   [ { "good": "ale", "weight": 4 } ],
+  "nations": [ { "id": "valley", "name": "Valley Compact", "taxShareBp": 1500, "tariffBp": 500, "openBorders": true } ],
+  "towns": [ {
+      "id": "fairfield", "nation": "valley", "wage": 600, "incomeTaxBp": 1000, "salesTaxBp": 500, "treasury": 400000,
+      "market":     { "cash": 1500000, "owner": "proprietors", "stock": { "grain": 2400 } },
+      "households": [ { "id": "labourers", "population": 300, "workforce": 170, "cash": 2400000 },
+                      { "id": "proprietors", "population": 30, "workforce": 10, "cash": 1800000, "tasteBp": 13000 } ],
+      "firms":      [ { "id": "farm", "recipe": "grow-grain", "maxWorkers": 30, "cash": 300000, "owner": "proprietors" } ]
+  } ],
+  "routes":  [ { "from": "fairfield", "to": "crossway", "distanceKm": 60 } ],
+  "traders": [ { "id": "barge", "home": "fairfield", "cash": 300000, "capacity": 600, "owner": "fairfield:proprietors" } ]
+}
+```
+
+Things to know:
+
+- **Money** is in minor units (100 = 1.00 credit). Rates are in basis points (`bp`: 10000 = 100%).
+- **Strata** are listed poorest first; social mobility moves people between neighbouring entries. Give them any names you like.
+- **Needs and wants are layered**: a stratum's own list, else its town's, else its nation's, else the world's. So a cold nation can need fuel, and the rich can treat fine cloth as a need.
+- **Nations** group towns. Each one takes a share of its towns' taxes, charges tariffs on goods from other nations, grants its surplus back per head, and opens or closes its borders. (A v0.1 world with a single `nation` still works.)
+
+Every field is documented in [docs/world-format.md](docs/world-format.md).
+
+## Using it in a game
+
+Reference the library: copy `src/Econoline` into your project, or reference the built `Econoline.dll`. Then drive it from your game loop:
 
 ```csharp
 using Econoline;
@@ -119,7 +235,9 @@ long bread = town.Market.Price("food", PriceKind.Retail); // minor units: 1150 =
 long stock = town.Market.StockOf("food");
 int employed = town.EmploymentBp(world.Settings.WorkMinutesPerDay); // 9600 = 96%
 foreach (var stratum in town.Households)
-    Console.WriteLine($"{stratum.Name}: {world.Money(stratum.CashPerHead)} per head");
+    Console.WriteLine($"{stratum.Name}: {stratum.Population} people, {world.Money(stratum.CashPerHead)} per head");
+foreach (var nation in world.Nations)
+    Console.WriteLine($"{nation.Name}: tariff {nation.TariffBp / 100}%, treasury {world.Money(nation.Treasury.Balance)}");
 
 // the player trades with real money and real goods
 TradeReceipt r = world.Buy("fairfield", "grain", 20, player);
@@ -127,93 +245,95 @@ world.Sell("crossway", "grain", r.Quantity, player);
 
 // world events from gameplay
 world.ApplyEvent(new EventDefinition { Type = "closeRoute", From = "fairfield", To = "crossway", Days = 10 });
+world.ApplyEvent(new EventDefinition { Type = "tariff", Nation = "valley", Bp = 2500 });
 
 // for UIs and saves
 DaySnapshot snap = world.Snapshot();
 string hash = world.StateHash(); // identical across machines for the same inputs
 ```
 
-Tips for games:
+Tips:
 
 - **Time:** one `StepDay()` is one day. Call it on a timer, at sleep, or when the player travels.
-- **Money units:** all money is `long` minor units (100 = 1 credit). Use `world.Money(x)` to format.
-- **Player wealth:** `OpenHolder` issues the starting cash. Afterwards, the player only gains money by selling to markets or being paid with `world.Pay(...)` from a real account (for example, a town treasury paying a quest reward).
-- **Strata:** each household cohort is one social class with its own population, workforce, wallet, needs and taste for luxuries. List them poorest first; people move between neighbouring strata as their wealth changes. Add as many as you like per town.
-- **Nations:** group towns into nations with `"nations"` and each town's `"nation"`. Each nation sets its tax share, tariff, border policy and default needs and wants. Read them with `world.Nations` and `town.Nation`.
-- **Population:** births, deaths, migration and mobility run each review period; switch them off with `"populationDynamics": false` if your game manages people itself.
-- **Determinism:** the same JSON, seed and sequence of calls always produce the same state, which is handy for lockstep multiplayer, replays and tests.
-- **Engines:** the core is plain C# 9 with no dependencies beyond `System.Text.Json`, so it compiles in Unity and Godot. (A Unity package and NuGet release are planned.)
+- **Formatting money:** use `world.Money(x)`.
+- **Player wealth:** `OpenHolder` issues the starting cash. After that, the player only gains money by selling to markets, or by being paid with `world.Pay(...)` from a real account (for example a town treasury paying a quest reward).
+- **People:** population changes run every review period. Turn them off with `"populationDynamics": false` if your game manages people itself.
+- **Determinism:** the same JSON, seed and sequence of calls always give the same state. That helps with lockstep multiplayer, replays and tests.
+- **Engines:** the core is plain C# 9 that depends only on `System.Text.Json`, so it compiles in Unity and Godot.
 
-### 4. Analyse the output
+## Command line and output
 
-`econoline run` writes one CSV per topic, one row per day (and per town, good, stratum, firm or trader). Load them in a spreadsheet, Python/pandas, R or Excel:
+```
+econoline studio [world.json] [--port N] [--no-open]     open the Studio
+econoline run <world.json> [--days N] [--seed S] [--out DIR] [--scenario FILE [--scenario-start DAY]]
+econoline validate <world.json>                           list every problem in a world file
+econoline new <dir> [--sample two-nations|three-towns]    write a sample world and its scenarios
+```
+
+`--scenario` may be given several times. From a clone, use `dotnet run --project src/Econoline.Cli -- <command>`. To install the command globally:
+
+```bash
+dotnet pack src/Econoline.Cli -o nupkg
+dotnet tool install -g Econoline.Cli --add-source nupkg
+```
+
+`econoline run` writes an offline `report.html` (the same charts as the Studio) and one CSV per topic, with one row per day. Open them in a spreadsheet, Python/pandas, R or Excel:
 
 | File | Contents |
 |---|---|
 | `prices.csv` | retail, wholesale and bid price of every good in every town |
 | `stock.csv` | market stock, target, units sold and bought |
-| `employment.csv` | employment and public-service staffing |
+| `employment.csv` | employment, public-service staffing, unemployment, service minutes |
 | `wages.csv` | wage per hour per town |
-| `households.csv` | population, cash, income, spending, unmet needs, births, deaths, migration and mobility per stratum |
+| `households.csv` | population, cash, income, spending, unmet needs, births, deaths, migration and mobility per class |
 | `treasury.csv` | town treasury, taxes, public payroll, market cash |
 | `nations.csv` | national treasury, population, tariff, border policy, tariffs collected |
-| `events.csv` | every event that fired and what it changed |
 | `firms.csv` | batches, output, minutes worked, revenue, cost, cash per firm |
 | `trades.csv` | every trader purchase, sale and move |
 | `traders.csv` | trader position, cash and cargo per day |
-| `conservation.csv` | total money vs issued, and goods checks, per day |
+| `events.csv` | every event that fired and what it changed |
+| `conservation.csv` | total money against money issued, and goods checks, per day |
 
-## CLI reference
+![Econoline report for the tariff war scenario](docs/report-screenshot.png)
 
-```
-econoline studio [world.json] [--port N] [--no-open]
-econoline run <world.json> [--days N] [--seed S] [--out DIR] [--scenario FILE [--scenario-start DAY]]
-econoline validate <world.json>
-econoline new <dir> [--sample two-nations|three-towns]
-```
+## How it works
 
-`--scenario` may be repeated. The Studio also lists scenario files from a `scenarios` folder next to the world file you open.
+Each day runs in a fixed order:
 
-From a clone, use `dotnet run --project src/Econoline.Cli -- <command>`. To install it as a command: `dotnet pack src/Econoline.Cli -o nupkg` then `dotnet tool install -g Econoline.Cli --add-source nupkg`.
+1. scheduled events
+2. public service
+3. firms plan production
+4. labour is shared out
+5. production, raw materials first
+6. traders buy, travel and sell
+7. households buy needs, then services, then wants
+8. markets update their targets
+9. dividends, rebates and grants
+10. every review period: wage review, births, deaths, migration and mobility
+11. conservation check
 
-## How it works (in one minute)
+- **Markets:** each town has a merchant till that holds stock and cash. It prices goods from stock against a target that follows recent sales.
+- **Firms:** each firm runs one recipe and plans `min(demand, profit, funds, capacity, inputs)` batches. It hires from the town's workforce, buys inputs, pays wages and sells its output. Profit above a reserve goes to its owners every payday; when short, the owners top it up.
+- **Households:** each class buys its essential needs per head, keeps a savings buffer, then spends the rest on local services (real labour) and comforts.
+- **Labour:** each town has one wage, reviewed from vacancies and unemployment and never below the minimum wage.
+- **Government:** towns collect income and sales tax, hire public-service workers and rebate their surplus. Nations take a tax share, charge tariffs on imports from other nations and grant their surplus to towns per head.
+- **People:** births fall and deaths rise when needs go unmet.
+  - People migrate along routes to the same class in a town with clearly better prospects (income against the cost of their needs).
+  - Crossing a border needs both nations' borders open and twice the gap.
+  - Within a town, people rise to the class above when they are nearly as rich as it.
+  - Movers always take their share of the money with them.
 
-Each day runs in a fixed order: events → public service → firm plans → labour shared out → production (raw materials first) → traders → households buy needs, then services and wants → markets review targets → daily dividends, rebates and grants → periodic wage review, births, deaths, migration and mobility → conservation check. Details: [docs/design.md](docs/design.md).
+The details and formulas are in [docs/design.md](docs/design.md).
 
-- **Markets:** a merchant till per town holds stock and cash. Prices come from stock against a target that follows recent sales.
-- **Firms:** plan `min(demand, profit, funds, capacity, inputs)` batches, hire from the town's workforce, buy inputs, pay wages, sell output, and pay profit above a reserve to their owners every payday (or get topped up by them when short).
-- **Households:** buy an essential basket per head, keep a savings buffer, then spend a discretionary envelope on local services (real labour) and luxuries.
-- **Labour:** one wage per town, reviewed weekly from vacancies and unemployment.
-- **Government:** income and sales tax, public-service workers, rebates of surplus, and nations that take a tax share, charge tariffs on imports from other nations and redistribute per head.
-- **People:** births fall and deaths rise when needs go unmet; people migrate along routes to the same stratum in a town with clearly better prospects (income against the cost of their needs), and cross a border only when both nations' borders are open and the gap is twice as large.
+## Sample worlds
 
-## World file at a glance
+**`samples/two-nations`** (the default):
 
-```jsonc
-{
-  "name": "My world", "seed": 1,
-  "goods":   [ { "id": "grain", "basePrice": 300 } ],
-  "recipes": [ { "id": "grow-grain", "outputs": { "grain": 20 }, "minutes": 480 } ],
-  "needs":   [ { "good": "food", "perHeadMilli": 1000 } ],
-  "wants":   [ { "good": "ale", "weight": 4 } ],
-  "nations": [ { "id": "valley", "name": "Valley Compact", "taxShareBp": 1500, "tariffBp": 500, "openBorders": true } ],
-  "towns": [ {
-      "id": "fairfield", "nation": "valley", "wage": 600, "incomeTaxBp": 1000, "salesTaxBp": 500, "treasury": 400000,
-      "market":     { "cash": 1500000, "owner": "proprietors", "stock": { "grain": 2400 } },
-      "households": [ { "id": "labourers", "population": 300, "workforce": 170, "cash": 2400000 } ],
-      "firms":      [ { "id": "farm", "recipe": "grow-grain", "maxWorkers": 30, "cash": 300000, "owner": "proprietors" } ]
-  } ],
-  "routes":  [ { "from": "fairfield", "to": "crossway", "distanceKm": 60 } ],
-  "traders": [ { "id": "barge", "home": "fairfield", "cash": 300000, "capacity": 600, "owner": "fairfield:proprietors" } ],
-  "events":  [ { "day": 120, "type": "yield", "recipe": "grow-grain", "bp": 3500, "days": 60 } ]
-}
-```
+- The **Valley Compact** has a farming town (Fairfield), a mining and smithing town (Ironridge) and a weaving trade hub (Crossway).
+- The **Highland League** has a fishing port (Saltmere) and a peat-and-wool town (Stonegate). Its people also need peat to keep warm.
+- Each town has three classes. There are 33 firms, 10 goods and 9 traders, and two border crossings with tariffs.
 
-Every field is documented in [docs/world-format.md](docs/world-format.md).
-
-## Sample results
-
-`samples/two-nations` has two nations. The **Valley Compact** has a farming town (Fairfield), a mining and smithing town (Ironridge) and a weaving trade hub (Crossway). The **Highland League** has a fishing port (Saltmere) and a peat-and-wool town (Stonegate), whose people also need peat to keep warm. Each town has three strata. There are 33 firms and 10 goods, and two border crossings with tariffs. A 365-day run takes about half a second:
+A 365-day run takes about half a second:
 
 ```
 money conserved: yes   goods conserved: yes
@@ -225,22 +345,26 @@ Saltmere       employment  73.2%   wage 3.00/h   cash/head 31.50   unmet needs 0
 Stonegate      employment  92.2%   wage 3.82/h   cash/head 103.18   unmet needs 0.0%
 ```
 
-## Project layout
+**`samples/three-towns`** is the smaller one-nation world: the three Valley towns on their own.
+
+## Project layout and contributing
 
 ```
-src/Econoline        the library (World, Ledger, markets, firms, households, traders, events, Report)
-src/Econoline.Cli    the econoline command and the Studio (local web server + page)
-tests/               xUnit tests (conservation, determinism, nations, population, scenarios, validation, CLI, Studio)
-samples/two-nations  the flagship world and its lesson scenarios
-samples/three-towns  a smaller one-nation world
+src/Econoline        the library: World, Ledger, markets, firms, households, traders, population, events, Report
+src/Econoline.Cli    the econoline command and the Studio (a small local web server and page)
+tests/               xUnit tests: conservation, determinism, nations, population, scenarios, validation, CLI, Studio
+samples/             two-nations and three-towns, with their scenarios
 docs/                design notes and the world format reference
 ```
 
-Build and test: `dotnet build` and `dotnet test`.
+Build and test with `dotnet build` and `dotnet test`. Issues, ideas and pull requests are welcome. Please keep the core deterministic, keep money conserved (new flows go through the `Ledger`), and add a test for new behaviour.
 
-## Status and roadmap
+## Roadmap
 
-v0.2 added the Studio, nations, tariffs, layered needs, population, migration, social mobility and lesson scenarios (see [CHANGELOG.md](CHANGELOG.md)). Planned next: credit and banks (v0.3), then firm entry and exit, housing, and Unity and NuGet packages. Ideas and pull requests are welcome.
+- **v0.1:** the conserved-money engine, markets, firms, classes, traders, events, CLI and HTML report.
+- **v0.2:** the Studio, nations, tariffs, layered needs, population, migration, social mobility, daily paydays and six lesson scenarios. See [CHANGELOG.md](CHANGELOG.md).
+- **v0.3 (planned):** credit and banks: loans, interest, savings and debt.
+- **Later:** firm entry and exit, housing, and Unity and NuGet packages.
 
 ## License
 

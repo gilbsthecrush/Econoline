@@ -105,6 +105,7 @@ namespace Econoline
                 {
                     ["id"] = n.Id, ["name"] = n.Name, ["tariffBp"] = n.TariffBp, ["openBorders"] = n.OpenBorders, ["tariffsCollected"] = n.TariffsCollected / major,
                     ["treasury"] = h.Select(d => d.Nations[ni].Treasury / major).ToArray(),
+                    ["tariffs"] = h.Select((d, di) => (d.Nations[ni].TariffsCollected - (di == 0 ? 0 : h[di - 1].Nations[ni].TariffsCollected)) / major).ToArray(),
                     ["population"] = h.Select(d => d.Nations[ni].Population).ToArray(),
                 }).ToArray(),
                 ["towns"] = world.Towns.Select((t, ti) => new Dictionary<string, object>

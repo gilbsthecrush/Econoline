@@ -7,7 +7,8 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <Version>0.2.0</Version>
-    <Description>A deterministic, conserved-money settlement economy simulation.</Description>
+    <Description>A deterministic, conserved-money economy simulation: nations, towns, social strata, markets, firms, trade, tariffs, population and migration. For games, teaching and research.</Description>
+    <PackageTags>economy;simulation;economics;game;education;agent-based</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
   </PropertyGroup>
   <ItemGroup>

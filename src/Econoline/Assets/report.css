@@ -20,5 +20,5 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--muted)}footer{margin-
 .legend i.dash{background:none!important;border-top:2px dashed;height:0;width:12px}
 h2.nation{font-size:22px;margin-top:44px;padding-bottom:6px;border-bottom:1px solid var(--grid)}
 h2.nation small{font-size:13px;font-weight:400;color:var(--muted);margin-left:8px}
-.events td{text-align:left}.events td:first-child{width:60px}
+.events td,.events th{text-align:left}.events td:first-child{width:60px}
 code{font-size:12px}

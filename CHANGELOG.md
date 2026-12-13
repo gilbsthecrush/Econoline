@@ -11,7 +11,7 @@
 - New events: `population`, `tariff`, `borders`.
 - Lesson scenarios for the new flagship sample `two-nations` (two nations, five towns): money printing, tariff war, minimum wage, famine, plague, border closure.
 - CLI: `--scenario` can be repeated, and `--scenario-start DAY` shifts a scenario. `new --sample NAME` writes a sample with its scenarios.
-- Report: rewritten as a shared JS renderer (also used by the Studio). It adds population by nation and by stratum, national treasuries, nation sections with tariffs, an event table, and births, deaths, migration and mobility per stratum.
+- Report: rewritten as a shared JS renderer (also used by the Studio). It adds population by nation and by stratum, tariff revenue per day, nation sections with tariffs, an event table, and births, deaths, migration and mobility per stratum.
 - CSV: new `nations.csv` and `events.csv`; population, migration and mobility columns in `households.csv`; nation in `treasury.csv`; unemployment and service minutes in `employment.csv`.
 - Validation for nations, tariffs, town nations, layered needs and wants, and population settings.
 

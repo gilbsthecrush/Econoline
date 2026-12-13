@@ -167,7 +167,7 @@ namespace Econoline
         public string OwnerId { get; }
         internal Account Owner;
         internal long plannedBatches, wantedMinutes, grantedMinutes;
-        internal long costPeriod, costEma;
+        internal long costEma;
         public long BatchesToday { get; internal set; }
         public long OutputToday { get; internal set; }
         public long MinutesToday { get; internal set; }

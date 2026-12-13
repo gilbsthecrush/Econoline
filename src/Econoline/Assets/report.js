@@ -48,12 +48,12 @@
     }
     el('line', { x1: L, x2: W - R, y1: H - B, y2: H - B, stroke: 'var(--axis)', 'stroke-width': 1 }, svg);
     for (var k = 0; k <= 6; k++) { var i = Math.round((n - 1) * k / 6); el('text', { x: x(i), y: H - 8, 'text-anchor': k === 0 ? 'start' : k === 6 ? 'end' : 'middle' }, svg).textContent = 'day ' + days[i]; }
-    var seen = {};
+    var seen = {}, row = 0;
     (D.events || []).forEach(function (ev) {
       var i = days.indexOf(ev.day); if (i < 0 || seen[ev.day]) return; seen[ev.day] = 1;
       el('line', { x1: x(i), x2: x(i), y1: T, y2: H - B, stroke: 'var(--muted)', 'stroke-width': 1, 'stroke-dasharray': '3 3' }, svg);
       var lab = D.events.filter(function (e) { return e.day === ev.day && e.label; }).map(function (e) { return e.label; }).join(' + ');
-      if (lab) el('text', { x: x(i) + 3, y: T + 8 }, svg).textContent = lab;
+      if (lab) { el('text', { x: x(i) + 3, y: T + 8 + (row % 3) * 11 }, svg).textContent = lab; row++; }
     });
     series.forEach(function (s) {
       var d = ''; s.v.forEach(function (v, i) { d += (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); });
@@ -111,7 +111,8 @@
     chart(w, D, 'Trade legs per day', 'Trader purchases, sales and moves' + AV, [{ name: 'Legs', v: ma(D.world.trades), c: 0 }], { zero: true });
     if (D.nations.length) {
       chart(w, D, 'Population by nation', 'Births, deaths and migration', D.nations.map(function (n, i) { return { name: n.name, v: n.population, c: i }; }), {});
-      chart(w, D, 'National treasuries', 'Tax share and tariffs in, per-head grants out' + AV, D.nations.map(function (n, i) { return { name: n.name, v: ma(n.treasury), c: i }; }), { zero: true });
+      if (D.nations.length > 1) chart(w, D, 'Tariff revenue per day', 'Duties on imports from the other nation' + AV, D.nations.map(function (n, i) { return { name: n.name, v: ma(n.tariffs), c: i }; }), { zero: true });
+      else chart(w, D, 'National treasury', 'Tax share in, per-head grants to towns out (surplus above the reserve is granted every payday)', D.nations.map(function (n, i) { return { name: n.name, v: n.treasury, c: i }; }), { zero: true });
     } else {
       chart(w, D, 'Population', 'Births, deaths and migration', [{ name: 'People', v: D.world.population, c: 0 }], {});
     }
@@ -132,7 +133,7 @@
 
   function renderTown(D, t, root) {
     var AV = ' · 7-day average';
-    h('h2', null, t.name, root);
+    h('h2', null, t.name, root).id = t.id;
     h('p', 'sub', 'Population ' + t.population + ' · workforce ' + t.workforce + ' · ' + t.firms + ' firms · needs: ' + t.needs.join(', '), root);
     var g = h('div', 'grid', null, root);
     chart(g, D, 'Retail price index', '100 = base price' + AV, t.priceIndex.map(function (p) { return { name: D.goods[p.g], v: ma(p.v), c: p.g, dash: p.g >= 8 }; }), {});
