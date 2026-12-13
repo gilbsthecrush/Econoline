@@ -16,7 +16,8 @@ A world is one JSON file. `//` and `/* */` comments and trailing commas are allo
 | `recipes` | array | [] | how goods are made |
 | `needs` | array | [] | essentials every resident consumes daily |
 | `wants` | array | [] | discretionary goods, bought from the spending envelope |
-| `nation` | object | none | optional national treasury |
+| `nations` | array | [] | nations that group towns, see below |
+| `nation` | object | none | v0.1 form: a single nation every town belongs to (still supported) |
 | `towns` | array | **required** | towns with markets, households and firms |
 | `routes` | array | [] | links between towns |
 | `traders` | array | [] | carriers that move goods along routes |
@@ -44,7 +45,8 @@ A world is one JSON file. `//` and `/* */` comments and trailing commas are allo
 | `priceElasticityBp` | 10000 | how strongly stock pressure moves price |
 | `minPriceBp` / `maxPriceBp` | 3000 / 40000 | price floor and cap as a share of the reference price |
 | `priceDriftBp` | 200 | weekly reference-price drift when a till stays short or glutted |
-| `reviewDays` | 7 | length of the wage / dividend / rebate cycle |
+| `reviewDays` | 7 | length of the wage, price-drift and population cycle |
+| `payoutDays` | 1 | days between dividends, rebates and national grants (1 = daily paydays) |
 | `wageStepBp` | 200 | wage change per review |
 | `targetUnemploymentBp` | 1000 | unemployment the wage authority aims for |
 | `savingsDays` | 5 | households' buffer, in days of essential spending |
@@ -58,6 +60,16 @@ A world is one JSON file. `//` and `/* */` comments and trailing commas are allo
 | `rebateShareBp` | 8000 | share of the treasury surplus rebated per review |
 | `haulMinutesPer100UnitKm` | 20 | hauling labour per 100 units per km |
 | `traderMinMarginBp` | 500 | minimum trade margin over cost |
+| `populationDynamics` | true | births, deaths, migration and mobility on or off |
+| `birthRatePerYearBp` | 250 | births per resident per year (2.5%), scaled down by unmet needs |
+| `deathRatePerYearBp` | 200 | deaths per resident per year (2%) |
+| `famineDeathPerYearBp` | 40000 | extra yearly deaths at 100% unmet needs (scales with the unmet share) |
+| `migrationBp` | 150 | share of a stratum that moves per review when the prospect gap is large |
+| `migrationGapBp` | 1500 | how much better (relative) a town's prospects must be before people move; doubled across a border |
+| `mobilityBp` | 20 | share of a stratum that rises or falls per review |
+| `mobilityThresholdBp` | 4000 | a stratum rises when its cash per head reaches this share of the stratum above |
+
+**Population model.** Every review period each stratum has births and deaths (fractions carry over, so small towns still change). *Prospects* are income against the cost of the stratum's needs, minus a penalty for unmet needs. People move along open routes to the same stratum id in the neighbouring town when its prospects are clearly better; crossing into another nation needs both nations' borders open. They take their share of the stratum's cash with them (a ledger transfer, so money is conserved). Within a town, people rise to the next stratum (listed poorest first) when they are nearly as rich as it, and fall when the stratum above becomes poorer than theirs.
 
 ## goods[]
 
@@ -88,26 +100,36 @@ A world is one JSON file. `//` and `/* */` comments and trailing commas are allo
 | `wants[].good` | a discretionary good |
 | `wants[].weight` | relative share of the goods part of the envelope |
 
-## nation
+Needs and wants are **layered**: a stratum uses its own `needs`/`wants` if given, else its town's, else its nation's, else the world's. A list replaces the one above it (it is not merged), so repeat the goods you want to keep.
+
+## nations[]
 
 | Field | Meaning |
 |---|---|
+| `id` | identity, referenced by `towns[].nation` and by `tariff`/`borders` events |
 | `name` | display name |
 | `treasury` | opening cash |
 | `taxShareBp` | share of every town tax receipt sent to the nation |
 | `reserve` | cash kept; the rest is granted to towns per head each review |
+| `tariffBp` | duty on goods a trader bought in another nation and sells here, paid to the selling town's treasury (0..50000) |
+| `openBorders` | true: people may migrate in and out (both sides must be open) |
+| `needs`, `wants` | defaults for every town in this nation |
+
+A town with no `nation` belongs to no nation (no national tax share, grants or tariffs). The v0.1 single `nation` object still works: its id is `"nation"` and every town without a `nation` field joins it.
 
 ## towns[]
 
 | Field | Meaning |
 |---|---|
 | `id`, `name` | identity |
+| `nation` | id of the nation this town belongs to |
 | `wage` | opening wage per worked hour |
 | `minWage` | wage floor (default: a third of `wage`) |
 | `incomeTaxBp` | withheld from every wage |
 | `salesTaxBp` | added to every retail sale |
 | `treasury` | opening treasury cash |
 | `publicMinutesPerHead` | public-service minutes the town hires per resident per day |
+| `needs`, `wants` | override the nation's or world's lists for this town |
 | `market` | the town's merchant till, see below |
 | `households` | at least one stratum, see below |
 | `firms` | producers, see below |
@@ -129,8 +151,9 @@ A world is one JSON file. `//` and `/* */` comments and trailing commas are allo
 | `workforce` | residents who can work (≤ population) |
 | `cash` | opening wallet |
 | `tasteBp` | appetite for services and luxuries (10000 = normal) |
+| `needs`, `wants` | override the lists for this stratum only (e.g. status goods for the rich) |
 
-Wages are split across strata in proportion to workforce; profits go to whichever stratum owns the business.
+List strata **poorest first**: social mobility moves people between neighbouring entries. Wages are split across strata in proportion to workforce; profits go to whichever stratum owns the business. When population changes, workforce keeps its opening share of the stratum.
 
 ### towns[].firms[]
 
@@ -162,7 +185,7 @@ Wages are split across strata in proportion to workforce; profits go to whicheve
 
 ## events[]
 
-Applied at the start of `day`. Also usable in a separate scenario file (`{ "name", "description", "events": [...] }`) passed with `--scenario`.
+Applied at the start of `day`. Also usable in a separate scenario file (`{ "name", "description", "events": [...] }`) passed with `--scenario` (`--scenario-start DAY` shifts all its events so the first lands on DAY) or added from the Studio's Scenarios menu.
 
 | `type` | Fields | Effect |
 |---|---|---|
@@ -173,5 +196,8 @@ Applied at the start of `day`. Also usable in a separate scenario file (`{ "name
 | `minWage` | `town`, `amount` | new wage floor; the wage is raised to it if lower |
 | `wage` | `town`, `amount` | set the wage now |
 | `publicService` | `town`, `amount` | public-service minutes per resident per day |
+| `population` | `town`, `bp` | multiply every stratum's population by `bp`/10000 (plague, famine, baby boom); wallets stay with the survivors |
+| `tariff` | `nation`, `bp` | set the nation's tariff |
+| `borders` | `nation`, `amount` | `0` closes the nation's borders to migration, `1` opens them |
 
 Every event may have a `label`, shown as a marker on the report's charts.

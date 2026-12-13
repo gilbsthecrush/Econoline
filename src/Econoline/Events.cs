@@ -65,6 +65,16 @@ namespace Econoline
                     town.PublicMinutesPerHead = (int)e.Amount;
                     detail = town.Name + " public service " + e.Amount + " min/head";
                     break;
+                case "population":
+                    foreach (var h in town.households) h.SetPopulation((int)((long)h.Population * e.Bp / 10000));
+                    detail = town.Name + " population x" + (e.Bp / 100.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "% (now " + town.Population + ")";
+                    break;
+                case "tariff":
+                    { var n = nations.Find(x => x.Id == e.Nation); n.TariffBp = e.Bp; detail = n.Name + " tariff " + e.Bp / 100.0 + "%"; }
+                    break;
+                case "borders":
+                    { var n = nations.Find(x => x.Id == e.Nation); n.OpenBorders = e.Amount != 0; detail = n.Name + (n.OpenBorders ? " opens" : " closes") + " its borders"; }
+                    break;
                 default: throw new WorldValidationException(new[] { "Unknown event type '" + e.Type + "'." });
             }
             EventLog.Add(new AppliedEvent { Day = Day, Type = e.Type, Label = e.Label, Detail = detail });

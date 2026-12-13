@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Econoline Studio</title>
+<style>
+/*REPORT_CSS*/
+.bar{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:1px solid var(--grid);box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.bar-in{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+.brand{font-weight:700;font-size:16px;margin-right:6px}
+.bar label{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.bar select,.bar input[type=number]{font:inherit;font-size:13px;padding:4px 6px;border:1px solid var(--grid);border-radius:6px;background:var(--surface);color:var(--text)}
+.bar input[type=number]{width:80px}
+button{font:inherit;font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid var(--grid);background:var(--surface);color:var(--text);cursor:pointer}
+button:hover{border-color:var(--axis)}
+button.primary{background:var(--s1);border-color:var(--s1);color:#fff;font-weight:600}
+button.on{background:var(--grid)}
+.drop{position:relative}
+.panel{display:none;position:absolute;top:calc(100% + 8px);right:0;width:min(520px,92vw);max-height:76vh;overflow:auto;background:var(--surface);border:1px solid var(--grid);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:12px 14px;z-index:30}
+.panel.open{display:block}
+.panel.left{left:0;right:auto}
+.panel h4{margin:4px 0 8px;font-size:14px}
+.panel .hint{font-size:12px;color:var(--muted);margin:0 0 10px}
+.panel details{border-top:1px solid var(--grid);padding:6px 0}
+.panel details details{border:0;padding:2px 0 2px 12px}
+.panel summary{font-weight:600;font-size:13px;color:var(--text);padding:3px 0}
+.panel details details summary{font-weight:500;color:var(--muted)}
+.lever{display:grid;grid-template-columns:1fr 150px 74px;gap:8px;align-items:center;font-size:12px;padding:3px 0 3px 4px}
+.lever span.v{text-align:right;font-variant-numeric:tabular-nums;color:var(--text)}
+.lever input[type=range]{width:100%;accent-color:var(--s1)}
+.lever.changed span.n{color:var(--s1);font-weight:600}
+.search{width:100%;font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--grid);border-radius:8px;background:var(--surface);color:var(--text);margin-bottom:8px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.sc{border:1px solid var(--grid);border-radius:10px;padding:10px;margin:8px 0}
+.sc b{font-size:13px}.sc p{font-size:12px;color:var(--muted);margin:3px 0 6px}
+.sc .lever{grid-template-columns:90px 1fr 60px}
+.ev{width:100%;font-size:12px}.ev td,.ev th{padding:4px 6px;text-align:left}
+.ev button{padding:1px 7px;font-size:12px}
+#status{font-size:12px;color:var(--muted);min-width:120px}
+#errors{max-width:1180px;margin:10px auto 0;padding:0 20px;color:var(--bad);font-size:13px}
+#compare{max-width:1180px;margin:10px auto 0;padding:0 20px;display:none}
+#compare table td,#compare table th{font-size:12px;padding:5px 8px}
+.up{color:var(--good)}.down{color:var(--bad)}
+.menu button{display:block;width:100%;text-align:left;margin:4px 0}
+</style>
+</head>
+<body>
+<div class="bar"><div class="bar-in">
+  <span class="brand">Econoline Studio</span>
+  <label>World <select id="world"></select></label>
+  <label>Days <input id="days" type="range" min="30" max="1095" step="5" value="365"> <span id="daysv">365</span></label>
+  <label>Seed <input id="seed" type="number" min="0" value="1"></label>
+  <button id="run" class="primary">Run</button>
+  <button id="auto" class="on" title="Re-run automatically after every change">Auto-run: on</button>
+  <span class="drop"><button id="leversBtn">Levers ▾</button>
+    <div class="panel" id="levers">
+      <h4>Levers</h4>
+      <p class="hint">Every important number in the world. Changes re-run the simulation. Blue labels differ from the loaded world.</p>
+      <input class="search" id="search" placeholder="Filter levers (e.g. tax, wage, grain, Saltmere)">
+      <div class="row"><button id="resetAll">Reset all levers</button></div>
+      <div id="leverTree"></div>
+    </div>
+  </span>
+  <span class="drop"><button id="scenBtn">Scenarios ▾</button>
+    <div class="panel" id="scenarios">
+      <h4>Scenarios</h4>
+      <p class="hint">Add any scenario on any day; stack as many as you like. Each keeps its own spacing between events.</p>
+      <div id="scenList"></div>
+      <h4 style="margin-top:14px">Active events</h4>
+      <div id="evList"></div>
+      <div class="row"><button id="clearEv">Clear all events</button></div>
+    </div>
+  </span>
+  <span class="drop"><button id="moreBtn">More ▾</button>
+    <div class="panel menu" id="more" style="width:260px">
+      <button id="pin">Pin this run as baseline</button>
+      <button id="unpin">Clear baseline</button>
+      <button id="save">Save world.json</button>
+      <button id="loadBtn">Load a world file…</button>
+      <button id="report">Download report.html</button>
+      <input id="file" type="file" accept=".json" style="display:none">
+    </div>
+  </span>
+  <span id="status"></span>
+</div></div>
+<div id="errors"></div>
+<div id="compare"></div>
+<main id="app"><p class="sub">Loading…</p></main>
+<script>
+/*REPORT_JS*/
+</script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var base = null, def = null, samples = [], scenarios = [], last = null, baseline = null, timer = null, auto = true, busy = false, again = false;
+
+  // ------------------------------------------------------------------ lever specs
+  var SETTINGS = [
+    ['Markets & prices', [
+      ['retailMarkupBp', 'Retail markup', 0, 5000, 50, 'bp'], ['bidDiscountBp', 'Market bid discount', 0, 5000, 50, 'bp'],
+      ['handlingFeeBp', 'Wholesale handling fee', 0, 3000, 25, 'bp'], ['targetCoverDays', 'Stock cover the market aims for (days)', 1, 20, 1, ''],
+      ['targetStepBp', 'Max daily change of stock target', 100, 5000, 50, 'bp'], ['salesTrendDays', 'Sales trend window (days)', 1, 30, 1, ''],
+      ['priceElasticityBp', 'Price sensitivity to stock', 0, 30000, 250, 'bp'], ['minPriceBp', 'Price floor (share of reference)', 500, 10000, 100, 'bp'],
+      ['maxPriceBp', 'Price cap (share of reference)', 10000, 100000, 1000, 'bp'], ['priceDriftBp', 'Inflation speed (weekly reference drift)', 0, 2000, 25, 'bp']]],
+    ['Labour & wages', [
+      ['workMinutesPerDay', 'Working minutes per day', 120, 720, 10, ''], ['reviewDays', 'Review period (days)', 1, 30, 1, ''],
+      ['wageStepBp', 'Wage change per review', 0, 2000, 25, 'bp'], ['targetUnemploymentBp', 'Target unemployment', 0, 5000, 50, 'bp']]],
+    ['Households', [
+      ['savingsDays', 'Savings buffer (days of needs)', 0, 60, 1, ''], ['alphaBp', 'Spend share of surplus income (alpha)', 0, 10000, 100, 'bp'],
+      ['lambdaBp', 'Spend share of savings per day (lambda)', 0, 5000, 50, 'bp'], ['servicesShareBp', 'Share of spending on local services', 0, 10000, 100, 'bp']]],
+    ['Businesses', [
+      ['firmReserveDays', 'Firm cash reserve (days of costs)', 0, 60, 1, ''], ['firmMinMarginBp', 'Firm minimum margin to produce', 0, 5000, 50, 'bp'],
+      ['tillReserveDays', 'Market cash reserve (days of purchases)', 0, 30, 1, ''], ['payoutDays', 'Dividend & rebate interval (days)', 1, 30, 1, '']]],
+    ['Government', [
+      ['treasuryReserveDays', 'Treasury reserve (days of payroll)', 0, 120, 1, ''], ['rebateShareBp', 'Share of surplus rebated to residents', 0, 10000, 100, 'bp']]],
+    ['Trade', [
+      ['haulMinutesPer100UnitKm', 'Hauling labour (min per 100 units·km)', 0, 200, 1, ''], ['traderMinMarginBp', 'Trader minimum margin', 0, 5000, 50, 'bp']]],
+    ['Population', [
+      ['populationDynamics', 'Population changes (births, deaths, migration, mobility)', 0, 1, 1, 'bool'],
+      ['birthRatePerYearBp', 'Birth rate per year', 0, 2000, 10, 'bp'], ['deathRatePerYearBp', 'Death rate per year', 0, 2000, 10, 'bp'],
+      ['famineDeathPerYearBp', 'Extra deaths per year at total famine', 0, 100000, 1000, 'bp'], ['migrationBp', 'Migration speed', 0, 2000, 10, 'bp'],
+      ['migrationGapBp', 'Prospect gap before people migrate', 0, 10000, 100, 'bp'], ['mobilityBp', 'Social mobility speed', 0, 500, 5, 'bp'],
+      ['mobilityThresholdBp', 'Wealth (share of stratum above) needed to rise', 0, 10000, 100, 'bp']]]
+  ];
+  var DEFAULTS = { workMinutesPerDay: 480, retailMarkupBp: 800, bidDiscountBp: 800, handlingFeeBp: 200, targetCoverDays: 4, targetStepBp: 1000, salesTrendDays: 7, minPriceBp: 3000, maxPriceBp: 40000, priceElasticityBp: 10000, reviewDays: 7, wageStepBp: 200, targetUnemploymentBp: 1000, savingsDays: 5, alphaBp: 8500, lambdaBp: 1000, firmReserveDays: 3, firmMinMarginBp: 0, tillReserveDays: 2, treasuryReserveDays: 14, rebateShareBp: 8000, haulMinutesPer100UnitKm: 20, traderMinMarginBp: 500, priceDriftBp: 200, servicesShareBp: 3000, payoutDays: 1, populationDynamics: true, birthRatePerYearBp: 250, deathRatePerYearBp: 200, famineDeathPerYearBp: 40000, migrationBp: 150, migrationGapBp: 1500, mobilityBp: 20, mobilityThresholdBp: 4000 };
+
+  function minor() { return (def && def.currency && def.currency.minorPerMajor) || 100; }
+  function show(kind, v) {
+    if (kind === 'bp') return String(+(v / 100).toFixed(2)) + '%';
+    if (kind === 'money') return Econoline.money(v / minor());
+    if (kind === 'bool') return v ? 'on' : 'off';
+    if (kind === 'milli') return (v / 1000).toFixed(2) + '/day';
+    return String(v);
+  }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function get(o, path) { return path.reduce(function (a, k) { return a == null ? a : a[k]; }, o); }
+
+  // one slider row; path is the location inside the world definition
+  function lever(parent, label, path, min, max, step, kind) {
+    var obj = get(def, path.slice(0, -1)), key = path[path.length - 1];
+    if (obj == null) return;
+    if (obj[key] == null && kind !== 'bool') obj[key] = path[0] === 'settings' ? DEFAULTS[key] : 0;
+    var orig = get(base, path); if (orig == null) orig = path[0] === 'settings' ? DEFAULTS[key] : obj[key];
+    var row = document.createElement('div'); row.className = 'lever'; row.dataset.text = (parent.dataset.text || '') + ' ' + label.toLowerCase();
+    var n = document.createElement('span'); n.className = 'n'; n.textContent = label;
+    var input = document.createElement('input'); input.type = 'range'; input.min = min; input.max = max; input.step = step;
+    var val = obj[key]; if (kind === 'bool') val = (val === undefined || val === null) ? 1 : (val ? 1 : 0);
+    input.value = val;
+    var v = document.createElement('span'); v.className = 'v'; v.textContent = show(kind, kind === 'bool' ? !!val : +val);
+    function mark() { var cur = get(def, path); row.classList.toggle('changed', String(cur) !== String(kind === 'bool' ? (orig === undefined ? true : orig) : orig)); }
+    input.addEventListener('input', function () {
+      var x = Math.round(Number(input.value) / step) * step; x = Math.round(x * 1000) / 1000;
+      if (kind === 'bool') { obj[key] = x >= 1; v.textContent = show(kind, obj[key]); }
+      else { var old = obj[key]; obj[key] = Math.round(x); v.textContent = show(kind, obj[key]); if (row.onchangeValue) row.onchangeValue(old, obj[key]); }
+      mark(); schedule();
+    });
+    row.appendChild(n); row.appendChild(input); row.appendChild(v); parent.appendChild(row); mark();
+    return row;
+  }
+  function moneyMax(x) { return Math.max(100000, Math.ceil((x || 0) * 4 / 1000) * 1000); }
+  function countMax(x, floor) { return Math.max(floor || 20, Math.ceil((x || 0) * 3)); }
+  function group(parent, title, open) {
+    var d = document.createElement('details'); if (open) d.open = true;
+    var s = document.createElement('summary'); s.textContent = title; d.appendChild(s);
+    d.dataset.text = (parent.dataset.text || '') + ' ' + title.toLowerCase();
+    parent.appendChild(d); return d;
+  }
+  function goodName(id) { var g = def.goods.find(function (x) { return x.id === id; }); return g ? (g.name || g.id) : id; }
+
+  function buildLevers() {
+    var tree = $('leverTree'); tree.innerHTML = ''; tree.dataset.text = '';
+    var gs = group(tree, 'Global settings', true);
+    SETTINGS.forEach(function (sec) { var g = group(gs, sec[0]); sec[1].forEach(function (s) { lever(g, s[1], ['settings', s[0]], s[2], s[3], s[4], s[5]); }); });
+
+    var nations = (def.nations || []).map(function (n, i) { return { n: n, path: ['nations', i] }; });
+    if (def.nation) nations.push({ n: def.nation, path: ['nation'] });
+    if (nations.length) {
+      var gn = group(tree, 'Nations');
+      nations.forEach(function (x) {
+        var g = group(gn, x.n.name || x.n.id || 'Nation'), p = x.path;
+        lever(g, 'Share of town taxes to the nation', p.concat('taxShareBp'), 0, 10000, 50, 'bp');
+        lever(g, 'Tariff on imports from other nations', p.concat('tariffBp'), 0, 10000, 50, 'bp');
+        lever(g, 'Borders open to migrants', p.concat('openBorders'), 0, 1, 1, 'bool');
+        lever(g, 'Treasury reserve (rest is granted to towns)', p.concat('reserve'), 0, moneyMax(x.n.reserve), 1000, 'money');
+        lever(g, 'Opening treasury', p.concat('treasury'), 0, moneyMax(x.n.treasury), 1000, 'money');
+        (x.n.needs || []).forEach(function (nd, i) { lever(g, 'Need: ' + goodName(nd.good) + ' per head', p.concat('needs', i, 'perHeadMilli'), 0, 5000, 50, 'milli'); });
+        (x.n.wants || []).forEach(function (w, i) { lever(g, 'Want weight: ' + goodName(w.good), p.concat('wants', i, 'weight'), 1, 20, 1, ''); });
+      });
+    }
+
+    var gt = group(tree, 'Towns');
+    def.towns.forEach(function (t, ti) {
+      var g = group(gt, t.name || t.id), p = ['towns', ti];
+      var pol = group(g, 'Policy');
+      lever(pol, 'Wage per hour (opening)', p.concat('wage'), 1, countMax(t.wage, 2000), 5, 'money');
+      lever(pol, 'Minimum wage per hour', p.concat('minWage'), 0, countMax(t.wage, 2000), 5, 'money');
+      lever(pol, 'Income tax', p.concat('incomeTaxBp'), 0, 6000, 50, 'bp');
+      lever(pol, 'Sales tax', p.concat('salesTaxBp'), 0, 6000, 50, 'bp');
+      lever(pol, 'Public service minutes per resident', p.concat('publicMinutesPerHead'), 0, 60, 1, '');
+      var mo = group(g, 'Money');
+      lever(mo, 'Opening treasury', p.concat('treasury'), 0, moneyMax(t.treasury), 1000, 'money');
+      lever(mo, 'Market (till) opening cash', p.concat('market', 'cash'), 0, moneyMax(t.market.cash), 1000, 'money');
+      var st = group(g, 'Strata (poorest first)');
+      t.households.forEach(function (h, hi) {
+        var hg = group(st, h.name || h.id), hp = p.concat('households', hi);
+        var pop = lever(hg, 'Population', hp.concat('population'), 0, countMax(h.population, 50), 1, '');
+        lever(hg, 'Workforce', hp.concat('workforce'), 0, countMax(h.population, 50), 1, '');
+        if (pop) pop.onchangeValue = function (o, n) { var hh = get(def, hp); if (o > 0) hh.workforce = Math.min(n, Math.round(hh.workforce * n / o)); else hh.workforce = Math.min(n, hh.workforce); };
+        lever(hg, 'Opening cash', hp.concat('cash'), 0, moneyMax(h.cash), 1000, 'money');
+        lever(hg, 'Appetite for comforts', hp.concat('tasteBp'), 0, 30000, 100, 'bp');
+      });
+      if (t.firms && t.firms.length) {
+        var fg = group(g, 'Firms');
+        t.firms.forEach(function (f, fi) {
+          var ff = group(fg, (f.name || f.id) + ' · ' + f.recipe), fp = p.concat('firms', fi);
+          lever(ff, 'Max workers', fp.concat('maxWorkers'), 1, countMax(f.maxWorkers, 50), 1, '');
+          lever(ff, 'Opening cash', fp.concat('cash'), 0, moneyMax(f.cash), 1000, 'money');
+        });
+      }
+      var sk = group(g, 'Opening market stock');
+      Object.keys(t.market.stock || {}).forEach(function (k) { lever(sk, goodName(k), p.concat('market', 'stock', k), 0, countMax(t.market.stock[k], 200), 10, ''); });
+    });
+
+    var gg = group(tree, 'Goods (base prices)');
+    def.goods.forEach(function (g, i) { lever(gg, g.name || g.id, ['goods', i, 'basePrice'], 1, countMax(g.basePrice, 100), 5, 'money'); });
+
+    var gr = group(tree, 'Recipes (production)');
+    def.recipes.forEach(function (r, i) {
+      var g = group(gr, r.id), p = ['recipes', i];
+      lever(g, 'Worker-minutes per batch', p.concat('minutes'), 30, 2880, 30, '');
+      Object.keys(r.outputs || {}).forEach(function (k) { lever(g, 'Output: ' + goodName(k), p.concat('outputs', k), 1, countMax(r.outputs[k], 20), 1, ''); });
+      Object.keys(r.inputs || {}).forEach(function (k) { lever(g, 'Input: ' + goodName(k), p.concat('inputs', k), 1, countMax(r.inputs[k], 20), 1, ''); });
+      lever(g, 'Seasonal swing', p.concat('seasonalityBp'), 0, 9000, 100, 'bp');
+      lever(g, 'Peak day of year', p.concat('peakDay'), 0, 359, 1, '');
+      lever(g, 'Random yield noise', p.concat('yieldVarianceBp'), 0, 9000, 100, 'bp');
+    });
+
+    var gw = group(tree, 'Needs & wants (world defaults)');
+    (def.needs || []).forEach(function (n, i) { lever(gw, 'Need: ' + goodName(n.good) + ' per head', ['needs', i, 'perHeadMilli'], 0, 5000, 50, 'milli'); });
+    (def.wants || []).forEach(function (w, i) { lever(gw, 'Want weight: ' + goodName(w.good), ['wants', i, 'weight'], 1, 20, 1, ''); });
+
+    if ((def.routes || []).length || (def.traders || []).length) {
+      var gtr = group(tree, 'Trade');
+      (def.routes || []).forEach(function (r, i) { lever(gtr, 'Distance ' + r.from + ' – ' + r.to + ' (km)', ['routes', i, 'distanceKm'], 1, countMax(r.distanceKm, 300), 5, ''); });
+      (def.traders || []).forEach(function (t, i) {
+        var g = group(gtr, t.name || t.id), p = ['traders', i];
+        lever(g, 'Capacity (units)', p.concat('capacity'), 1, countMax(t.capacity, 100), 10, '');
+        lever(g, 'Speed (km per day)', p.concat('speedKmPerDay'), 1, 200, 1, '');
+        lever(g, 'Working cash', p.concat('cash'), 0, moneyMax(t.cash), 1000, 'money');
+      });
+    }
+    filter();
+  }
+
+  function filter() {
+    var q = $('search').value.trim().toLowerCase();
+    document.querySelectorAll('#leverTree .lever').forEach(function (r) { r.style.display = !q || r.dataset.text.indexOf(q) >= 0 ? '' : 'none'; });
+    document.querySelectorAll('#leverTree details').forEach(function (d) {
+      var any = !q || Array.prototype.some.call(d.querySelectorAll('.lever'), function (r) { return r.style.display !== 'none'; });
+      d.style.display = any ? '' : 'none'; if (q && any) d.open = true;
+    });
+  }
+
+  // ------------------------------------------------------------------ scenarios
+  var worldId = null;
+  function buildScenarios() {
+    var list = $('scenList'); list.innerHTML = '';
+    var mine = scenarios.filter(function (s) { return s.world === worldId; });
+    if (worldId === 'file' && !mine.length) mine = scenarios;
+    if (!mine.length) { list.innerHTML = '<p class="hint">No scenarios for this world. Put scenario files in a <code>scenarios</code> folder next to your world file.</p>'; return; }
+    mine.forEach(function (sc) {
+      var box = document.createElement('div'); box.className = 'sc';
+      var b = document.createElement('b'); b.textContent = sc.name; box.appendChild(b);
+      var p = document.createElement('p'); p.textContent = (sc.description || '') + ' (' + sc.file + ')'; box.appendChild(p);
+      var first = Math.min.apply(null, sc.events.map(function (e) { return e.day; }));
+      var holder = { start: first };
+      var row = document.createElement('div'); row.className = 'lever';
+      var n = document.createElement('span'); n.textContent = 'Start on day';
+      var input = document.createElement('input'); input.type = 'range'; input.min = 1; input.max = Math.max(first, +$('days').value); input.value = first;
+      var v = document.createElement('span'); v.className = 'v'; v.textContent = first;
+      input.addEventListener('input', function () { holder.start = +input.value; v.textContent = input.value; });
+      row.appendChild(n); row.appendChild(input); row.appendChild(v); box.appendChild(row);
+      var add = document.createElement('button'); add.textContent = 'Add to this run';
+      add.addEventListener('click', function () {
+        var shift = holder.start - first;
+        def.events = def.events || [];
+        sc.events.forEach(function (e) { var c = clone(e); c.day = Math.max(1, c.day + shift); def.events.push(c); });
+        def.events.sort(function (a, b) { return a.day - b.day; });
+        buildEvents(); schedule(true);
+      });
+      box.appendChild(add); list.appendChild(box);
+    });
+  }
+
+  function buildEvents() {
+    var box = $('evList'); box.innerHTML = '';
+    var evs = def.events || [];
+    if (!evs.length) { box.innerHTML = '<p class="hint">None. The world runs undisturbed.</p>'; return; }
+    var t = document.createElement('table'); t.className = 'ev';
+    t.innerHTML = '<tr><th>Day</th><th>Event</th><th>Target</th><th></th></tr>';
+    evs.forEach(function (e, i) {
+      var tr = document.createElement('tr');
+      [String(e.day), (e.label ? e.label + ' · ' : '') + e.type, e.town || e.nation || e.recipe || (e.from ? e.from + '–' + e.to : 'all')].forEach(function (c) { var td = document.createElement('td'); td.textContent = c; tr.appendChild(td); });
+      var td = document.createElement('td'), x = document.createElement('button'); x.textContent = '×'; x.title = 'Remove';
+      x.addEventListener('click', function () { def.events.splice(i, 1); buildEvents(); schedule(true); });
+      td.appendChild(x); tr.appendChild(td); t.appendChild(tr);
+    });
+    box.appendChild(t);
+  }
+
+  // ------------------------------------------------------------------ running
+  function schedule(force) { if (!auto && !force) return; clearTimeout(timer); timer = setTimeout(run, 350); }
+
+  function run() {
+    if (busy) { again = true; return; }
+    busy = true; $('status').textContent = 'Running…';
+    var t0 = performance.now();
+    fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ world: def, days: +$('days').value, seed: +$('seed').value }) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) { showErrors(x.j.errors || ['Run failed']); $('status').textContent = 'Fix the problems above'; return; }
+        showErrors([]); last = x.j;
+        var y = window.scrollY; Econoline.render(last, $('app')); window.scrollTo(0, y);
+        compare();
+        $('status').textContent = 'Ran ' + last.days.length + ' days in ' + Math.round(performance.now() - t0) + ' ms';
+      })
+      .catch(function (e) { showErrors(['Cannot reach the studio server: ' + e.message]); $('status').textContent = ''; })
+      .then(function () { busy = false; if (again) { again = false; run(); } });
+  }
+
+  function showErrors(list) {
+    var box = $('errors'); box.innerHTML = '';
+    list.forEach(function (e) { var p = document.createElement('div'); p.textContent = '⚠ ' + e; box.appendChild(p); });
+  }
+
+  function compare() {
+    var box = $('compare');
+    if (!baseline || !last) { box.style.display = 'none'; return; }
+    var rows = [['Employment, final day (%)', 'employment'], ['Essential needs met (%)', 'needsMet'], ['Population', 'population'], ['Total money', 'totalMoney'], ['Average daily output', 'avgOutput'], ['Trader trips', 'trips']];
+    var html = '<table><tr><th>Compared with baseline “' + esc(baseline.name) + '”</th><th>Baseline</th><th>This run</th><th>Change</th></tr>';
+    rows.forEach(function (r) {
+      var a = baseline.summary[r[1]], b = last.summary[r[1]], d = b - a;
+      var f = function (v) { return Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-US') : (+v).toFixed(1); };
+      html += '<tr><td>' + r[0] + '</td><td>' + f(a) + '</td><td>' + f(b) + '</td><td class="' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + (d > 0 ? '+' : '') + f(d) + '</td></tr>';
+    });
+    box.innerHTML = html + '</table>'; box.style.display = 'block';
+  }
+  function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+  // ------------------------------------------------------------------ loading
+  function useWorld(json) {
+    base = typeof json === 'string' ? JSON.parse(json) : json;
+    def = clone(base);
+    if (def.seed != null) $('seed').value = def.seed;
+    buildLevers(); buildEvents(); schedule(true);
+  }
+
+  function download(name, text, type) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type })); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+
+  // dropdowns: one open at a time, close on outside click
+  ['levers', 'scenarios', 'more'].forEach(function (id) {
+    var btn = $(id === 'levers' ? 'leversBtn' : id === 'scenarios' ? 'scenBtn' : 'moreBtn');
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var open = !$(id).classList.contains('open');
+      document.querySelectorAll('.panel').forEach(function (p) { p.classList.remove('open'); });
+      if (open) $(id).classList.add('open');
+    });
+    $(id).addEventListener('click', function (e) { e.stopPropagation(); });
+  });
+  document.addEventListener('click', function () { document.querySelectorAll('.panel').forEach(function (p) { p.classList.remove('open'); }); });
+
+  $('days').addEventListener('input', function () { $('daysv').textContent = this.value; buildScenarios(); schedule(); });
+  $('seed').addEventListener('change', function () { schedule(); });
+  $('run').addEventListener('click', function () { run(); });
+  $('auto').addEventListener('click', function () { auto = !auto; this.textContent = 'Auto-run: ' + (auto ? 'on' : 'off'); this.classList.toggle('on', auto); });
+  $('search').addEventListener('input', filter);
+  $('resetAll').addEventListener('click', function () { var ev = def.events; def = clone(base); def.events = ev; buildLevers(); schedule(true); });
+  $('clearEv').addEventListener('click', function () { def.events = []; buildEvents(); schedule(true); });
+  $('world').addEventListener('change', function () { var s = samples[this.selectedIndex]; worldId = s.id; buildScenarios(); useWorld(s.json); });
+  $('pin').addEventListener('click', function () { if (last) { baseline = last; compare(); } });
+  $('unpin').addEventListener('click', function () { baseline = null; compare(); });
+  $('save').addEventListener('click', function () { download('world.json', JSON.stringify(def, null, 2), 'application/json'); });
+  $('loadBtn').addEventListener('click', function () { $('file').click(); });
+  $('file').addEventListener('change', function () {
+    var f = this.files[0]; if (!f) return;
+    f.text().then(function (text) { return fetch('/api/parse', { method: 'POST', body: text }); })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) { if (!x.ok) return showErrors(x.j.errors); useWorld(x.j); });
+    this.value = '';
+  });
+  $('report').addEventListener('click', function () {
+    fetch('/api/report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ world: def, days: +$('days').value, seed: +$('seed').value }) })
+      .then(function (r) { return r.text(); }).then(function (html) { download('report.html', html, 'text/html'); });
+  });
+
+  Promise.all([fetch('/api/samples').then(function (r) { return r.json(); }), fetch('/api/scenarios').then(function (r) { return r.json(); })])
+    .then(function (x) {
+      samples = x[0]; scenarios = x[1];
+      samples.forEach(function (s) { var o = document.createElement('option'); o.textContent = s.name; $('world').appendChild(o); });
+      worldId = samples[0].id; buildScenarios();
+      useWorld(samples[0].json);
+      // deep links: #levers or #scenarios opens that dropdown (handy for docs and teaching handouts)
+      var hash = location.hash.replace('#', '');
+      if (hash === 'levers' || hash === 'scenarios') $(hash).classList.add('open');
+    })
+    .catch(function (e) { showErrors(['Could not load the studio: ' + e.message]); });
+})();
+</script>
+</body>
+</html>

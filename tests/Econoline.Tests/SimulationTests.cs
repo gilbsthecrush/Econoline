@@ -87,7 +87,7 @@ namespace Econoline.Tests
             w.Run(5);
             var player = w.OpenHolder("hero", 1_000_000);
             var town = w.Town("fairfield");
-            long till = town.Market.Till.Balance, treasury = town.Treasury.Balance, stock = town.Market.StockOf("food"), nation = w.Nation.Balance;
+            long till = town.Market.Till.Balance, treasury = town.Treasury.Balance, stock = town.Market.StockOf("food"), nation = w.Nations[0].Treasury.Balance;
             long total = w.Ledger.TotalMoney();
 
             var r = w.Buy("fairfield", "food", 10, player);
@@ -95,7 +95,7 @@ namespace Econoline.Tests
             Assert.Equal(10, r.Quantity);
             Assert.Equal(1_000_000 - r.Total, player.Account.Balance);
             Assert.Equal(till + r.Quantity * r.UnitPrice, town.Market.Till.Balance);
-            Assert.Equal(r.Tax, (town.Treasury.Balance - treasury) + (w.Nation.Balance - nation));
+            Assert.Equal(r.Tax, (town.Treasury.Balance - treasury) + (w.Nations[0].Treasury.Balance - nation));
             Assert.Equal(stock - 10, town.Market.StockOf("food"));
             Assert.Equal(10, player.Goods[w.Good("food").Index]);
             Assert.Equal(total, w.Ledger.TotalMoney());

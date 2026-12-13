@@ -1,0 +1,13 @@
+{
+  // Lesson: protectionism and retaliation. The Valley raises its tariff, the Highlands retaliate.
+  // Watch cross-border trade legs fall, the price of imported goods rise on both sides (fish in the
+  // Valley; ale, tools and cloth in the Highlands), and national treasuries collect tariffs on what still crosses.
+  "name": "Tariff war",
+  "description": "Valley tariff 5% to 30% on day 90; Highland League retaliates with 40% on day 120; both back down on day 270.",
+  "events": [
+    { "day": 90,  "type": "tariff", "nation": "valley",   "bp": 3000, "label": "Valley tariff" },
+    { "day": 120, "type": "tariff", "nation": "highland", "bp": 4000, "label": "Retaliation" },
+    { "day": 270, "type": "tariff", "nation": "valley",   "bp": 500,  "label": "Truce" },
+    { "day": 270, "type": "tariff", "nation": "highland", "bp": 1000 }
+  ]
+}

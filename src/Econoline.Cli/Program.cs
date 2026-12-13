@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -9,15 +10,18 @@ namespace Econoline.Cli
 {
     public static class Program
     {
-        const string Usage = @"Econoline 0.1 - a conserved-money economy simulator
+        const string Usage = @"Econoline 0.2 - a conserved-money economy simulator
 
 Usage:
-  econoline run <world.json> [--days N] [--seed S] [--out DIR] [--scenario FILE]
-                                         simulate and write CSVs + report.html
-  econoline validate <world.json>                                check a world file and list every problem
-  econoline new <dir>                                            write the sample world to start from
+  econoline studio [world.json] [--port N]   open the Studio in your browser: sliders for every lever,
+                                             scenarios you can add on any day, live charts
+  econoline run <world.json> [--days N] [--seed S] [--out DIR] [--scenario FILE [--scenario-start DAY]]
+                                             simulate and write CSVs + report.html
+  econoline validate <world.json>            check a world file and list every problem
+  econoline new <dir> [--sample NAME]        write a sample world (two-nations or three-towns) with its scenarios
 
-Defaults: --days 365, --seed from the world file, --out ./out";
+Defaults: --days 365, --seed from the world file, --out ./out, --port 5170.
+--scenario may be given several times; --scenario-start moves the scenario so its first event lands on DAY.";
 
         public static int Main(string[] args)
         {
@@ -35,7 +39,8 @@ Defaults: --days 365, --seed from the world file, --out ./out";
                 case "run": return RunCommand(args, output, error);
                 case "validate": return ValidateCommand(args, output, error);
                 case "new": return NewCommand(args, output, error);
-                case "--version": output.WriteLine("econoline 0.1.0"); return 0;
+                case "studio": return Studio.Command(args, output, error);
+                case "--version": output.WriteLine("econoline 0.2.0"); return 0;
                 default: error.WriteLine("Unknown command '" + args[0] + "'.\n\n" + Usage); return 1;
             }
         }
@@ -56,8 +61,9 @@ Defaults: --days 365, --seed from the world file, --out ./out";
 
             var sw = Stopwatch.StartNew();
             var def = WorldJson.Load(args[1]);
-            string scenario = Opt(args, "--scenario", null);
-            if (scenario != null) WorldJson.ApplyScenario(def, scenario);
+            string startText = Opt(args, "--scenario-start", null); int? start = null;
+            if (startText != null) { if (!int.TryParse(startText, out var sd) || sd < 1) { e.WriteLine("--scenario-start must be a day number of 1 or more."); return 1; } start = sd; }
+            for (int i = 0; i < args.Length - 1; i++) if (args[i] == "--scenario") WorldJson.ApplyScenario(def, args[i + 1], start);
             var world = World.FromDefinition(def, seed);
             world.KeepHistory = true;
             world.Run(days);
@@ -101,20 +107,25 @@ Defaults: --days 365, --seed from the world file, --out ./out";
 
         static int NewCommand(string[] args, TextWriter o, TextWriter e)
         {
-            if (args.Length < 2) { e.WriteLine("new: missing <dir>."); return 1; }
+            if (args.Length < 2 || args[1].StartsWith("--")) { e.WriteLine("new: missing <dir>."); return 1; }
+            string sample = Opt(args, "--sample", "two-nations");
+            var files = Samples().Where(n => n.StartsWith("samples/" + sample + "/")).ToList();
+            if (files.Count == 0) { e.WriteLine("Unknown sample '" + sample + "'. Try: " + string.Join(", ", Samples().Where(n => n.EndsWith("/world.json")).Select(n => n.Split('/')[1]))); return 1; }
             string path = Path.Combine(args[1], "world.json");
             if (File.Exists(path)) { e.WriteLine(path + " already exists; not overwriting."); return 1; }
-            Directory.CreateDirectory(args[1]);
-            File.WriteAllText(path, SampleWorld());
-            o.WriteLine("Wrote " + path + "\nNext: econoline run " + path + " --days 365 --out " + Path.Combine(args[1], "out"));
+            foreach (var f in files)
+            {
+                string target = Path.Combine(args[1], f.Substring(("samples/" + sample + "/").Length).Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(target)));
+                if (!File.Exists(target)) File.WriteAllText(target, Studio.Resource(f));
+            }
+            o.WriteLine("Wrote " + path + " and " + (files.Count - 1) + " scenario files.\nNext: econoline studio " + path + "\n  or: econoline run " + path + " --days 365 --out " + Path.Combine(args[1], "out"));
             return 0;
         }
 
-        /// <summary>The bundled three-towns sample world.</summary>
-        public static string SampleWorld()
-        {
-            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Econoline.Cli.sample-world.json"))
-            using (var r = new StreamReader(s)) return r.ReadToEnd();
-        }
+        static IEnumerable<string> Samples() => Assembly.GetExecutingAssembly().GetManifestResourceNames().Select(n => n.Replace('\\', '/')).Where(n => n.StartsWith("samples/"));
+
+        /// <summary>A bundled sample world (default: three-towns).</summary>
+        public static string SampleWorld(string name = "three-towns") => Studio.Resource("samples/" + name + "/world.json");
     }
 }

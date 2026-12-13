@@ -21,8 +21,6 @@ namespace Econoline
         readonly List<Route> routes = new List<Route>();
         readonly List<Trader> traders = new List<Trader>();
         readonly List<Holder> holders = new List<Holder>();
-        readonly List<KeyValuePair<Good, int>> needs = new List<KeyValuePair<Good, int>>();
-        readonly List<KeyValuePair<Good, int>> wants = new List<KeyValuePair<Good, int>>();
         readonly Rng rng;
 
         /// <summary>The definition this world was built from.</summary>
@@ -38,8 +36,9 @@ namespace Econoline
         public IReadOnlyList<Route> Routes => routes;
         public IReadOnlyList<Trader> Traders => traders;
         public IReadOnlyCollection<Recipe> Recipes => recipes.Values;
-        /// <summary>National treasury, or null when the world has no nation.</summary>
-        public Account Nation { get; }
+        readonly List<Nation> nations = new List<Nation>();
+        /// <summary>All nations (empty when the world defines none).</summary>
+        public IReadOnlyList<Nation> Nations => nations;
         /// <summary>Every trade leg made by traders since day 1.</summary>
         public List<TradeEvent> TradeLog { get; } = new List<TradeEvent>();
         /// <summary>When true (default false), <see cref="StepDay"/> appends a <see cref="DaySnapshot"/> to <see cref="History"/>.</summary>
@@ -78,19 +77,30 @@ namespace Econoline
             producedToday = new long[goods.Count]; consumedToday = new long[goods.Count];
             foreach (var rd in d.Recipes ?? new List<RecipeDefinition>()) recipes[rd.Id] = new Recipe(rd, Good);
             ComputeTiers();
-            foreach (var n in d.Needs ?? new List<NeedDefinition>()) needs.Add(new KeyValuePair<Good, int>(Good(n.Good), n.PerHeadMilli));
-            foreach (var w in d.Wants ?? new List<WantDefinition>()) wants.Add(new KeyValuePair<Good, int>(Good(w.Good), w.Weight));
 
-            if (d.Nation != null) { Nation = Ledger.Open("nation", AccountKind.Nation); Ledger.Issue(Nation, d.Nation.Treasury, "opening"); }
+            var nationDefs = new List<NationDefinition>(d.Nations ?? new List<NationDefinition>());
+            if (d.Nation != null) nationDefs.Add(d.Nation);
+            foreach (var nd in nationDefs)
+            {
+                string id = string.IsNullOrEmpty(nd.Id) ? "nation" : nd.Id;
+                var n = new Nation(nd, id, Ledger.Open("nation:" + id, AccountKind.Nation));
+                Ledger.Issue(n.Treasury, nd.Treasury, "opening");
+                nations.Add(n);
+            }
 
             foreach (var td in d.Towns)
             {
                 var t = new Town(td); towns.Add(t); townById[t.Id] = t;
+                t.Nation = !string.IsNullOrEmpty(td.Nation) ? nations.First(n => n.Id == td.Nation) : (d.Nation != null ? nations.Last() : null);
+                t.Nation?.towns.Add(t);
+                var townNd = t.Nation == null ? null : nationDefs[nations.IndexOf(t.Nation)];
                 t.Treasury = Ledger.Open(t.Id + ":treasury", AccountKind.Treasury); Ledger.Issue(t.Treasury, td.Treasury, "opening");
                 foreach (var hd in td.Households)
                 {
                     var h = new Household(t, hd, Ledger.Open(t.Id + ":" + hd.Id, AccountKind.Household), GoodsLedger.Open(t.Id + ":" + hd.Id));
                     h.needCarryMilli = new long[goods.Count]; h.wantCarry = new long[goods.Count];
+                    h.Needs = ResolveNeeds(hd.Needs ?? td.Needs ?? townNd?.Needs ?? d.Needs);
+                    h.Wants = ResolveWants(hd.Wants ?? td.Wants ?? townNd?.Wants ?? d.Wants);
                     Ledger.Issue(h.Wallet, hd.Cash, "opening");
                     t.households.Add(h);
                 }
@@ -119,6 +129,20 @@ namespace Econoline
             Check();
         }
 
+        List<KeyValuePair<Good, int>> ResolveNeeds(List<NeedDefinition> list)
+        {
+            var r = new List<KeyValuePair<Good, int>>();
+            foreach (var n in list ?? new List<NeedDefinition>()) r.Add(new KeyValuePair<Good, int>(Good(n.Good), n.PerHeadMilli));
+            return r;
+        }
+
+        List<KeyValuePair<Good, int>> ResolveWants(List<WantDefinition> list)
+        {
+            var r = new List<KeyValuePair<Good, int>>();
+            foreach (var w in list ?? new List<WantDefinition>()) r.Add(new KeyValuePair<Good, int>(Good(w.Good), w.Weight));
+            return r;
+        }
+
         Account OwnerAccount(Town t, string owner)
             => owner == "town" || string.IsNullOrEmpty(owner) ? t.Treasury : t.households.First(h => h.Id == owner).Wallet;
 
@@ -144,7 +168,7 @@ namespace Econoline
             foreach (var g in goods)
             {
                 long need = 0;
-                foreach (var n in needs) if (n.Key == g) need += (long)t.Population * n.Value / 1000;
+                foreach (var h in t.households) foreach (var n in h.Needs) if (n.Key == g) need += (long)h.Population * n.Value / 1000;
                 m.floor[g.Index] = Math.Max(1, need * Math.Max(1, cover / 2));
                 long stock = m.Stock[g.Index];
                 m.target[g.Index] = Math.Max(m.floor[g.Index], stock);
@@ -221,7 +245,8 @@ namespace Econoline
             foreach (var tr in traders) StepTrader(tr);
             foreach (var t in towns) Households(t);
             foreach (var t in towns) ReviewMarket(t);
-            if (Day % Settings.ReviewDays == 0) WeeklyReview();
+            if (Day % Math.Max(1, Settings.PayoutDays) == 0) Payouts();
+            if (Day % Settings.ReviewDays == 0) Reviews();
             Check();
             if (KeepHistory) History.Add(Snapshot());
         }
@@ -261,9 +286,9 @@ namespace Econoline
         void PayTax(Town t, Account payer, long amount, string memo)
         {
             if (amount <= 0) return;
-            long national = Nation == null ? 0 : amount * Definition.Nation.TaxShareBp / 10000;
+            long national = t.Nation == null ? 0 : amount * t.Nation.TaxShareBp / 10000;
             Ledger.Transfer(payer, t.Treasury, amount - national, memo);
-            if (national > 0) Ledger.Transfer(payer, Nation, national, memo);
+            if (national > 0) Ledger.Transfer(payer, t.Nation.Treasury, national, memo);
             t.taxToday += amount;
         }
 
@@ -375,7 +400,7 @@ namespace Econoline
                         GoodsLedger.Produce(f.Stock, o.Key.Index, q); producedToday[o.Key.Index] += q;
                         if (o.Key == f.Recipe.MainOutput) f.OutputToday += q;
                     }
-                    f.BatchesToday = b; f.MinutesToday = minutes; f.CostToday = spent; f.costPeriod += spent;
+                    f.BatchesToday = b; f.MinutesToday = minutes; f.CostToday = spent;
                 }
                 // offer everything the firm holds of its outputs to the till
                 foreach (var o in f.Recipe.Outputs)
@@ -428,6 +453,12 @@ namespace Econoline
                     Ledger.Transfer(m.Till, tr.Cash, n * price, "trade sale");
                     GoodsLedger.Move(tr.Cargo, m.Stock, g.Index, n);
                     m.boughtToday[g.Index] += n; m.purchasesToday += n * price;
+                    if (CrossBorder(tr.cargoNation, here) && here.Nation.TariffBp > 0)
+                    {
+                        long tariff = Math.Min(tr.Cash.Balance, n * price * here.Nation.TariffBp / 10000);
+                        Ledger.Transfer(tr.Cash, here.Treasury, tariff, "tariff");
+                        here.taxToday += tariff; here.Nation.TariffsCollected += tariff;
+                    }
                     TradeLog.Add(new TradeEvent { Day = Day, Trader = tr.Id, Town = here.Id, Good = g.Id, Action = "sell", Quantity = n, UnitPrice = price, Total = n * price });
                 }
                 if (tr.Cargo[g.Index] > 0) holding = true;
@@ -457,6 +488,7 @@ namespace Econoline
             long p = m.Price(bestGood, PriceKind.Wholesale);
             Ledger.Transfer(tr.Cash, m.Till, bestQty * p, "trade purchase");
             GoodsLedger.Move(m.Stock, tr.Cargo, bestGood.Index, bestQty);
+            tr.cargoNation = here.Nation;
             m.soldToday[bestGood.Index] += bestQty;
             long hm = bestQty * best.DistanceKm * Settings.HaulMinutesPer100UnitKm / 100;
             here.labourLeft -= hm;
@@ -465,6 +497,8 @@ namespace Econoline
             tr.Destination = to;
             tr.DaysLeft = Math.Max(1, (best.DistanceKm + tr.SpeedKmPerDay - 1) / tr.SpeedKmPerDay);
         }
+
+        static bool CrossBorder(Nation origin, Town dest) => origin != null && dest.Nation != null && origin != dest.Nation;
 
         /// <summary>Best single-good load a trader could buy in <paramref name="from"/> and sell next door. Returns the expected profit.</summary>
         long BestLoad(Trader tr, Town from, out Route best, out Good bestGood, out long bestQty)
@@ -479,7 +513,8 @@ namespace Econoline
                 foreach (var g in goods)
                 {
                     long buy = m.Price(g, PriceKind.Wholesale), sell = dm.Price(g, PriceKind.Bid);
-                    long unit = sell - buy - haulPerUnit;
+                    long tariff = CrossBorder(from.Nation, dest) ? sell * dest.Nation.TariffBp / 10000 : 0;
+                    long unit = sell - buy - haulPerUnit - tariff;
                     if (unit <= 0 || unit * 10000 < (buy + haulPerUnit) * Settings.TraderMinMarginBp) continue;
                     long spare = m.Stock[g.Index] - m.target[g.Index] / 2; // exporters may draw the till down to half its target
                     long room = dm.target[g.Index] + dm.salesEmaMilli[g.Index] / 1000 - dm.Stock[g.Index];
@@ -512,15 +547,19 @@ namespace Econoline
         void Households(Town t)
         {
             var m = t.Market; var s = Settings;
-            // essentials: every cohort's need, rationed pro rata when the till runs short
-            foreach (var n in needs)
+            // essentials: every stratum's need, rationed pro rata when the till runs short
+            var needGoods = new List<Good>();
+            foreach (var h in t.households) foreach (var n in h.Needs) if (!needGoods.Contains(n.Key)) needGoods.Add(n.Key);
+            needGoods.Sort((a, b) => a.Index.CompareTo(b.Index));
+            foreach (var g in needGoods)
             {
-                var g = n.Key; long unit = WithTax(t, m.Price(g, PriceKind.Retail));
                 var want = new long[t.households.Count]; long total = 0;
                 for (int i = 0; i < t.households.Count; i++)
                 {
                     var h = t.households[i];
-                    long milli = (long)h.Population * n.Value + h.needCarryMilli[g.Index];
+                    int per = 0; foreach (var n in h.Needs) if (n.Key == g) per += n.Value;
+                    if (per == 0) continue;
+                    long milli = (long)h.Population * per + h.needCarryMilli[g.Index];
                     long units = milli / 1000; h.needCarryMilli[g.Index] = milli % 1000;
                     h.NeedUnitsToday += units;
                     want[i] = units; total += units;
@@ -528,8 +567,9 @@ namespace Econoline
                 long stock = m.Stock[g.Index];
                 for (int i = 0; i < t.households.Count; i++)
                 {
+                    if (want[i] == 0) continue;
                     var h = t.households[i];
-                    unit = WithTax(t, m.Price(g, PriceKind.Retail));
+                    long unit = WithTax(t, m.Price(g, PriceKind.Retail));
                     long get = total <= stock ? want[i] : want[i] * stock / Math.Max(1, total);
                     get = Math.Min(get, unit <= 0 ? get : h.Wallet.Balance / unit);
                     get = Math.Min(get, m.Stock[g.Index]);
@@ -538,11 +578,11 @@ namespace Econoline
                     if (total > stock) m.lostToday[g.Index] += want[i] - get;
                 }
             }
+            foreach (var h in t.households) { h.periodNeed += h.NeedUnitsToday; h.periodUnmet += h.UnmetUnitsToday; }
             // discretionary envelope: alpha of surplus income plus lambda of wealth above the savings buffer
             foreach (var h in t.households)
             {
-                long provision = 0;
-                foreach (var n in needs) provision += WithTax(t, m.Price(n.Key, PriceKind.Retail)) * h.Population * n.Value / 1000;
+                long provision = Provision(h);
                 long w = h.Wallet.Balance, buffer = provision * s.SavingsDays;
                 long surplusIncome = Math.Max(0, h.incomeEma - provision), excess = Math.Max(0, w - buffer);
                 decimal ramp = provision <= 0 ? 1m : Math.Min(1m, Math.Max(0m, (decimal)(w - provision) / (2m * provision)));
@@ -562,9 +602,9 @@ namespace Econoline
                         h.spentToday += pay; envelope -= pay;
                     }
                 }
-                if (envelope <= 0 || wants.Count == 0) continue;
-                long weights = 0; foreach (var x in wants) weights += x.Value;
-                foreach (var x in wants)
+                if (envelope <= 0 || h.Wants.Count == 0) continue;
+                long weights = 0; foreach (var x in h.Wants) weights += x.Value;
+                foreach (var x in h.Wants)
                 {
                     var g = x.Key; long unit = WithTax(t, m.Price(g, PriceKind.Retail));
                     long budget = h.wantCarry[g.Index] + envelope * x.Value / weights;
@@ -578,6 +618,14 @@ namespace Econoline
                 }
             }
             foreach (var h in t.households) h.incomeEma += (h.incomeToday - h.incomeEma) / 7;
+        }
+
+        /// <summary>Today's cost of a stratum's essential basket at retail plus tax.</summary>
+        long Provision(Household h)
+        {
+            long p = 0;
+            foreach (var n in h.Needs) p += WithTax(h.Town, h.Town.Market.Price(n.Key, PriceKind.Retail)) * h.Population * n.Value / 1000;
+            return p;
         }
 
         // ---------------------------------------------------------------- market review
@@ -596,13 +644,14 @@ namespace Econoline
                 m.target[i] = Math.Max(1, Math.Max(low, Math.Min(high, raw)));
             }
             m.purchasesEma += (m.purchasesToday - m.purchasesEma) / 7;
+            foreach (var f in t.firms) f.costEma += (f.CostToday - f.costEma) / 7;
             t.periodEmployed += t.employedMinutes; t.periodWanted += t.wantedMinutes + 0; t.periodSupply += (long)t.Workforce * s.WorkMinutesPerDay;
             t.periodPublicPay += t.publicPayToday;
         }
 
         // ---------------------------------------------------------------- weekly review
 
-        void WeeklyReview()
+        void Reviews()
         {
             var s = Settings; int days = s.ReviewDays;
             foreach (var t in towns)
@@ -613,6 +662,7 @@ namespace Econoline
                 long vacancyBp = Math.Max(0, (t.periodWanted - t.periodEmployed) * 10000 / supply);
                 if ((vacancyBp > 100 && unemploymentBp < s.TargetUnemploymentBp) || unemploymentBp < s.TargetUnemploymentBp / 2) t.Wage = t.Wage + Math.Max(1, t.Wage * s.WageStepBp / 10000);
                 else if (unemploymentBp > s.TargetUnemploymentBp * 2) t.Wage = Math.Max(t.MinWage, t.Wage - Math.Max(1, t.Wage * s.WageStepBp / 10000));
+                t.UnemploymentBp = (int)unemploymentBp;
                 // reference prices drift: a till that stays short raises its anchor, one that stays glutted lowers it
                 var mk = t.Market;
                 foreach (var g in goods)
@@ -625,13 +675,25 @@ namespace Econoline
                 }
                 t.publicPayEma = t.periodPublicPay / days;
                 t.periodEmployed = t.periodWanted = t.periodSupply = t.periodPublicPay = 0;
+            }
+            if (s.PopulationDynamics)
+            {
+                foreach (var t in towns) BirthsAndDeaths(t, days);
+                Migration();
+                foreach (var t in towns) Mobility(t);
+            }
+            foreach (var t in towns) foreach (var h in t.households) { h.periodNeed = 0; h.periodUnmet = 0; }
+        }
 
-                // firms pay profit above their reserve to their owners
+        void Payouts()
+        {
+            var s = Settings;
+            foreach (var t in towns)
+            {
+                // firms pay profit above their reserve to their owners, or are topped up by them when short
                 foreach (var f in t.firms)
                 {
-                    f.costEma = f.costPeriod / days; f.costPeriod = 0;
-                    long oneBatch = BatchCost(f);
-                    long reserve = Math.Max(oneBatch * 2, f.costEma * s.FirmReserveDays);
+                    long reserve = Math.Max(BatchCost(f) * 2, f.costEma * s.FirmReserveDays);
                     long surplus = f.Cash.Balance - reserve;
                     if (surplus > 0 && f.Owner != f.Cash) { Ledger.Transfer(f.Cash, f.Owner, surplus, "dividend"); f.DividendsPaid += surplus; Credit(f.Owner, surplus); }
                     else if (surplus < 0) Recapitalise(f.Owner, f.Cash, -surplus);
@@ -648,18 +710,19 @@ namespace Econoline
                 long surplus = tr.Cash.Balance - tr.openingCash;
                 if (surplus > 0) { Ledger.Transfer(tr.Cash, tr.Owner, surplus, "dividend"); Credit(tr.Owner, surplus); }
             }
-            // nation grants everything above its reserve to towns per head
-            if (Nation != null)
+            // each nation grants everything above its reserve to its towns per head
+            foreach (var n in nations)
             {
-                long pool = Nation.Balance - Definition.Nation.Reserve;
-                long pop = 0; foreach (var t in towns) pop += t.Population;
-                if (pool > 0 && pop > 0) foreach (var t in towns) Ledger.Transfer(Nation, t.Treasury, pool * t.Population / pop, "grant");
+                long pool = n.Treasury.Balance - n.Reserve;
+                long pop = n.Population;
+                if (pool > 0 && pop > 0) foreach (var t in n.towns) Ledger.Transfer(n.Treasury, t.Treasury, pool * t.Population / pop, "grant");
             }
             // treasuries rebate part of their surplus to residents per head
             foreach (var t in towns)
             {
-                long reserve = Math.Max(t.publicPayEma, (long)t.Population * t.PublicMinutesPerHead * t.Wage / 60) * s.TreasuryReserveDays;
-                long surplus = (t.Treasury.Balance - reserve) * s.RebateShareBp / 10000;
+                long publicPay = Math.Max(t.publicPayEma, (long)t.Population * t.PublicMinutesPerHead * t.Wage / 60);
+                long reserve = publicPay * s.TreasuryReserveDays;
+                long surplus = (t.Treasury.Balance - reserve) * s.RebateShareBp / 10000 * Math.Max(1, s.PayoutDays) / Math.Max(1, s.ReviewDays);
                 int pop = t.Population;
                 if (surplus <= 0 || pop <= 0) continue;
                 foreach (var h in t.households) { long a = surplus * h.Population / pop; Ledger.Transfer(t.Treasury, h.Wallet, a, "rebate"); Credit(h.Wallet, a); }
@@ -705,9 +768,10 @@ namespace Econoline
             {
                 sb.Append(t.Id).Append(" w").Append(t.Wage);
                 for (int g = 0; g < goods.Count; g++) sb.Append(' ').Append(t.Market.target[g]).Append('/').Append(t.Market.salesEmaMilli[g]).Append('/').Append(t.Market.refPrice[g]);
-                foreach (var h in t.households) { sb.Append(' ').Append(h.incomeEma); foreach (var c in h.needCarryMilli) sb.Append('.').Append(c); foreach (var c in h.wantCarry) sb.Append('.').Append(c); }
+                foreach (var h in t.households) { sb.Append(' ').Append(h.Population).Append('/').Append(h.popCarryMilli).Append('/').Append(h.deathCarryMilli).Append('/').Append(h.incomeEma); foreach (var c in h.needCarryMilli) sb.Append('.').Append(c); foreach (var c in h.wantCarry) sb.Append('.').Append(c); }
             }
             foreach (var s in shocks) sb.Append(s.Recipe.Id).Append(s.Bp).Append(s.UntilDay);
+            foreach (var n in nations) sb.Append(n.Id).Append(n.TariffBp).Append(n.OpenBorders);
             foreach (var tr in traders) sb.Append(tr.Id).Append(tr.Location.Id).Append(tr.Destination?.Id).Append(tr.DaysLeft).Append(tr.stuckDays);
             using (var sha = SHA256.Create())
             {

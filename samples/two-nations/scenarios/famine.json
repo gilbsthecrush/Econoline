@@ -1,0 +1,11 @@
+{
+  // Lesson: a supply shock in essentials. The fishing season fails and the peat bogs flood.
+  // Watch Highland food and peat prices spike, unmet needs appear, deaths rise and births fall,
+  // Valley traders bring in food at a profit, and people migrate to the Valley.
+  "name": "Highland famine",
+  "description": "Fish catch at 20% and peat at 50% for 90 days from day 100.",
+  "events": [
+    { "day": 100, "type": "yield", "recipe": "catch-fish", "bp": 2000, "days": 90, "label": "Famine" },
+    { "day": 100, "type": "yield", "recipe": "cut-peat",   "bp": 5000, "days": 90 }
+  ]
+}

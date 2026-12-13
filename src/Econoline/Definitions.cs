@@ -16,7 +16,10 @@ namespace Econoline
         public List<RecipeDefinition> Recipes { get; set; } = new List<RecipeDefinition>();
         public List<NeedDefinition> Needs { get; set; } = new List<NeedDefinition>();
         public List<WantDefinition> Wants { get; set; } = new List<WantDefinition>();
+        /// <summary>Legacy single nation (v0.1). Prefer <see cref="Nations"/>; if set, towns without a nation join it.</summary>
         public NationDefinition Nation { get; set; }
+        /// <summary>Nations, each with its own treasury, tariff, border policy and default needs and wants.</summary>
+        public List<NationDefinition> Nations { get; set; } = new List<NationDefinition>();
         public List<TownDefinition> Towns { get; set; } = new List<TownDefinition>();
         public List<RouteDefinition> Routes { get; set; } = new List<RouteDefinition>();
         public List<TraderDefinition> Traders { get; set; } = new List<TraderDefinition>();
@@ -59,6 +62,15 @@ namespace Econoline
         public int HaulMinutesPer100UnitKm { get; set; } = 20;
         public int PriceDriftBp { get; set; } = 200;
         public int ServicesShareBp { get; set; } = 3000;
+        public int PayoutDays { get; set; } = 1;
+        public bool PopulationDynamics { get; set; } = true;
+        public int BirthRatePerYearBp { get; set; } = 250;
+        public int DeathRatePerYearBp { get; set; } = 200;
+        public int FamineDeathPerYearBp { get; set; } = 40000;
+        public int MigrationBp { get; set; } = 150;
+        public int MigrationGapBp { get; set; } = 1500;
+        public int MobilityBp { get; set; } = 20;
+        public int MobilityThresholdBp { get; set; } = 4000;
         public int TraderMinMarginBp { get; set; } = 500;
     }
 
@@ -102,7 +114,17 @@ namespace Econoline
 
     public sealed class NationDefinition
     {
+        /// <summary>Unique id that towns refer to (optional for the legacy single nation).</summary>
+        public string Id { get; set; }
         public string Name { get; set; } = "Nation";
+        /// <summary>Tariff on goods traders bring in from another nation, as a share of the sale, paid to the selling town.</summary>
+        public int TariffBp { get; set; }
+        /// <summary>Whether people may migrate to and from other nations (both sides must be open).</summary>
+        public bool OpenBorders { get; set; } = true;
+        /// <summary>Default needs for this nation's towns (overrides the world list).</summary>
+        public List<NeedDefinition> Needs { get; set; }
+        /// <summary>Default wants for this nation's towns (overrides the world list).</summary>
+        public List<WantDefinition> Wants { get; set; }
         public long Treasury { get; set; }
         /// <summary>Share of every town tax receipt passed up to the nation.</summary>
         public int TaxShareBp { get; set; }
@@ -125,6 +147,11 @@ namespace Econoline
         public MarketDefinition Market { get; set; } = new MarketDefinition();
         public List<HouseholdDefinition> Households { get; set; } = new List<HouseholdDefinition>();
         public List<FirmDefinition> Firms { get; set; } = new List<FirmDefinition>();
+        /// <summary>Nation id (optional).</summary>
+        public string Nation { get; set; }
+        /// <summary>Needs for this town (overrides nation and world).</summary>
+        public List<NeedDefinition> Needs { get; set; }
+        public List<WantDefinition> Wants { get; set; }
     }
 
     public sealed class MarketDefinition
@@ -145,6 +172,9 @@ namespace Econoline
         public long Cash { get; set; }
         /// <summary>Scales this stratum's discretionary appetite (10000 = normal).</summary>
         public int TasteBp { get; set; } = 10000;
+        /// <summary>Needs for this stratum only (overrides town, nation and world).</summary>
+        public List<NeedDefinition> Needs { get; set; }
+        public List<WantDefinition> Wants { get; set; }
     }
 
     public sealed class FirmDefinition
@@ -184,7 +214,8 @@ namespace Econoline
     /// A scheduled shock or policy change, applied at the start of <see cref="Day"/>. Types:
     /// "yield" (recipe output x bp for days; drought, blight, boom), "tax" (new income/sales tax in a town),
     /// "stimulus" (new money issued per head to a town's households, logged), "closeRoute" (from/to blocked for days),
-    /// "minWage" (new wage floor; the wage is lifted to it), "wage" (set the wage now), "publicService" (minutes per head).
+    /// "minWage" (new wage floor; the wage is lifted to it), "wage" (set the wage now), "publicService" (minutes per head),
+    /// "population" (town population x bp: plague or baby boom), "tariff" (nation tariff bp), "borders" (nation open = amount 1, closed = 0).
     /// </summary>
     public sealed class EventDefinition
     {
@@ -192,6 +223,8 @@ namespace Econoline
         public string Type { get; set; }
         /// <summary>Optional label shown in reports.</summary>
         public string Label { get; set; }
+        /// <summary>Nation id for "tariff" and "borders".</summary>
+        public string Nation { get; set; }
         /// <summary>Town id; for "yield" and "stimulus" leave empty to mean every town.</summary>
         public string Town { get; set; }
         public string Recipe { get; set; }

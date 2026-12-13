@@ -16,5 +16,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\samples\three-towns\world.json" Link="world.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\samples\two-nations\world.json" Link="two-nations.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\samples\two-nations\scenarios\*.json" Link="scenarios\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

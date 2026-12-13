@@ -16,13 +16,24 @@ namespace Econoline
         public List<TownSnapshot> Towns = new List<TownSnapshot>();
         public List<FirmSnapshot> Firms = new List<FirmSnapshot>();
         public List<TraderSnapshot> Traders = new List<TraderSnapshot>();
+        public List<NationSnapshot> Nations = new List<NationSnapshot>();
         public Dictionary<string, long> Produced = new Dictionary<string, long>();
         public Dictionary<string, long> Consumed = new Dictionary<string, long>();
     }
 
-    public sealed class TownSnapshot
+    public sealed class NationSnapshot
     {
         public string Id, Name;
+        public long Treasury, TariffsCollected;
+        public int Population, TariffBp;
+        public bool OpenBorders;
+    }
+
+    public sealed class TownSnapshot
+    {
+        public string Id, Name, Nation;
+        public int UnemploymentBp;
+        public long ServiceMinutes;
         public int Population, Workforce;
         public long Wage, Treasury, TillCash, HouseholdCash, TaxToday, PublicPayroll;
         /// <summary>Share of the workforce's minutes employed today, in bp.</summary>
@@ -45,6 +56,7 @@ namespace Econoline
         public string Id, Name;
         public int Population, Workforce;
         public long Cash, CashPerHead, Income, Spent, Discretionary, NeedUnits, UnmetUnits;
+        public long Births, Deaths, MigratedIn, MigratedOut, MovedUp, MovedDown;
     }
 
     public sealed class FirmSnapshot
@@ -68,7 +80,11 @@ namespace Econoline
             var s = new DaySnapshot { Day = Day, TotalMoney = Ledger.TotalMoney(), MoneyIssued = Ledger.TotalIssued };
             string m = Ledger.Check(), g = GoodsLedger.Check();
             s.MoneyConserved = m == null; s.GoodsConserved = g == null; s.ConservationError = m ?? g;
-            s.NationTreasury = Nation?.Balance ?? 0;
+            foreach (var n in nations)
+            {
+                s.NationTreasury += n.Treasury.Balance;
+                s.Nations.Add(new NationSnapshot { Id = n.Id, Name = n.Name, Treasury = n.Treasury.Balance, Population = n.Population, TariffBp = n.TariffBp, OpenBorders = n.OpenBorders, TariffsCollected = n.TariffsCollected });
+            }
             foreach (var good in goods)
             {
                 s.Produced[good.Id] = producedToday[good.Index]; s.Consumed[good.Id] = consumedToday[good.Index];
@@ -79,7 +95,7 @@ namespace Econoline
             {
                 var ts = new TownSnapshot
                 {
-                    Id = t.Id, Name = t.Name, Population = t.Population, Workforce = t.Workforce, Wage = t.Wage,
+                    Id = t.Id, Name = t.Name, Population = t.Population, Nation = t.Nation?.Id, UnemploymentBp = t.UnemploymentBp, ServiceMinutes = t.serviceMinutes, Workforce = t.Workforce, Wage = t.Wage,
                     Treasury = t.Treasury.Balance, TillCash = t.Market.Till.Balance, TaxToday = t.taxToday, PublicPayroll = t.publicPayToday,
                     EmploymentBp = t.EmploymentBp(Settings.WorkMinutesPerDay),
                     PublicServiceBp = t.publicWanted <= 0 ? 10000 : (int)(t.publicMinutes * 10000 / t.publicWanted),
@@ -100,6 +116,7 @@ namespace Econoline
                     {
                         Id = h.Id, Name = h.Name, Population = h.Population, Workforce = h.Workforce, Cash = h.Cash, CashPerHead = h.CashPerHead,
                         Income = h.IncomeToday, Spent = h.SpentToday, Discretionary = h.DiscretionaryToday, NeedUnits = h.NeedUnitsToday, UnmetUnits = h.UnmetUnitsToday,
+                        Births = h.Births, Deaths = h.Deaths, MigratedIn = h.MigratedIn, MigratedOut = h.MigratedOut, MovedUp = h.MovedUp, MovedDown = h.MovedDown,
                     });
                 }
                 s.Towns.Add(ts);

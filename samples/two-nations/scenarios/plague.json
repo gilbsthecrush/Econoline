@@ -1,0 +1,11 @@
+{
+  // Lesson: a sudden loss of population (a plague). Fewer workers and fewer customers.
+  // Watch wages rise as labour becomes scarce, survivors' cash per head jump (wealth stays, people don't),
+  // and migrants arrive from towns where prospects are now worse.
+  "name": "Plague",
+  "description": "Fairfield loses 35% and Crossway 25% of their people on day 100.",
+  "events": [
+    { "day": 100, "type": "population", "town": "fairfield", "bp": 6500, "label": "Plague" },
+    { "day": 100, "type": "population", "town": "crossway",  "bp": 7500 }
+  ]
+}

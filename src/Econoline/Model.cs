@@ -110,12 +110,13 @@ namespace Econoline
         internal Household(Town town, HouseholdDefinition d, Account wallet, Stockpile pantry)
         {
             Town = town; Id = d.Id; Name = d.Name ?? d.Id; Population = d.Population; Workforce = d.Workforce; TasteBp = d.TasteBp; Wallet = wallet; Pantry = pantry;
+            workforceRatioBp = d.Population <= 0 ? 0 : (int)((long)d.Workforce * 10000 / d.Population);
         }
         public Town Town { get; }
         public string Id { get; }
         public string Name { get; }
-        public int Population { get; }
-        public int Workforce { get; }
+        public int Population { get; internal set; }
+        public int Workforce { get; internal set; }
         public int TasteBp { get; }
         public Account Wallet { get; }
         /// <summary>Where purchases land before they are consumed (normally empty at day end).</summary>
@@ -123,6 +124,21 @@ namespace Econoline
         public long Cash => Wallet.Balance;
         public long CashPerHead => Population <= 0 ? 0 : Wallet.Balance / Population;
 
+        /// <summary>Essential goods and units (thousandths per head per day) this stratum needs.</summary>
+        public IReadOnlyList<KeyValuePair<Good, int>> Needs { get; internal set; }
+        /// <summary>Discretionary goods and weights.</summary>
+        public IReadOnlyList<KeyValuePair<Good, int>> Wants { get; internal set; }
+        internal int workforceRatioBp;
+        internal long popCarryMilli, deathCarryMilli, periodNeed, periodUnmet;
+        /// <summary>People who left this stratum for the one above / below (social mobility).</summary>
+        public long MovedUp { get; internal set; }
+        public long MovedDown { get; internal set; }
+        /// <summary>Births, deaths and migrants since the start.</summary>
+        public long Births { get; internal set; }
+        public long Deaths { get; internal set; }
+        public long MigratedIn { get; internal set; }
+        public long MigratedOut { get; internal set; }
+        internal void SetPopulation(int p) { Population = Math.Max(0, p); Workforce = (int)((long)Population * workforceRatioBp / 10000); }
         internal long[] needCarryMilli, wantCarry;
         internal long incomeToday, incomeEma, spentToday;
         /// <summary>Essential units needed and missed today.</summary>
@@ -172,6 +188,8 @@ namespace Econoline
         public int SalesTaxBp { get; internal set; }
         public int PublicMinutesPerHead { get; internal set; }
         public Market Market { get; internal set; }
+        /// <summary>The nation this town belongs to, or null.</summary>
+        public Nation Nation { get; internal set; }
         public Account Treasury { get; internal set; }
         internal readonly List<Household> households = new List<Household>();
         internal readonly List<Firm> firms = new List<Firm>();
@@ -188,6 +206,8 @@ namespace Econoline
         public long EmployedMinutesToday => employedMinutes;
         public long PublicMinutesToday => publicMinutes;
         public long PublicMinutesWanted => publicWanted;
+        /// <summary>Unemployment over the last review period, in bp.</summary>
+        public int UnemploymentBp { get; internal set; }
         public long TaxToday => taxToday;
         public long PublicPayrollToday => publicPayToday;
         /// <summary>Share of the workforce's minutes employed today, in bp.</summary>
@@ -216,6 +236,7 @@ namespace Econoline
         internal Account Owner;
         internal long openingCash;
         internal int stuckDays;
+        internal Nation cargoNation;
         public bool OnRoad => DaysLeft > 0;
     }
 
@@ -254,5 +275,29 @@ namespace Econoline
         /// <summary>Last day the route is closed (0 = open).</summary>
         public int ClosedUntilDay { get; internal set; }
         public Town Other(Town t) => t == A ? B : t == B ? A : null;
+    }
+}
+
+namespace Econoline
+{
+    /// <summary>A nation: a group of towns with a shared treasury, tariff and border policy.</summary>
+    public sealed class Nation
+    {
+        internal Nation(NationDefinition d, string id, Account treasury)
+        {
+            Id = id; Name = d.Name ?? id; Treasury = treasury; TaxShareBp = d.TaxShareBp; Reserve = d.Reserve; TariffBp = d.TariffBp; OpenBorders = d.OpenBorders;
+        }
+        public string Id { get; }
+        public string Name { get; }
+        public Account Treasury { get; }
+        public int TaxShareBp { get; }
+        public long Reserve { get; }
+        /// <summary>Tariff on imports from other nations, in bp of the sale value.</summary>
+        public int TariffBp { get; internal set; }
+        public bool OpenBorders { get; internal set; }
+        internal readonly System.Collections.Generic.List<Town> towns = new System.Collections.Generic.List<Town>();
+        public System.Collections.Generic.IReadOnlyList<Town> Towns => towns;
+        public int Population { get { int p = 0; foreach (var t in towns) p += t.Population; return p; } }
+        public long TariffsCollected { get; internal set; }
     }
 }

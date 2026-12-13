@@ -15,9 +15,9 @@
 |---|---|---|
 | **Market (till)** | cash, stock | quotes Retail / Wholesale / Bid from stock vs target; buys output from firms and traders, sells to households, firms, traders and players |
 | **Firm** | cash, unsold output | runs one recipe; hires labour; buys inputs; sells output to the till |
-| **Household stratum** | wallet | supplies labour; buys needs, services and wants; owns firms and tills |
+| **Household stratum** | wallet, population | supplies labour; buys needs, services and wants; owns firms and tills; is born, dies, migrates and moves between strata |
 | **Town** | treasury, wage | collects tax; pays public-service workers; sets the wage weekly; rebates surplus |
-| **Nation** (optional) | treasury | takes a share of every tax receipt; grants the surplus back to towns per head |
+| **Nation** (any number) | treasury, tariff, border policy, default needs | takes a share of every tax receipt; collects tariffs on imports from other nations; grants the surplus back to its towns per head; opens or closes its borders to migrants |
 | **Trader** | cash, cargo | buys where cheap, pays haulers, travels, sells where dear |
 | **Holder** (player) | cash, goods | buys and sells through the public API |
 
@@ -79,17 +79,29 @@ Every town has one workforce (sum of its strata's `workforce`) and one wage. Eac
 ## Government
 
 - **Income tax** is withheld from every wage payment; **sales tax** is added to every retail sale.
-- With a nation, `taxShareBp` of each receipt goes to the national treasury; each review the nation grants everything above its `reserve` to towns in proportion to population.
+- With a nation, `taxShareBp` of each receipt goes to the national treasury; each payday the nation grants everything above its `reserve` to its towns in proportion to population.
+- **Tariffs:** a trader remembers which nation its cargo was bought in. Selling it in a town of another nation costs `tariffBp` of the sale value, paid to that town's treasury (and counted as tax, so the nation takes its share). Traders subtract the tariff when choosing loads, so high tariffs cut cross-border trade.
 - **Public service:** each day the town hires `population × publicMinutesPerHead` minutes (if it can pay and workers are free).
-- **Rebate:** each review, `rebateShareBp` of the treasury above `treasuryReserveDays` of public payroll is paid to residents per head.
+- **Rebate:** each payday (scaled to the payday length), `rebateShareBp` of the treasury above `treasuryReserveDays` of public payroll is paid to residents per head.
 
 ## Trade
 
-Routes join two towns with a distance. A trader in a town picks the single most profitable load over every route out of it: units × (destination bid − origin wholesale − hauling cost), only if the margin beats `traderMinMarginBp`, without draining the origin below half its target or overfilling the destination. Hauling hires origin labour: `distance × haulMinutesPer100UnitKm / 100` minutes per unit. The trip takes `ceil(distance / speed)` days; on arrival the trader sells to the till at bid (as much as the till can pay for). If nothing pays where it stands, the trader travels empty toward the neighbour with the best load. Weekly, trader profit above its opening cash goes to its owner.
+Routes join two towns with a distance. A trader in a town picks the single most profitable load over every route out of it: units × (destination bid − origin wholesale − hauling cost), only if the margin beats `traderMinMarginBp`, without draining the origin below half its target or overfilling the destination. Hauling hires origin labour: `distance × haulMinutesPer100UnitKm / 100` minutes per unit. The trip takes `ceil(distance / speed)` days; on arrival the trader sells to the till at bid (as much as the till can pay for). If nothing pays where it stands, the trader travels empty toward the neighbour with the best load. Each payday, trader profit above its opening cash goes to its owner.
 
 ## Events
 
-Scheduled events (in the world or a scenario file) apply at the start of their day; `World.ApplyEvent` applies one immediately. Yield shocks multiply recipe output for a number of days; tax, wage and public-service events change town policy; `stimulus` issues new money per head (logged); `closeRoute` blocks a route for traders.
+Scheduled events (in the world or a scenario file) apply at the start of their day; `World.ApplyEvent` applies one immediately. Yield shocks multiply recipe output for a number of days; tax, wage and public-service events change town policy; `stimulus` issues new money per head (logged); `closeRoute` blocks a route for traders (and migrants); `population` scales a town's people; `tariff` and `borders` change a nation's policy.
+
+## Population
+
+Run each review period when `populationDynamics` is on. Integer people with fractional carries (thousandths), so results stay deterministic and small strata still change.
+
+- **Births** = population × `birthRatePerYearBp` × days/360 × (1 − unmet share).
+- **Deaths** = population × (`deathRatePerYearBp` + `famineDeathPerYearBp` × unmet share) × days/360.
+- **Prospects** of a stratum = income EMA ÷ daily cost of its needs (bp) − 2 × unmet bp.
+- **Migration:** along every open route, for each stratum id present in both towns, if the better town's prospects beat the other's by more than `migrationGapBp` (relative; twice that across a border), `migrationBp` × the excess of the population moves, at most a quarter. Migrants carry their per-head share of the wallet (a ledger transfer). Crossing a border needs both nations' `openBorders`.
+- **Mobility:** for neighbouring strata (listed poorest first), if the lower stratum's cash per head reaches `mobilityThresholdBp` of the upper's, `mobilityBp` of it rises; if the upper's falls below the lower's, `mobilityBp` of it falls. Movers carry their per-head cash.
+- Workforce keeps each stratum's opening workforce/population ratio.
 
 ## The daily step
 
@@ -100,13 +112,13 @@ Scheduled events (in the world or a scenario file) apply at the start of their d
 4. firms plan batches; labour shared pro rata
 5. production by tier: buy inputs, consume, pay wages, produce, sell output to the till
 6. traders: arrive and sell; buy and depart (or reposition empty)
-7. households: needs (rationed if short), then services, then wants
-8. markets: update sales trends and targets
-9. every reviewDays: wage review, price drift, dividends or investment (firms, tills, traders),
-   national grants, treasury rebates
-10. conservation check; optional snapshot into History
+7. households: needs (rationed if short; layered per stratum), then services, then wants
+8. markets: update sales trends and targets; firm cost EMAs
+9. every payoutDays: dividends or recapitalisation (firms, tills, traders), national grants, treasury rebates
+10. every reviewDays: wage review, price drift; births, deaths, migration, mobility
+11. conservation check; optional snapshot into History
 ```
 
 ## Not modelled (yet)
 
-Population change, migration, credit and debt, firm entry and exit, capital and depreciation, housing, multiple currencies. The design leaves room for each: they only need new accounts and new logged transfers.
+Credit and debt (planned for v0.3), firm entry and exit, capital and depreciation, housing, multiple currencies. The design leaves room for each: they only need new accounts and new logged transfers.

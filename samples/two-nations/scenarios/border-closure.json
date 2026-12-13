@@ -1,0 +1,13 @@
+{
+  // Lesson: migration and closed borders. A Highland famine pushes people towards the Valley,
+  // then the Valley closes its borders. Goods still cross (traders are not stopped), people do not.
+  // Compare Highland population and unmet needs with the plain famine scenario.
+  "name": "Border closure",
+  "description": "Highland famine from day 100; the Valley closes its borders on day 110 and reopens them on day 250.",
+  "events": [
+    { "day": 100, "type": "yield", "recipe": "catch-fish", "bp": 2000, "days": 90, "label": "Famine" },
+    { "day": 100, "type": "yield", "recipe": "cut-peat",   "bp": 5000, "days": 90 },
+    { "day": 110, "type": "borders", "nation": "valley", "amount": 0, "label": "Borders closed" },
+    { "day": 250, "type": "borders", "nation": "valley", "amount": 1, "label": "Reopened" }
+  ]
+}

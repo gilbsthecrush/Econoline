@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 
 namespace Econoline
@@ -60,6 +61,8 @@ namespace Econoline
             if (s.MinPriceBp <= 0 || s.MaxPriceBp < s.MinPriceBp) e.Add("settings.minPriceBp must be > 0 and <= maxPriceBp.");
             if (s.BidDiscountBp < 0 || s.BidDiscountBp >= 10000) e.Add("settings.bidDiscountBp must be 0..9999.");
             if (s.RetailMarkupBp < 0 || s.HandlingFeeBp < 0) e.Add("settings: markups and fees cannot be negative.");
+            if (s.PayoutDays <= 0) e.Add("settings.payoutDays must be at least 1.");
+            if (s.BirthRatePerYearBp < 0 || s.DeathRatePerYearBp < 0 || s.FamineDeathPerYearBp < 0 || s.MigrationBp < 0 || s.MobilityBp < 0 || s.MigrationGapBp < 0 || s.MobilityThresholdBp < 0) e.Add("settings: population, migration and mobility rates cannot be negative.");
 
             var goods = new HashSet<string>();
             if (d.Goods == null || d.Goods.Count == 0) e.Add("goods: at least one good is required.");
@@ -95,7 +98,17 @@ namespace Econoline
                 if (!goods.Contains(d.Wants[i].Good ?? "")) e.Add("wants[" + i + "]: unknown good '" + d.Wants[i].Good + "'.");
                 if (d.Wants[i].Weight <= 0) e.Add("wants[" + i + "].weight must be positive.");
             }
-            if (d.Nation != null && (d.Nation.TaxShareBp < 0 || d.Nation.TaxShareBp > 10000 || d.Nation.Treasury < 0 || d.Nation.Reserve < 0)) e.Add("nation: taxShareBp must be 0..10000 and money fields non-negative.");
+            var nationIds = new HashSet<string>();
+            var allNations = AllNations(d);
+            for (int i = 0; i < allNations.Count; i++)
+            {
+                var n = allNations[i]; string p = (n == d.Nation ? "nation" : "nations[" + i + "]") + (n.Id != null ? " ('" + n.Id + "')" : "");
+                string id = string.IsNullOrEmpty(n.Id) ? "nation" : n.Id;
+                if (n != d.Nation && string.IsNullOrWhiteSpace(n.Id)) e.Add(p + ".id is required.");
+                else if (!nationIds.Add(id)) e.Add(p + ": duplicate nation id '" + id + "'.");
+                if (n.TaxShareBp < 0 || n.TaxShareBp > 10000 || n.Treasury < 0 || n.Reserve < 0 || n.TariffBp < 0 || n.TariffBp > 50000) e.Add(p + ": taxShareBp must be 0..10000, tariffBp 0..50000, money fields non-negative.");
+                CheckNeeds(n.Needs, n.Wants, goods, p, e);
+            }
 
             var towns = new Dictionary<string, HashSet<string>>();
             var firmIds = new HashSet<string>();
@@ -110,6 +123,8 @@ namespace Econoline
                     if (t.MinWage < 0 || t.Treasury < 0) e.Add(p + ": minWage and treasury cannot be negative.");
                     if (t.IncomeTaxBp < 0 || t.IncomeTaxBp > 9000 || t.SalesTaxBp < 0 || t.SalesTaxBp > 9000) e.Add(p + ": tax rates must be 0..9000 bp.");
                     if (t.PublicMinutesPerHead < 0) e.Add(p + ".publicMinutesPerHead cannot be negative.");
+                    if (!string.IsNullOrEmpty(t.Nation) && !nationIds.Contains(t.Nation)) e.Add(p + ".nation: unknown nation '" + t.Nation + "'.");
+                    CheckNeeds(t.Needs, t.Wants, goods, p, e);
                     if (t.Households == null || t.Households.Count == 0) e.Add(p + ".households: at least one household cohort is required.");
                     for (int j = 0; j < (t.Households?.Count ?? 0); j++)
                     {
@@ -119,6 +134,7 @@ namespace Econoline
                         if (h.Population < 0 || h.Workforce < 0 || h.Cash < 0) e.Add(q + ": population, workforce and cash cannot be negative.");
                         if (h.Workforce > h.Population) e.Add(q + ": workforce (" + h.Workforce + ") cannot exceed population (" + h.Population + ").");
                         if (h.TasteBp < 0) e.Add(q + ".tasteBp cannot be negative.");
+                        CheckNeeds(h.Needs, h.Wants, goods, q, e);
                     }
                     var m = t.Market ?? new MarketDefinition();
                     if (m.Cash < 0) e.Add(p + ".market.cash cannot be negative.");
@@ -168,7 +184,7 @@ namespace Econoline
             return e;
         }
 
-        static readonly string[] EventTypes = { "yield", "tax", "stimulus", "closeRoute", "minWage", "wage", "publicService" };
+        static readonly string[] EventTypes = { "yield", "tax", "stimulus", "closeRoute", "minWage", "wage", "publicService", "population", "tariff", "borders" };
 
         /// <summary>Checks one event against a world definition.</summary>
         public static List<string> ValidateEvent(EventDefinition ev, WorldDefinition d, string p)
@@ -196,22 +212,62 @@ namespace Econoline
                     break;
                 case "minWage": case "wage": TownOk(true); if (ev.Amount <= 0) e.Add(p + ".amount (wage per hour) must be positive."); break;
                 case "publicService": TownOk(true); if (ev.Amount < 0) e.Add(p + ".amount (minutes per head) cannot be negative."); break;
+                case "population": TownOk(true); if (ev.Bp < 0 || ev.Bp > 100000) e.Add(p + ".bp must be 0..100000."); break;
+                case "tariff": case "borders":
+                    if (AllNations(d).Find(n => (string.IsNullOrEmpty(n.Id) ? "nation" : n.Id) == ev.Nation) == null) e.Add(p + ".nation: unknown nation '" + ev.Nation + "'.");
+                    if (ev.Type == "tariff" && (ev.Bp < 0 || ev.Bp > 50000)) e.Add(p + ".bp (tariff) must be 0..50000.");
+                    break;
             }
             return e;
+        }
+
+        static List<NationDefinition> AllNations(WorldDefinition d)
+        {
+            var l = new List<NationDefinition>(d.Nations ?? new List<NationDefinition>());
+            if (d.Nation != null) l.Add(d.Nation);
+            return l;
+        }
+
+        static void CheckNeeds(List<NeedDefinition> needs, List<WantDefinition> wants, HashSet<string> goods, string p, List<string> e)
+        {
+            for (int i = 0; i < (needs?.Count ?? 0); i++)
+            {
+                if (!goods.Contains(needs[i].Good ?? "")) e.Add(p + ".needs[" + i + "]: unknown good '" + needs[i].Good + "'.");
+                if (needs[i].PerHeadMilli < 0) e.Add(p + ".needs[" + i + "].perHeadMilli cannot be negative.");
+            }
+            for (int i = 0; i < (wants?.Count ?? 0); i++)
+            {
+                if (!goods.Contains(wants[i].Good ?? "")) e.Add(p + ".wants[" + i + "]: unknown good '" + wants[i].Good + "'.");
+                if (wants[i].Weight <= 0) e.Add(p + ".wants[" + i + "].weight must be positive.");
+            }
         }
 
         static bool IsLocalOwner(string owner, HashSet<string> households) => owner == "town" || (owner != null && households.Contains(owner));
 
         /// <summary>Loads a scenario file and appends its events to the world definition (and its name to the world name).</summary>
-        public static void ApplyScenario(WorldDefinition world, string scenarioPath)
+        /// <summary>Adds a scenario file's events to <paramref name="world"/>. With <paramref name="startDay"/>, every event is shifted so the first lands on that day (spacing kept).</summary>
+        public static void ApplyScenario(WorldDefinition world, string scenarioPath, int? startDay = null)
         {
             if (!File.Exists(scenarioPath)) throw new WorldValidationException(new[] { "Scenario file not found: " + scenarioPath });
             ScenarioDefinition sc;
             try { sc = JsonSerializer.Deserialize<ScenarioDefinition>(File.ReadAllText(scenarioPath), Options); }
             catch (JsonException e) { throw new WorldValidationException(new[] { "Scenario JSON error (line " + (e.LineNumber + 1) + "): " + FirstLine(e.Message) }); }
             if (sc == null) throw new WorldValidationException(new[] { "Scenario file is empty." });
+            AddScenario(world, sc, startDay);
+        }
+
+        /// <summary>Adds a scenario's events, optionally shifted so the first one lands on <paramref name="startDay"/>. Used by the CLI and the Studio.</summary>
+        public static void AddScenario(WorldDefinition world, ScenarioDefinition sc, int? startDay = null)
+        {
             if (world.Events == null) world.Events = new List<EventDefinition>();
-            world.Events.AddRange(sc.Events ?? new List<EventDefinition>());
+            var evs = sc.Events ?? new List<EventDefinition>();
+            int shift = startDay.HasValue && evs.Count > 0 ? startDay.Value - evs.Min(x => x.Day) : 0;
+            foreach (var ev in evs)
+            {
+                var copy = JsonSerializer.Deserialize<EventDefinition>(JsonSerializer.Serialize(ev, Options), Options);
+                copy.Day = Math.Max(1, ev.Day + shift);
+                world.Events.Add(copy);
+            }
             if (!string.IsNullOrEmpty(sc.Name)) world.Name = world.Name + " - " + sc.Name;
         }
 
