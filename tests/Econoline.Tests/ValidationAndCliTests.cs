@@ -8,7 +8,7 @@ namespace Econoline.Tests
 {
     public class ValidationTests
     {
-        static string SampleJson => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "world.json"));
+        static string SampleJson => File.ReadAllText(TestWorlds.RiverlandPath);
 
         [Fact]
         public void Sample_world_is_valid()
@@ -93,7 +93,7 @@ namespace Econoline.Tests
 
     public class CliTests
     {
-        static string Sample => Path.Combine(AppContext.BaseDirectory, "world.json");
+        static string Sample => TestWorlds.RiverlandPath;
         static string TempDir() { var d = Path.Combine(Path.GetTempPath(), "econoline-test-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(d); return d; }
 
         [Fact]
@@ -101,19 +101,19 @@ namespace Econoline.Tests
         {
             var dir = TempDir();
             var o = new StringWriter(); var e = new StringWriter();
-            int code = Cli.Program.Run(new[] { "run", Sample, "--days", "40", "--out", dir }, o, e);
+            int code = Cli.Program.Run(new[] { "run", TestWorlds.RiverlandPath, "--days", "40", "--out", dir }, o, e);
             Assert.True(code == 0, e.ToString());
             foreach (var f in new[] { "prices.csv", "stock.csv", "employment.csv", "wages.csv", "households.csv", "treasury.csv", "firms.csv", "trades.csv", "traders.csv", "conservation.csv", "report.html" })
                 Assert.True(File.Exists(Path.Combine(dir, f)), f + " missing");
             var prices = File.ReadAllLines(Path.Combine(dir, "prices.csv"));
             Assert.Equal("day,town,good,retail,wholesale,bid", prices[0]);
-            Assert.Equal(1 + 40 * 3 * 8, prices.Length);
+            Assert.Equal(1 + 40 * 4 * 10, prices.Length);
             Assert.All(File.ReadAllLines(Path.Combine(dir, "conservation.csv")).Skip(1), l => Assert.Contains(",true,true,", l));
             var html = File.ReadAllText(Path.Combine(dir, "report.html"));
             Assert.StartsWith("<!DOCTYPE html>", html);
             Assert.DoesNotContain("http://", html.Replace("http://www.w3.org/2000/svg", ""));
             Assert.DoesNotContain("https://", html);
-            Assert.Contains("Fairfield", html);
+            Assert.Contains("Millbrook", html);
             Assert.Contains("money conserved: yes", o.ToString());
         }
 
@@ -142,6 +142,36 @@ namespace Econoline.Tests
         public void Unknown_command_fails()
         {
             Assert.Equal(1, Cli.Program.Run(new[] { "fly" }, new StringWriter(), new StringWriter()));
+        }
+    }
+
+    public class StudioTests
+    {
+        [Fact]
+        public void Studio_serves_the_page_and_runs_worlds()
+        {
+            Cli.Studio studio = null;
+            for (int attempt = 0; studio == null; attempt++)
+            {
+                var s = new Cli.Studio(TestWorlds.RiverlandPath, 5300 + new Random().Next(600));
+                try { s.Start(); studio = s; }
+                catch (System.Net.HttpListenerException) when (attempt < 10) { s.Dispose(); }
+            }
+            using (studio)
+            using (var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(120) })
+            {
+                string page = http.GetStringAsync(studio.Url).GetAwaiter().GetResult();
+                Assert.Contains("Econoline Studio", page);
+                Assert.DoesNotContain("https://", page);
+                string world = http.GetStringAsync(studio.Url + "api/world").GetAwaiter().GetResult();
+                var body = "{\"world\":" + world + ",\"days\":20}";
+                var res = http.PostAsync(studio.Url + "api/run", new System.Net.Http.StringContent(body, System.Text.Encoding.UTF8, "application/json")).GetAwaiter().GetResult();
+                string json = res.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                Assert.True(res.IsSuccessStatusCode, json);
+                Assert.Contains("Millbrook", json);
+                var bad = http.PostAsync(studio.Url + "api/run", new System.Net.Http.StringContent("{\"world\":{\"towns\":[]},\"days\":5}", System.Text.Encoding.UTF8, "application/json")).GetAwaiter().GetResult();
+                Assert.Equal(400, (int)bad.StatusCode);
+            }
         }
     }
 }

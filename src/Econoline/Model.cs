@@ -273,6 +273,10 @@ namespace Econoline
         public int InflationBp { get; internal set; }
         internal readonly long[] cpiByMonth = new long[12];
         public int FirmsOpened { get; internal set; }
+        /// <summary>Failing businesses sold to a new owner as going concerns instead of closing.</summary>
+        public int FirmsSold { get; internal set; }
+        /// <summary>People who started working for themselves after being unemployed.</summary>
+        public int SelfEmployedStarts { get; internal set; }
         public int FirmsClosed { get; internal set; }
         public long Births { get; internal set; }
         public long Deaths { get; internal set; }
@@ -393,6 +397,8 @@ namespace Econoline
         public int Population { get { int p = 0; foreach (var t in towns) p += t.Population; return p; } }
         public long TariffsCollected { get; internal set; }
         public Bank Bank { get; internal set; }
+        /// <summary>What the nation owes its bank for money borrowed to keep public services and benefits paid in lean times.</summary>
+        public long PublicDebt { get; internal set; }
         internal NationDefinition def;
     }
 
@@ -411,7 +417,9 @@ namespace Econoline
         public IReadOnlyList<Loan> Loans => loans;
         public long Deposits { get { long d = 0; foreach (var h in depositors) d += h.Deposit; return d; } }
         public long LoansOutstanding { get { long d = 0; foreach (var l in loans) d += l.Principal; return d; } }
-        public long Equity => Cash.Balance + LoansOutstanding - Deposits;
+        /// <summary>Public debt the bank holds (lent to its nation's treasury).</summary>
+        public long BondsHeld { get; internal set; }
+        public long Equity => Cash.Balance + LoansOutstanding + BondsHeld - Deposits;
         public long LoansMade { get; internal set; }
         public long WrittenOff { get; internal set; }
         public int Defaults { get; internal set; }

@@ -1,0 +1,84 @@
+{
+  // Small RLife world for tests: two towns, 1,500 people. Tests load it and change whatever they need
+  // (settings, towns, firms, events) to set up a situation. Random events are off here; tests turn them on.
+  "name": "Testvale",
+  "seed": 7,
+  "currency": { "name": "credit", "symbol": "cr", "minorPerMajor": 100 },
+  "settings": {
+    "subsistence": { "good": "food", "perIdleAdultMilli": 800 },
+    "automaticRate": true,
+    "moneyGrowthPerYearBp": 300,
+    "randomEvents": { "enabled": false }
+  },
+  "goods": [
+    { "id": "grain",    "name": "Grain",    "basePrice": 100, "spoilPerDayBp": 20 },
+    { "id": "food",     "name": "Bread",    "basePrice": 320, "spoilPerDayBp": 300 },
+    { "id": "fish",     "name": "Fish",     "basePrice": 200, "spoilPerDayBp": 1500 },
+    { "id": "fuel",     "name": "Fuel",     "basePrice": 160 },
+    { "id": "services", "name": "Services", "basePrice": 330, "spoilPerDayBp": 10000 }
+  ],
+  "recipes": [
+    { "id": "grow-grain", "outputs": { "grain": 40 }, "minutes": 480 },
+    { "id": "bake",       "inputs": { "grain": 30, "fuel": 6 }, "outputs": { "food": 30 }, "minutes": 480 },
+    { "id": "fish",       "outputs": { "fish": 20 }, "minutes": 480 },
+    { "id": "cut-wood",   "outputs": { "fuel": 20 }, "minutes": 480 },
+    { "id": "serve",      "outputs": { "services": 12 }, "minutes": 480 }
+  ],
+  "needs": [
+    { "good": "food", "perHeadMilli": 1000, "substitutes": [ { "good": "fish", "unitsMilli": 1500 } ] },
+    { "good": "fuel", "perHeadMilli": 500 }
+  ],
+  "wants": [
+    { "good": "services", "weight": 1, "luxuryBp": 4000 }
+  ],
+  "nations": [
+    { "id": "vale", "name": "Vale", "treasury": 6000000, "taxShareBp": 2000, "reserve": 2000000,
+      "bank": { "name": "Vale Bank", "cash": 25000000, "policyRateBp": 400, "owner": "hub:rich" } }
+  ],
+  "towns": [
+    {
+      "id": "hub", "name": "Hub", "nation": "vale", "wage": 400, "incomeTaxBp": 2000, "salesTaxBp": 800,
+      "treasury": 5000000, "publicMinutesPerHead": 30, "unemploymentBenefit": 800, "pension": 1000, "familySupport": 300,
+      "canBuild": ["grow-grain", "bake", "cut-wood", "serve"],
+      "market": { "cash": 2000000, "owner": "middle", "stock": { "food": 600, "fuel": 400 } },
+      "households": [
+        { "id": "poor",    "name": "Poor",    "population": 200, "workforce": 55,  "cash": 4000000,  "skillBp": 8000, "cashSpreadBp": 6000 },
+        { "id": "working", "name": "Working", "population": 330, "workforce": 120, "cash": 22000000, "skillBp": 9500 },
+        { "id": "middle",  "name": "Middle",  "population": 220, "workforce": 80,  "cash": 22000000, "skillBp": 11000 },
+        { "id": "rich",    "name": "Rich",    "population": 50,  "workforce": 16,  "cash": 25000000, "skillBp": 13000, "cashSpreadBp": 8000 }
+      ],
+      "firms": [
+        { "id": "hub-farm",   "name": "Hub Farm",     "recipe": "grow-grain", "count": 1, "workers": 20, "cash": 2880000, "owner": "rich" },
+        { "id": "hub-bakery", "name": "Hub Bakery",   "recipe": "bake",       "count": 2, "workers": 13, "cash": 1872000, "owner": "middle" },
+        { "id": "hub-wood",   "name": "Hub Woodlot",  "recipe": "cut-wood",   "count": 2, "workers": 12, "cash": 1728000, "owner": "working" },
+        { "id": "hub-serve",  "name": "Hub Services", "recipe": "serve",      "count": 8, "workers": 12, "cash": 1728000, "owner": "middle" }
+      ]
+    },
+    {
+      "id": "brook", "name": "Brook", "nation": "vale", "wage": 380, "incomeTaxBp": 2000, "salesTaxBp": 800,
+      "treasury": 4000000, "publicMinutesPerHead": 30, "unemploymentBenefit": 800, "pension": 1000, "familySupport": 300,
+      "canBuild": ["grow-grain", "bake", "fish", "cut-wood", "serve"],
+      "market": { "cash": 2000000, "owner": "middle", "stock": { "fish": 400, "fuel": 400 } },
+      "households": [
+        { "id": "poor",    "name": "Poor",    "population": 180, "workforce": 50,  "cash": 3600000,  "skillBp": 8000, "cashSpreadBp": 6000 },
+        { "id": "working", "name": "Working", "population": 300, "workforce": 110, "cash": 20000000, "skillBp": 9500 },
+        { "id": "middle",  "name": "Middle",  "population": 180, "workforce": 65,  "cash": 18000000, "skillBp": 11000 },
+        { "id": "rich",    "name": "Rich",    "population": 40,  "workforce": 13,  "cash": 20000000, "skillBp": 13000, "cashSpreadBp": 8000 }
+      ],
+      "firms": [
+        { "id": "brook-farm",   "name": "Brook Farm",     "recipe": "grow-grain", "count": 2, "workers": 20, "cash": 2880000, "owner": "rich" },
+        { "id": "brook-boat",   "name": "Brook Boats",    "recipe": "fish",       "count": 3, "workers": 12, "cash": 1728000, "owner": "working" },
+        { "id": "brook-bakery", "name": "Brook Bakery",   "recipe": "bake",       "count": 1, "workers": 12, "cash": 1728000, "owner": "middle" },
+        { "id": "brook-wood",   "name": "Brook Woodlot",  "recipe": "cut-wood",   "count": 2, "workers": 10, "cash": 1440000, "owner": "working" },
+        { "id": "brook-serve",  "name": "Brook Services", "recipe": "serve",      "count": 6, "workers": 10, "cash": 1440000, "owner": "middle" }
+      ]
+    }
+  ],
+  "routes": [
+    { "from": "hub", "to": "brook", "distanceKm": 40 }
+  ],
+  "traders": [
+    { "id": "hub-carter",   "name": "Hub Carters",   "home": "hub",   "count": 2, "cash": 1500000, "capacity": 2000, "speedKmPerDay": 40, "owner": "hub:middle" },
+    { "id": "brook-carter", "name": "Brook Carters", "home": "brook", "count": 2, "cash": 1500000, "capacity": 2000, "speedKmPerDay": 40, "owner": "brook:middle" }
+  ]
+}

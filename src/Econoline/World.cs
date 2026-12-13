@@ -48,6 +48,10 @@ namespace Econoline
         public IReadOnlyList<Firm> ClosedFirms => closedFirms;
         public List<TradeEvent> TradeLog { get; } = new List<TradeEvent>();
         public List<NewsItem> News { get; } = new List<NewsItem>();
+        /// <summary>Carriers started and wound up since day 0.</summary>
+        public int CarriersOpened { get; private set; }
+        public int CarriersClosed { get; private set; }
+        int carrierCounter;
         /// <summary>When true, <see cref="StepDay"/> appends a <see cref="DaySnapshot"/> to <see cref="History"/>.</summary>
         public bool KeepHistory { get; set; }
         public List<DaySnapshot> History { get; } = new List<DaySnapshot>();
@@ -308,7 +312,7 @@ namespace Econoline
             Banking();
             if (Day % 30 == 0)
             {
-                if (S.FirmDynamics) foreach (var t in towns) Founding(t);
+                if (S.FirmDynamics) { foreach (var t in towns) { Founding(t); SelfEmployment(t); } CarrierEntryAndExit(); }
                 if (S.Migration) Migration();
                 Government();
                 CentralBank();

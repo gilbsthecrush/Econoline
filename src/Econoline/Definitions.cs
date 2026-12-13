@@ -74,8 +74,8 @@ namespace Econoline
         // ---- labour (institutions)
         /// <summary>Most a firm moves its wage offer in one week (scaled by a random draw).</summary>
         public int WageStepBp { get; set; } = 150;
-        /// <summary>Share of surplus staff a firm can let go per week (notice rules).</summary>
-        public int LayoffShareBp { get; set; } = 5000;
+        /// <summary>Share of surplus staff a healthy firm lets go per week. Hiring and firing costs make real firms adjust slowly (labour hoarding); a firm short of cash cuts at 50% a week.</summary>
+        public int LayoffShareBp { get; set; } = 1200;
         /// <summary>A worker changes job only for an offer this much above their current pay.</summary>
         public int SwitchCostBp { get; set; } = 1000;
         /// <summary>Employers an unemployed person can apply to per day.</summary>
@@ -97,6 +97,12 @@ namespace Econoline
         public int FirmReserveDays { get; set; } = 30;
         public int DividendDays { get; set; } = 30;
         /// <summary>Months of costs a founder plans as working capital.</summary>
+        /// <summary>Cargo of a newly started carrier, in units. 0 stops carriers being started or wound up.</summary>
+        public int CarrierCapacity { get; set; } = 3000;
+        /// <summary>Road speed of a newly started carrier.</summary>
+        public int CarrierSpeedKmPerDay { get; set; } = 40;
+        /// <summary>Monthly chance that a long-unemployed adult starts working on their own account (scaled by the family's entrepreneurship). US data: about 2% a month. 0 turns it off.</summary>
+        public int SelfEmploymentPerMonthBp { get; set; } = 200;
         /// <summary>Most workers a new firm hires at once; it grows after that by hiring. Real start-ups average about six employees.</summary>
         public int StartupMaxWorkers { get; set; } = 30;
         public int StartupMonths { get; set; } = 2;
@@ -114,6 +120,10 @@ namespace Econoline
         public int LoanTermDays { get; set; } = 720;
         public int LoanGraceDays { get; set; } = 45;
         public int BankReserveRatioBp { get; set; } = 1000;
+        /// <summary>When a town in a slump (see BorrowAboveUnemploymentBp) falls below about four months of spending, it borrows the shortfall from the bank's spare reserves (and repays in good times), as real governments do in a slump. Off: spending must be cut instead.</summary>
+        public bool PublicBorrowing { get; set; } = true;
+        /// <summary>A town borrows only while its unemployment is above this: deficits in slumps, not in booms.</summary>
+        public int BorrowAboveUnemploymentBp { get; set; } = 800;
         /// <summary>Share of a defaulted loan the bank expects to lose.</summary>
         public int LossGivenDefaultBp { get; set; } = 6000;
         /// <summary>Extra yearly interest per unit of estimated default probability.</summary>

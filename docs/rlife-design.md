@@ -236,6 +236,27 @@ None of these is coded directly. Each becomes an automated test on the sample wo
 | Price dispersion | the same good sells at different prices in the same town, narrowing over time |
 | Credit amplifies cycles | lending rises in booms and defaults cluster in busts |
 
+### 7a. Mechanisms that keep slumps and shortages realistic (built)
+
+Each of these is behaviour real economies show, not a cap on outcomes. Each has a world setting so it can be studied or switched off.
+
+| Mechanism | Real-world basis | Setting |
+|---|---|---|
+| Labour hoarding: healthy firms shed surplus staff over weeks; firms short of cash cut fast | hiring and firing costs; employment adjusts by a fraction of the gap each quarter | `layoffShareBp` (default 1200 a week) |
+| Production smoothing: inventory gaps are closed over about a month | firms smooth output against demand noise | built in |
+| Firms bid up pay only while another worker earns more than they cost | marginal revenue product bounds the wage a firm will offer | built in |
+| Going-concern sales: a failing firm that would pay at today's prices and wages is bought by a local family, debt written off, staff kept | most insolvencies end in a sale or restructuring, not liquidation | built in |
+| Own-account work: long-unemployed adults start one-person businesses needing only tools and a week of inputs | about 2% of the US unemployed move into self-employment each month | `selfEmploymentPerMonthBp` (200) |
+| New firms start small | US Census BDS: start-ups average about six employees | `startupMaxWorkers` (30) |
+| Founders notice what a town visibly lacks | gaps in local supply are the most obvious opportunities | built in |
+| Haulage firms start when freight pays and wind up when idle or broke | trade capacity responds to margins | `carrierCapacity` (3000; 0 = off), `carrierSpeedKmPerDay` |
+| Hungry families look for substitutes when their staple runs out | substitution under scarcity | from `needs[].substitutes` |
+| A good nobody sells is bid up as people go without; the CPI counts only prices paid | shadow prices signal scarcity; statistics measure transactions | built in |
+| Shortages let prices run past the usual markup | scarcity pricing | built in |
+| Banks price start-up loans from their own failure record | credit tightens after waves of failures | built in |
+| Towns in a slump borrow from the bank's spare reserves and repay in good times | automatic fiscal stabilisers | `publicBorrowing` (on), `borrowAboveUnemploymentBp` (800) |
+| Idle adults grow some staple food at home | home production as a fallback | `subsistence` |
+
 ## 8. World file
 
 - **Kept:** currency, goods (including spoilage), recipes, needs and substitutes, wants, nations and banks, towns, routes, events and scenarios.

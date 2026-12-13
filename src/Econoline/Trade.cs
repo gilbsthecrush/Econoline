@@ -71,6 +71,69 @@ namespace Econoline
             }
         }
 
+        /// <summary>The best trip a carrier could make from town t right now: profit per day on the road, for an empty carrier of the standard size.</summary>
+        long BestTripPerDay(Town here, long capacity, int speed, long cash)
+        {
+            long best = 0; long wageHour = Math.Max(1, here.Wage);
+            foreach (var r in routes)
+            {
+                var dest = r.Other(here);
+                if (dest == null || r.ClosedUntilDay >= Day || !BordersAllow(here, dest)) continue;
+                int days = (r.DistanceKm + speed - 1) / speed;
+                bool foreign = here.Nation != dest.Nation && dest.Nation != null;
+                for (int g = 0; g < goods.Count; g++)
+                {
+                    long buy = long.MaxValue, avail = 0;
+                    foreach (var s in here.sellers[g]) { long spare = s.Stock[g] - s.salesEmaMilli[g] * 3 / 1000; if (s.Open && spare > 0) { buy = Math.Min(buy, s.Price[g]); avail += spare; } }
+                    if (buy == long.MaxValue) continue;
+                    long sell = (dest.avgPrice[g] > 0 ? dest.avgPrice[g] : goods[g].BasePrice) * 10000 / (10000 + S.MerchantMarginBp);
+                    if (foreign) sell = sell * (10000 - Math.Min(9000, dest.Nation.TariffBp)) / 10000;
+                    long haul = (long)S.HaulMinutesPer100UnitKm * r.DistanceKm * wageHour / 6000;
+                    long rot = buy * Math.Min(10000, (long)goods[g].SpoilPerDayBp * days) / 10000;
+                    long margin = sell - buy - haul - rot;
+                    if (margin <= 0) continue;
+                    long demand = (dest.salesEmaMilli[g] + dest.unmetEmaMilli[g]) * 10 / 1000;
+                    foreach (var o in traders) if (o.Destination == dest || o.Location == dest || (o.Location == here && !o.OnRoad)) demand -= o.Capacity / 2;
+                    long qty = Math.Min(Math.Min(capacity, avail / 2), Math.Min(demand, cash / Math.Max(1, buy)));
+                    if (qty > 0) best = Math.Max(best, margin * qty / (2 * days));
+                }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// Haulage is a business like any other: when freight from a town pays well and the carriers there cannot take it all,
+        /// a family puts up the money for a new carrier; a carrier that sits idle for months or runs through its capital is wound up.
+        /// </summary>
+        void CarrierEntryAndExit()
+        {
+            if (S.CarrierCapacity <= 0) return;
+            foreach (var tr in traders.ToArray())
+            {
+                bool loaded = false; for (int g = 0; g < goods.Count; g++) if (tr.Cargo[g] > 0) loaded = true;
+                if (loaded || tr.OnRoad) continue;
+                if (tr.idle < 90 && tr.Cash.Balance * 4 >= tr.openingCash) continue;
+                if (tr.Cash.Balance > 0) { if (tr.Owner != null && tr.Owner.members.Count > 0) PayOwner(tr.Cash, tr.Owner, tr.Cash.Balance, "carrier wound up"); else Ledger.Transfer(tr.Cash, tr.Home.Treasury, tr.Cash.Balance, "carrier wound up"); }
+                traders.Remove(tr); tr.Location.sellersDirty = true; CarriersClosed++;
+            }
+            foreach (var t in towns)
+            {
+                long cash = S.CarrierCapacity * Math.Max(1, t.Wage) / 2;
+                long perDay = BestTripPerDay(t, S.CarrierCapacity, S.CarrierSpeedKmPerDay, cash);
+                // worth it when a trip pays clearly more than the owner could earn working for wages, and pays back its capital within a year
+                if (perDay < DailyWage(t.Wage) * 2 || perDay * 360 < cash) continue;
+                Family owner = null; long bestStake = 0;
+                foreach (var fam in t.families) { if (fam.members.Count == 0) continue; long stake = fam.Wealth * (10000 - fam.RiskAversionBp / 2) / 20000; if (stake >= cash && stake > bestStake && rng.Chance(fam.EntrepreneurshipBp * 20)) { bestStake = stake; owner = fam; } }
+                if (owner == null) continue;
+                string id = "carrier" + (++carrierCounter) + "-" + t.Id;
+                var tr = new Trader(id, t.Name + " carrier " + carrierCounter, t, Ledger.Open("trader:" + id, AccountKind.Trader), GoodsLedger.Open("trader:" + id), S.CarrierCapacity, S.CarrierSpeedKmPerDay, owner);
+                tr.stall = new Firm("stall:" + id, tr.Name + " stall", t, null, FirmKind.Shop, tr.Cash, tr.Cargo, goods.Count) { Owner = owner }; tr.unitCost = new long[goods.Count];
+                tr.openingCash = TakeFromFamily(owner, tr.Cash, cash, "carrier start");
+                traders.Add(tr); CarriersOpened++;
+                AddNews("founded", t, owner.Id + " started " + tr.Name + " in " + t.Name + " (haulage).");
+            }
+        }
+
         void PlanTrip(Trader tr)
         {
             var here = tr.Location;

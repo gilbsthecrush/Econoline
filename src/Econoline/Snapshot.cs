@@ -54,7 +54,7 @@ namespace Econoline
         public long Wage, Cpi, Treasury, HouseholdCash, Deposits, TaxToday, PublicPayroll, Benefits, TillCash;
         public int EmploymentBp, PublicServiceBp, PublicWorkers;
         public long NeedUnits, UnmetUnits;
-        public int Firms, FirmsOpened, FirmsClosed;
+        public int Firms, FirmsOpened, FirmsClosed, FirmsSold;
         public long Births, Deaths, BirthsToday, DeathsToday, HungerDeathsToday, MigratedIn, MigratedOut;
         public int AvgProductivityBp, MedianAge;
         public List<GoodSnapshot> Goods = new List<GoodSnapshot>();
@@ -140,7 +140,7 @@ namespace Econoline
                     Vacancies = t.OpenVacancies, Families = t.families.Count, UnemploymentBp = t.UnemploymentBp, InflationBp = t.InflationBp, WeatherBp = t.WeatherBp,
                     Wage = t.Wage, Cpi = t.Cpi, Treasury = t.Treasury.Balance, TaxToday = t.taxToday, PublicPayroll = t.publicPayToday, Benefits = t.benefitsToday,
                     TillCash = t.Market.Shop?.Cash.Balance ?? 0, EmploymentBp = t.Workforce <= 0 ? 0 : (int)((long)t.Employed * 10000 / t.Workforce),
-                    PublicWorkers = t.Public.workers.Count, NeedUnits = t.needToday, UnmetUnits = t.unmetNeedToday, Firms = t.firms.Count, FirmsOpened = t.FirmsOpened, FirmsClosed = t.FirmsClosed,
+                    PublicWorkers = t.Public.workers.Count, NeedUnits = t.needToday, UnmetUnits = t.unmetNeedToday, Firms = t.firms.Count, FirmsOpened = t.FirmsOpened, FirmsClosed = t.FirmsClosed, FirmsSold = t.FirmsSold,
                     Births = t.Births, Deaths = t.Deaths, BirthsToday = t.birthsToday, DeathsToday = t.deathsToday, HungerDeathsToday = t.hungerDeathsToday, MigratedIn = t.MigratedIn, MigratedOut = t.MigratedOut,
                     AvgProductivityBp = t.firms.Count == 0 ? 10000 : (int)t.firms.Average(f => (double)f.ProductivityBp),
                 };

@@ -101,6 +101,31 @@ namespace Econoline
                     if (grant > 0) Ledger.Transfer(n.Treasury, t.Treasury, grant, "national grant");
                 }
             }
+            // public debt: interest each month; a town short of four months' spending borrows from the bank's spare reserves, and repays from surpluses
+            foreach (var n in nations)
+            {
+                var b = n.Bank; if (b == null) continue;
+                if (n.PublicDebt > 0)
+                {
+                    long interest = n.PublicDebt * b.PolicyRateBp / 120000;
+                    foreach (var t in n.towns) { if (interest <= 0) break; long pay = Math.Min(interest, t.Treasury.Balance); if (pay > 0) { Ledger.Transfer(t.Treasury, b.Cash, pay, "interest on public debt"); interest -= pay; } }
+                }
+                foreach (var t in n.towns)
+                {
+                    long keep = t.spendEma * 120 + 1000L * t.Population;
+                    if (S.PublicBorrowing && t.Treasury.Balance < keep && t.UnemploymentBp > S.BorrowAboveUnemploymentBp)
+                    {
+                        long excess = b.Cash.Balance - b.Deposits * S.BankReserveRatioBp / 10000;
+                        long amt = Math.Min(keep - t.Treasury.Balance, excess);
+                        if (amt > 0) { Ledger.Transfer(b.Cash, t.Treasury, amt, "public borrowing"); n.PublicDebt += amt; b.BondsHeld += amt; }
+                    }
+                    else if (n.PublicDebt > 0 && t.Treasury.Balance > keep * 3 / 2)
+                    {
+                        long repay = Math.Min(n.PublicDebt, (t.Treasury.Balance - keep) / 2);
+                        if (repay > 0) { Ledger.Transfer(t.Treasury, b.Cash, repay, "public debt repaid"); n.PublicDebt -= repay; b.BondsHeld -= repay; }
+                    }
+                }
+            }
             // towns keep about four months of spending; a surplus beyond that goes back to residents as an equal payment per head
             foreach (var t in towns)
             {
