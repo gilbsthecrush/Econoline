@@ -1,0 +1,381 @@
+# RLife: Econoline v0.4 (design draft)
+
+Status: **design agreed, not yet built.** The decisions are recorded in section 13. RLife is the name of the v0.4 pivot, not a rename: the project, package and command stay **Econoline** / `econoline`.
+
+**RLife** is the name of Econoline v0.4. It pivots Econoline from a rule-driven economy toy to a **natural simulation of real socioeconomics**: individual people, families and firms making their own decisions, from which prices, jobs, firms, inequality and cycles emerge. The aim is a tool people can **use and apply to real places and real questions**. Students, teachers, local councils, NGOs, small businesses, researchers and game makers would load real data, test a policy or a shock, and see a range of plausible outcomes with the reasons behind them.
+
+## 1. Why
+
+In v0.3 each social class is one shared wallet, each town has one market and one wage, and firms follow fixed rules ("open a firm when stock is 80% short and existing firms are 80% busy"). Those rules produce the outcomes they describe and little else. The economy settles within about a month, and after that only scheduled events move it.
+
+RLife replaces outcome rules with **individual agents making simple choices**. Nobody tells the simulation how many firms a town should have, what the wage is, or when a boom ends. Those come out of thousands of small decisions made with limited money and limited information.
+
+## 2. Principles
+
+1. **No outcome rules.** No threshold says when a firm opens, grows, closes or moves. Every such event is an agent choosing between real options.
+2. **Only two kinds of constants:**
+   - *Physical limits*: hours in a day, goods in stock, money in an account, people's ages. Money, goods and labour stay exactly conserved, as now.
+   - *Human traits*: patience, appetite for risk, price sensitivity, skill, how quickly expectations adjust. Each person draws their own traits from a spread set in the world file, so no two agents are alike.
+3. **Bounded rationality.** Agents don't optimise perfectly. They know only some prices, guess the future from the past, and use rules of thumb that real people and firms report using. Their mistakes drive the cycles.
+4. **Simple and inspectable.** Each decision is a few lines and can be explained in one sentence in the docs and the Studio.
+5. **Deterministic.** Integer money, a seeded random generator, and a fixed processing order (agents shuffled with the seed each day). The same inputs always give the same run.
+6. **Small enough to run anywhere.** Targets: the sample world has **12,500 people** (about 5,000 families and 300 firms) and simulates a year in under 10 seconds; worlds of up to **50,000 people** are supported (a year in under a minute) with memory under 1 GB. The core stays plain C# 9 with no dependencies.
+
+## 2a. Who RLife is for, and what it can honestly do
+
+| User | Example question |
+|---|---|
+| Student or teacher | "If our town raised the minimum wage by 20%, who gains, who loses, and why?" |
+| Local council or NGO | "What happens to jobs and prices if the factory closes, or if we fund a training programme?" |
+| Small business or co-op | "Is there room for another bakery here, and what happens to prices if we open?" |
+| Researcher or analyst | "How sensitive is inequality to inheritance rules or credit access?" |
+| Game maker | "I want a believable living economy that reacts to the player." |
+
+**What it is:** a *what-if laboratory*. It shows how a change can ripple through a society, which groups feel it first, and how wide the range of outcomes is.
+
+**What it is not:** a crystal ball. RLife never presents a single number as a forecast. Every result for real-world use comes as a *range* from many runs (section 10a), with the assumptions behind it visible. The docs, the Studio and the report all say so plainly.
+
+## 3. Agents
+
+### 3.1 Person
+
+| State | Notes |
+|---|---|
+| age (days), alive | ages daily |
+| household (family) | who they share money with |
+| town | where they live |
+| skills per occupation | productivity multiplier; grows with experience, decays slowly when unused |
+| employer, wage | or unemployed / retired / child |
+| reservation wage | lowest wage they'll accept |
+| expectations | of their own income and of prices (moving averages) |
+| traits | patience, risk appetite, price sensitivity, mobility, adaptation speed, entrepreneurial drive |
+
+Working age, retirement and life expectancy are world settings with a spread per person, not hard cut-offs for everyone.
+
+### 3.2 Household (family)
+
+Shares one wallet and one bank deposit. It decides spending (section 5.3) and savings, owns firms and inherits when members die. Families form when adults pair up (with a probability that depends on age) and split when children come of age and leave (more likely with income and age).
+
+> **Decided:** households are families.
+
+### 3.3 Firm
+
+| State | Notes |
+|---|---|
+| owner household, cash, debt | |
+| recipe(s) | what it can make; a firm may switch recipe when it re-plans (rare, costly) |
+| workers (list of people) | individual employment contracts with a wage each |
+| wage offer, vacancies | |
+| posted price per output good | its own price, not a town price |
+| inventory, input stock, equipment | |
+| expectations | of sales, input costs and wages (moving averages) |
+| accounts | revenue, costs, profit history, visible to banks and would-be founders |
+
+**Shops and markets are firms too.** A *merchant* recipe turns "buy here, hold, sell" into a business. The v0.3 town till becomes the town's first merchant firm, and more can open. Traders are merchant firms that operate between towns.
+
+### 3.4 Bank
+
+Holds deposits and reserves and lends to firms and, optionally, households. It prices each loan from the borrower's record (section 5.7).
+
+### 3.5 Government (town and nation)
+
+Collects taxes and pays public wages, unemployment benefit (new) and grants. The nation runs tariffs, borders and the central bank's policy rate: either set by hand, or by an optional automatic rule that reacts to inflation and unemployment.
+
+## 4. Markets
+
+### 4.1 Goods
+
+- Each seller **posts a price**. Buyers (households, firms buying inputs, merchants) each keep a short list of known sellers per good, typically 3 to 5 (a trait).
+- Each purchase goes to the cheapest seller on the list that has stock. If none has stock, the buyer tries the next, and the shortfall is recorded as unmet demand at that seller (a signal for it to make more and raise prices).
+- **Search:** occasionally (a price-sensitivity trait sets how often) a buyer drops its dearest known seller for a random one in town. Customers therefore drift to cheaper sellers over time rather than instantly, which is what lets a firm with a price advantage grow.
+
+### 4.2 Labour
+
+- Firms post vacancies with a wage offer.
+- Unemployed people apply to a few firms they know. Employed people sometimes look around (on-the-job search).
+- A person accepts the best offer above their reservation wage plus a small cost of switching jobs. Firms hire the most skilled applicants first.
+- The unemployed lower their reservation wage week by week. Successful job changers raise it.
+- Firms raise their wage offer when vacancies go unfilled and lower it slowly when many apply. **No town-wide wage**: wage levels and spreads emerge.
+
+### 4.3 Credit
+
+Firms ask for loans to fund equipment, inputs, payroll gaps or a new venture. The bank prices or refuses each request individually (section 5.7). Households deposit and withdraw.
+
+### 4.4 Between towns
+
+Merchant firms (traders) buy from sellers in one town and sell to buyers in another, paying hauling labour, travel time and tariffs as now. A trader is one more seller on buyers' lists in the destination town.
+
+## 5. Decisions
+
+Notation: `E[x]` is an agent's expectation, updated each period as `E ← E + a × (observed − E)`, where `a` is that agent's adaptation speed. `u` is a fresh seeded random draw in 0..1. All maths is integer.
+
+### 5.1 Firm: how much to make and how to price it (daily)
+
+```
+planned output = E[sales] + (target inventory − inventory) / correction days
+target inventory = E[sales] × buffer days          (buffer days: firm trait)
+```
+
+Pricing, a rule of thumb many real firms report:
+
+```
+if inventory < target and sold out recently:  price ← price × (1 + step × u)
+if inventory > target:                         price ← price × (1 − step × u)
+price never planned below expected unit cost, unless clearing stock to survive
+```
+
+### 5.2 Firm: hiring and firing (daily, acted on weekly)
+
+```
+workers needed = planned output / (output per worker × average skill)
+value of one more worker = price × output per worker × skill − wage
+hire while value > 0 and vacancies < workers needed
+let go (last hired first, with notice) while value < 0 or cash cannot cover payroll
+```
+
+Firm size is not a setting: it is wherever an extra worker stops paying for themselves.
+
+### 5.3 Household: spending and saving (daily)
+
+```
+target wealth = E[monthly income] × patience months      (patience: trait)
+spending today = cost of needs at known prices
+               + c × (wealth − target wealth) / 30       (draw down or build up savings slowly)
+```
+
+Needs are bought first (with substitutes when cheaper per unit of need). The rest goes to wants, with each want's share tilting with how rich the family feels relative to its neighbours (Engel's law, kept from v0.3 but now per family). Anything left is saved or deposited.
+
+### 5.4 Founding a firm (monthly per household with savings)
+
+The household picks one candidate trade at random: a recipe the town can make, or a merchant route. It estimates the venture from what it can see (posted prices, typical wages, input prices and the published accounts of firms already in the trade):
+
+```
+expected yearly profit = (E[price] − E[unit cost]) × E[sales it could win]
+                         − equipment wear − loan interest
+compare with: the founder's wage + bank interest on the capital
+found it if expected profit × (1 − risk aversion) > alternatives + required premium
+```
+
+There is no shortage rule and no busy rule. A crowded trade simply looks unprofitable, and a fat margin attracts founders. Founders are often wrong, which is realistic. Most new firms in the real world fail within a few years.
+
+### 5.5 Closing a firm (when it can't pay)
+
+When a firm can't meet payroll, bills or loan payments, it:
+1. asks its owner for money; the owner pays only if `E[future profit]` beats what that money earns elsewhere;
+2. else asks the bank (section 5.7);
+3. else shuts down: workers are let go, stock and equipment are sold to whoever bids, creditors are paid in order, the owner gets what's left.
+
+An owner may also close a firm voluntarily when its expected profit stays below the return on its assets elsewhere.
+
+### 5.6 Moving town (occasionally per person or family)
+
+```
+gain = E[pay there] × E[chance of a job there] − E[cost of living there]
+       − the same at home
+move if gain × horizon > moving cost × (1 / mobility trait)   and borders allow
+```
+
+Expectations about other towns come from news and from migrants who left (word of mouth), so information spreads with delay.
+
+### 5.7 Bank lending
+
+```
+default risk ≈ f(debt / assets, profit history, age of firm, sector failure rate)
+rate offered = policy rate + base spread + risk premium(default risk)
+lend if   (1 − default risk) × interest > default risk × expected loss
+          and the bank's reserves and capital allow
+```
+
+### 5.8 Demography
+
+- **Death:** probability rises with age (a standard actuarial curve) and with hunger.
+- **Births:** per family, probability depends on the mother's age, the family's wealth and whether needs are met.
+- **Inheritance:** money, deposits and firm ownership pass to surviving family members; with nobody left, to the town.
+- **Children:** consume needs and don't work. Education (new, optional) raises starting skill and costs the family money and time.
+
+### 5.9 Nature and resources
+
+- **Weather:** yields follow a persistent random process, so good and bad years come in runs. Seasons stay.
+- **Depletable resources (optional per recipe):** mines and fisheries draw from a stock that regenerates at a set rate. Over-fishing collapses the catch, and a new ore find (a random event) starts a boom.
+
+### 5.10 Random world events (living world, on by default)
+
+Each event type (drought, fire, epidemic, discovery, flood) has a yearly probability per town, set in the world file and **on by default** (`"randomEvents": true`). One setting, a Studio toggle and a per-event-type switch turn them off, and a scenario can turn them off so a lesson stays controlled. Events are drawn from the world seed, so a run with random events is still exactly repeatable. Scheduled scenario events still work as now.
+
+## 6. Daily step
+
+```
+1. scheduled and random events
+2. nature: weather, resource regeneration
+3. labour market: applications, offers, hires, quits, notices take effect
+4. firms plan output and buy inputs from known suppliers
+5. production; wages paid (taxes withheld)
+6. merchants and traders: buy, travel, sell
+7. households shop (needs, then wants); unmet demand recorded at sellers
+8. firms update prices, expectations and accounts
+9. banks: interest, repayments, defaults; deposits and withdrawals
+10. weekly: wage offers, hiring and firing plans, reservation wages
+11. monthly: founding decisions, moving decisions, loan reviews, closures
+12. yearly: ageing milestones, retirements
+13. demography daily, at low probability: births, deaths, inheritance
+14. conservation checks; snapshot
+```
+
+## 7. What should emerge (and tests that check it)
+
+None of these is coded directly. Each becomes an automated test on the sample worlds that checks the shape, not exact numbers:
+
+| Real-world pattern | Check |
+|---|---|
+| Firm sizes are skewed: a few large firms, many small ones | top 10% of firms employ over 40% of workers |
+| Wealth has a long tail | richest 10% of families hold far more than 10% of wealth; Gini 0.4–0.8 |
+| Business cycles | output has recurring ups and downs lasting months, not just daily noise |
+| Firm turnover | firms keep opening and closing every year; many young firms fail |
+| Unemployment and inflation move against each other | negative correlation over a long run (the Phillips curve) |
+| Okun's law | output growth and changes in unemployment move against each other |
+| Price dispersion | the same good sells at different prices in the same town, narrowing over time |
+| Credit amplifies cycles | lending rises in booms and defaults cluster in busts |
+
+## 8. World file
+
+- **Kept:** currency, goods (including spoilage), recipes, needs and substitutes, wants, nations and banks, towns, routes, events and scenarios.
+- **Strata become templates.** `population`, `workforce` and `cash` stay, and generate individual people. Optional new fields:
+
+  ```jsonc
+  { "id": "labourers", "population": 300, "workforce": 170, "cash": 2400000,
+    "cashSpreadBp": 6000,          // spread of family wealth
+    "skill": { "mean": 10000, "spreadBp": 2000 },
+    "ageProfile": "young" }        // or explicit age bands
+  ```
+
+- **Firms** keep their fields. `maxWorkers` becomes the starting headcount, no longer a cap.
+- **The market till** becomes a merchant firm automatically.
+- **New `traits` block** in settings: the spread of each human trait (means and widths), with sensible defaults.
+- v0.3 rule settings (entry and exit thresholds, expand and shrink utilisation, wage authority) no longer exist. The validator names each one it finds and says what replaced it.
+
+> **Decided:** the RLife engine **replaces** the v0.3 engine completely. v0.3 is left behind as the old base: it stays available from its git tag and NuGet version, but v0.4 ships only the agent engine. v0.3 world files still load (strata become people templates, the till becomes a merchant, firms keep their recipes), and the old lessons are rebuilt for RLife.
+
+## 9. Studio and report
+
+- **Distributions:** histograms of wealth, wages, firm size and age; Lorenz curve; Gini over time.
+- **Macro dashboard:** real output, inflation rate, unemployment rate, average wage, number of firms, lending. Cycles get a 30-day smoothed line so trends show through the noise.
+- **Life stories:** click a person or firm to see its history (jobs, wages, moves; or founding, growth, loans, death of the firm).
+- **Realism checks** panel: the section 7 checks with pass or fail, so students can see the model behave like an economy.
+- **Trait sliders:** the spreads of human traits replace most of the old rule sliders.
+
+## 10. Library API (for games)
+
+Kept: `World.Load`, `StepDay`, `Run`, `Buy`/`Sell`/`Pay`, events, `Snapshot`, `StateHash`. New:
+
+- `world.People`, `world.Firms`, `town.Sellers(good)` (posted prices), `person.History`
+- Player as an agent: the player can be hired, found a firm, take a loan, or be a seller on buyers' lists.
+
+`town.Market.Price(good)` still works and returns the town's average posted price, so v0.3 game code keeps compiling.
+
+## 10a. Using RLife on real places
+
+To be applied in the real world, a model has to start from real data, show how well it reproduces what actually happened, and be honest about uncertainty. RLife builds all three in.
+
+### Calibration: start from real data (command: `econoline calibrate`)
+
+- **Data templates:** plain CSV files a user fills from public statistics (census, labour force surveys, household budget surveys, business registers, price indices):
+  - population by age band and household size
+  - income and wealth distribution (deciles are enough)
+  - employment by sector, average wages by sector
+  - number of firms by sector and size band
+  - consumer prices for a basket of goods, and household budget shares
+  - interest rate, tax rates, benefits
+- **`econoline calibrate data/ --out world.json`** builds a world whose starting people, families, firms and prices match those numbers, filling gaps with documented defaults.
+- **Trait fitting:** a search adjusts the uncertain behavioural traits (for example how fast people adjust expectations) until a baseline run reproduces the data's levels and its year-on-year movement (unemployment, inflation, firm turnover). The fitted values and how well they fit are reported, not hidden.
+- **Units:** real currency and real places. One simulated person can stand for many real people (a scale factor), so a city of 200,000 runs as 5,000 agents.
+
+### Validation: does it reproduce reality?
+
+- **Patterns:** the section 7 checks (firm sizes, wealth tail, cycles, Phillips curve, Okun's law).
+- **Backcasting:** calibrate to a past year, apply a known historical shock (a plant closure, a tax change, a price spike), and compare the simulated direction and size of change with what actually happened. Each worked example is published with its data and its score.
+- **A validation report** for every calibrated world: which checks pass, where the model is weak.
+
+### Uncertainty: ranges, not answers
+
+- **Ensembles:** `econoline run --runs 50` repeats a scenario across seeds and traits sampled within their fitted uncertainty. The report shows the median and the 10–90% range for each chart, and the chance of key outcomes ("unemployment above 8% in 31 of 50 runs").
+- **Sensitivity:** a "what drives this?" analysis varies each trait and setting in turn and ranks which ones change a chosen result most. It shows users which assumptions their conclusion rests on.
+- **Comparisons:** policies are always compared against a baseline run with the same seeds, so the difference reflects the policy and not luck.
+
+### Transparency
+
+- Every decision rule is documented in plain language and linked from the Studio.
+- **Life stories** and the news feed explain individual outcomes ("Ana lost her job when the mill closed, moved to Crossway, and found work six weeks later").
+- Every run records its inputs, version, seeds and fitted traits, so anyone can reproduce and audit it. It stays open source (MIT).
+
+### Responsible use
+
+- No single-number forecasts in the default report; ranges and assumptions are always shown.
+- A plain-language "limits of this model" panel: what it leaves out (for example housing, informal work and politics in v0.4) and why that matters for the question.
+- Data stays on the user's machine: calibration reads local files, and nothing is uploaded.
+
+## 10b. Historical replication: the 1973 oil shock
+
+The first worked example, and the benchmark RLife is judged against.
+
+**Why this shock:** almost everyone has heard of it. It is a clean, dated, external event. Its effects are well documented in public statistics. And it tests most of what RLife models at once: prices, wages, jobs, firm failures, interest rates and household budgets. It also produced *stagflation* (rising prices and rising unemployment together), which simple rule-based models struggle to generate. If RLife produces stagflation from individual decisions alone, that is strong evidence it captures something real.
+
+**What happened (the targets).** All figures are approximate and will be checked against primary sources (BLS for prices and unemployment, BEA for output, the Federal Reserve for rates, EIA for oil prices) before they become test tolerances:
+
+| Measure (United States) | Before | During and after |
+|---|---|---|
+| Crude oil price | about $3 a barrel (mid-1973) | about $12 by early 1974, roughly 4x |
+| Consumer price inflation | about 6% (1973) | about 11% in 1974, peaking near 12% late in the year |
+| Unemployment | about 4.8% (late 1973) | about 9% by May 1975 |
+| Real output | growing about 5% (1973) | falling slightly in 1974 and 1975 |
+| Policy interest rate | about 10% | above 12% in mid-1974, then cut sharply in 1975 |
+| Households | | petrol queues and rationing, sharp falls in car sales, real wages falling |
+
+**How the conditions are set up:**
+
+- **World:** a stylised oil-importing nation, a scale model of the US economy at 12,500 people (1 agent ≈ 17,000 real people). It is calibrated from 1972–73 data templates: age structure, income distribution, employment by sector, firm sizes, household budget shares (energy about 6–8%), prices, taxes and rates.
+- **Energy as a real good:** a `fuel` good used by households (heating, transport) and as an input in most recipes, at realistic cost shares (high for transport, chemicals and farming; low for services). There is limited short-run substitution (fuel can't be swapped quickly) and more over time (insulation, efficient equipment, as substitutes that need investment).
+- **Domestic and foreign supply:** domestic oil firms with a capacity limit (output was near its peak), plus a foreign exporting nation whose traders supply the rest of the fuel (about a third of the total).
+- **The shock, as events (October 1973 to March 1974):**
+  - the exporting nation embargoes: its traders stop selling for five months (`closeRoute` from the exporter, or an `embargo` event)
+  - it raises its export price about fourfold (new `exportPrice` event: the foreign nation's merchants post that price)
+  - optionally, the government caps petrol prices and rations fuel (new `priceCap` and `ration` events). Price controls are what caused the real queues.
+- **Monetary policy:** the policy rate follows the historical path as scheduled `interestRate` events, or an alternative run uses the automatic rule, to show how policy changes the outcome.
+
+**Pass criteria (on a 50-run ensemble, 1972–1976):**
+- the direction of every target measure matches;
+- the median peak inflation and unemployment fall within the stated ranges once the figures are checked (provisionally: inflation peaks between 7% and 16%, unemployment rises by 2 to 6 points, with the unemployment peak lagging the inflation peak);
+- inflation and unemployment rise **together** in most runs (stagflation emerges, it is not scripted);
+- firm failures cluster in energy-heavy sectors.
+
+**What learners can then do:** re-run history with different choices, such as no price controls, an earlier rate rise, a domestic production boost, or efficiency subsidies. Then compare ranges against the baseline replication. Write-ups state clearly that these are model counterfactuals, not facts about history.
+
+**Second example (later):** the Black Death in 14th-century England, for demography. The population fell by a third or more, real wages roughly doubled over the following decades, and laws tried to cap wages. It tests births, deaths, inheritance and labour scarcity.
+
+## 11. Build plan
+
+| Phase | Delivers | Done when |
+|---|---|---|
+| 1. People and jobs | individual people and families; labour market; firm hiring and firing and own wages; households buying from the existing till | sample runs conserved; wage spread and unemployment emerge; no town wage authority |
+| 2. Prices and shops | firm-posted prices; buyer lists and search; merchants replace the till; traders as merchants | price dispersion and drift to cheaper sellers; firm sizes skew |
+| 3. Firm life and credit | founding, closing, owner funding; per-loan bank risk pricing | turnover every year; credit cycle visible; realism tests for firms pass |
+| 4. Lives and places | ageing, births, deaths, inheritance, individual migration; weather runs; optional resources and random events | demographic and wealth-tail tests pass |
+| 5. Studio and report | distributions, macro dashboard, life stories, realism checks, trait sliders; docs and lessons rewritten | all lessons run on the agent engine and show their effect |
+| 6. Real-world toolkit | data templates and `calibrate`, trait fitting, ensembles with ranges, sensitivity analysis, validation report, the historical shock replication (section 10b) | the 1973 oil shock replication reproduces the direction and rough size of the real effects across an ensemble, and its report shows ranges |
+
+Each phase is shippable on its own and keeps every test green.
+
+## 12. Risks
+
+- **Instability:** emergent systems can spiral (deflation traps, mass bankruptcy). Mitigation: every decision has a sound fallback (owners fund only if it's worth it, banks keep capital), plus long-run stress tests across many seeds as part of the test suite.
+- **Speed:** 12,500 to 50,000 agents each doing list searches. Mitigation: arrays of plain structs instead of objects for people, small buyer lists, weekly or monthly decisions where real people decide that rarely, and no allocation in the daily loop.
+- **Explainability:** emergent results are harder to explain. Mitigation: life stories, the news feed, and the realism checks panel.
+
+## 13. Decisions (agreed 2026-12-13)
+
+1. **Households:** families.
+2. **Engine:** RLife fully replaces the v0.3 engine; v0.3 is left behind as the old base (git tag `v0.3.0`). No `engine` switch.
+3. **Scale:** the sample has 12,500 people; worlds of up to 50,000 people are supported.
+4. **Skills and education:** basic skills and on-the-job learning in phase 1 (they are needed for wage differences from the start); education (schooling costs families money and time, raises starting skill) in phase 4.
+5. **Random world events:** on by default, with a global switch, a Studio toggle and per-event-type switches so they can be removed or customised.
+6. **Historical replication:** the 1973 oil shock (section 10b).
+7. **Naming:** the command, package and project stay `econoline` / Econoline. RLife is only the name of the v0.4 pivot.
