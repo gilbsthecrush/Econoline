@@ -10,6 +10,8 @@ namespace Econoline.Tests
     {
         static string SamplePath => Path.Combine(AppContext.BaseDirectory, "world.json");
         static World Sample(ulong? seed = null) => World.Load(SamplePath, seed);
+        // money held by everyone who sells in a town: its firms and the traders standing there
+        static long Sellers(World w, Town t) => t.Firms.Sum(f => f.Cash.Balance) + w.Traders.Where(x => x.Location == t && !x.OnRoad).Sum(x => x.Cash.Balance);
 
         [Fact]
         public void Money_is_conserved_every_day_for_a_year()
@@ -87,14 +89,14 @@ namespace Econoline.Tests
             w.Run(5);
             var player = w.OpenHolder("hero", 1_000_000);
             var town = w.Town("fairfield");
-            long till = town.Market.Till.Balance, treasury = town.Treasury.Balance, stock = town.Market.StockOf("food"), nation = w.Nations[0].Treasury.Balance;
+            long sellers = Sellers(w, town), treasury = town.Treasury.Balance, stock = town.Market.StockOf("food"), nation = w.Nations[0].Treasury.Balance;
             long total = w.Ledger.TotalMoney();
 
             var r = w.Buy("fairfield", "food", 10, player);
 
             Assert.Equal(10, r.Quantity);
             Assert.Equal(1_000_000 - r.Total, player.Account.Balance);
-            Assert.Equal(till + r.Quantity * r.UnitPrice, town.Market.Till.Balance);
+            Assert.Equal(sellers + r.Total - r.Tax, Sellers(w, town));
             Assert.Equal(r.Tax, (town.Treasury.Balance - treasury) + (w.Nations[0].Treasury.Balance - nation));
             Assert.Equal(stock - 10, town.Market.StockOf("food"));
             Assert.Equal(10, player.Goods[w.Good("food").Index]);
@@ -103,18 +105,18 @@ namespace Econoline.Tests
         }
 
         [Fact]
-        public void Sell_is_paid_from_the_till_and_goods_enter_its_stock()
+        public void Sell_is_paid_by_merchants_and_goods_enter_their_stock()
         {
             var w = Sample();
             var player = w.OpenHolder("hero", 1_000_000);
             var buy = w.Buy("fairfield", "grain", 50, player);
             var town = w.Town("crossway");
-            long till = town.Market.Till.Balance, stock = town.Market.StockOf("grain");
+            long sellers = Sellers(w, town), stock = town.Market.StockOf("grain");
 
             var sell = w.Sell("crossway", "grain", buy.Quantity, player);
 
             Assert.Equal(buy.Quantity, sell.Quantity);
-            Assert.Equal(till - sell.Total, town.Market.Till.Balance);
+            Assert.Equal(sellers - sell.Total, Sellers(w, town));
             Assert.Equal(stock + sell.Quantity, town.Market.StockOf("grain"));
             Assert.Equal(0, player.Goods[w.Good("grain").Index]);
             Assert.True(sell.UnitPrice < town.Market.Price("grain", PriceKind.Retail));

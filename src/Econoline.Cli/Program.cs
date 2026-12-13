@@ -40,7 +40,7 @@ Defaults: --days 365, --seed from the world file, --out ./out, --port 5170.
                 case "validate": return ValidateCommand(args, output, error);
                 case "new": return NewCommand(args, output, error);
                 case "studio": return Studio.Command(args, output, error);
-                case "--version": output.WriteLine("econoline 0.3.0"); return 0;
+                case "--version": output.WriteLine("econoline 0.4.0 (RLife)"); return 0;
                 default: error.WriteLine("Unknown command '" + args[0] + "'.\n\n" + Usage); return 1;
             }
         }
@@ -64,6 +64,7 @@ Defaults: --days 365, --seed from the world file, --out ./out, --port 5170.
             string startText = Opt(args, "--scenario-start", null); int? start = null;
             if (startText != null) { if (!int.TryParse(startText, out var sd) || sd < 1) { e.WriteLine("--scenario-start must be a day number of 1 or more."); return 1; } start = sd; }
             for (int i = 0; i < args.Length - 1; i++) if (args[i] == "--scenario") WorldJson.ApplyScenario(def, args[i + 1], start);
+            foreach (var w in WorldJson.Warnings(def)) e.WriteLine("warning: " + w);
             var world = World.FromDefinition(def, seed);
             world.KeepHistory = true;
             world.Run(days);
@@ -73,8 +74,9 @@ Defaults: --days 365, --seed from the world file, --out ./out, --port 5170.
             o.WriteLine("Simulated " + days + " days of '" + world.Name + "' in " + sw.ElapsedMilliseconds + " ms.");
             o.WriteLine("  money conserved: " + (world.History.All(d => d.MoneyConserved) ? "yes" : "NO") + "   goods conserved: " + (world.History.All(d => d.GoodsConserved) ? "yes" : "NO"));
             o.WriteLine("  total money: " + (last.TotalMoney / major).ToString("N2") + "   trader trips: " + world.TradeLog.Count(x => x.Action == "buy"));
+            o.WriteLine("  population: " + last.Population.ToString("N0") + " in " + last.Families.ToString("N0") + " families   firms: " + last.Firms + "   wealth Gini: " + (last.GiniBp / 10000.0).ToString("0.00"));
             foreach (var t in last.Towns)
-                o.WriteLine("  " + t.Name.PadRight(14) + " employment " + (t.EmploymentBp / 100.0).ToString("0.0").PadLeft(5) + "%   wage " + (t.Wage / major).ToString("0.00") + "/h   cash/head " + (t.HouseholdCash / Math.Max(1, t.Population) / major).ToString("0.00") + "   unmet needs " + (t.NeedUnits == 0 ? 0 : t.UnmetUnits * 100.0 / t.NeedUnits).ToString("0.0") + "%");
+                o.WriteLine("  " + t.Name.PadRight(14) + " unemployment " + (t.UnemploymentBp / 100.0).ToString("0.0").PadLeft(5) + "%   inflation " + (t.InflationBp / 100.0).ToString("0.0").PadLeft(6) + "%   wage " + (t.Wage / major).ToString("0.00") + "/h   unmet needs " + (t.NeedUnits == 0 ? 0 : t.UnmetUnits * 100.0 / t.NeedUnits).ToString("0.0").PadLeft(5) + "%   people " + t.Population);
             o.WriteLine("  state hash: " + world.StateHash());
             o.WriteLine("Wrote CSVs and " + Path.Combine(outDir, "report.html"));
             return 0;

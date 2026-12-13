@@ -1,5 +1,6 @@
-using System.Linq;
+using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Econoline
 {
@@ -7,20 +8,24 @@ namespace Econoline
     public sealed class DaySnapshot
     {
         public int Day;
-        public long TotalMoney, MoneyIssued;
+        public long TotalMoney, MoneyIssued, MoneyRetired;
         public bool MoneyConserved, GoodsConserved;
         public string ConservationError;
-        /// <summary>Value of today's production at base prices ("GDP-ish").</summary>
+        /// <summary>Value of today's production at opening prices (real output).</summary>
         public long OutputValue;
+        /// <summary>Value of today's production at today's prices (nominal output).</summary>
+        public long OutputValueNominal;
         public long NationTreasury;
         public int TradeLegsToday;
+        public int Population, Families, Firms, Workforce, Employed;
+        /// <summary>Inequality of wealth per head across families, in bp (0 = equal, 10000 = one family has all).</summary>
+        public int GiniBp;
         public List<TownSnapshot> Towns = new List<TownSnapshot>();
-        public List<FirmSnapshot> Firms = new List<FirmSnapshot>();
+        public List<FirmSnapshot> FirmList = new List<FirmSnapshot>();
         public List<TraderSnapshot> Traders = new List<TraderSnapshot>();
         public List<NationSnapshot> Nations = new List<NationSnapshot>();
         public List<BankSnapshot> Banks = new List<BankSnapshot>();
         public Dictionary<string, long> Spoiled = new Dictionary<string, long>();
-        /// <summary>Technology level in bp (10000 at the start).</summary>
         public int TechnologyBp;
         public Dictionary<string, long> Produced = new Dictionary<string, long>();
         public Dictionary<string, long> Consumed = new Dictionary<string, long>();
@@ -44,44 +49,41 @@ namespace Econoline
     public sealed class TownSnapshot
     {
         public string Id, Name, Nation;
-        public int UnemploymentBp;
-        public long ServiceMinutes;
-        public int Population, Workforce;
-        public long Wage, Treasury, TillCash, HouseholdCash, TaxToday, PublicPayroll;
-        /// <summary>Share of the workforce's minutes employed today, in bp.</summary>
-        public int EmploymentBp;
-        /// <summary>Share of public-service minutes staffed today, in bp.</summary>
-        public int PublicServiceBp;
+        public int Population, Workforce, Employed, Unemployed, Vacancies, Families;
+        public int UnemploymentBp, InflationBp, GiniBp, WeatherBp;
+        public long Wage, Cpi, Treasury, HouseholdCash, Deposits, TaxToday, PublicPayroll, Benefits, TillCash;
+        public int EmploymentBp, PublicServiceBp, PublicWorkers;
         public long NeedUnits, UnmetUnits;
         public int Firms, FirmsOpened, FirmsClosed;
-        /// <summary>Average output multiplier from equipment across firms, in bp.</summary>
-        public int AvgProductivityBp;
+        public long Births, Deaths, BirthsToday, DeathsToday, HungerDeathsToday, MigratedIn, MigratedOut;
+        public int AvgProductivityBp, MedianAge;
         public List<GoodSnapshot> Goods = new List<GoodSnapshot>();
+        /// <summary>Families grouped by class (the town's strata, assigned by wealth rank).</summary>
         public List<HouseholdSnapshot> Households = new List<HouseholdSnapshot>();
     }
 
     public sealed class GoodSnapshot
     {
         public string Good;
-        public long Retail, Wholesale, Bid, Stock, Target, Sold, Bought;
+        /// <summary>Retail = average paid, Wholesale = producers' average ask, Bid = cheapest ask.</summary>
+        public long Retail, Wholesale, Bid, Stock, Target, Sold, Bought, Unmet;
+        public int Sellers;
     }
 
     public sealed class HouseholdSnapshot
     {
         public string Id, Name;
-        public int Population, Workforce;
-        public long Cash, CashPerHead, Income, Spent, Discretionary, NeedUnits, UnmetUnits;
+        public int Population, Workforce, Families, Employed;
+        public long Cash, CashPerHead, Income, Spent, Discretionary, NeedUnits, UnmetUnits, Deposit, WealthPerHead;
         public long Births, Deaths, MigratedIn, MigratedOut, MovedUp, MovedDown;
-        public long Deposit;
     }
 
     public sealed class FirmSnapshot
     {
-        public string Id, Town, Recipe, Good;
-        public long Batches, Output, Minutes, Revenue, Cost, Cash, Unsold;
-        public string Name;
-        public int MaxWorkers, ProductivityBp, UtilisationBp, FoundedDay;
-        public long Equipment, Debt;
+        public string Id, Town, Recipe, Good, Name, Kind, Owner;
+        public long Batches, Output, Minutes, Revenue, Cost, Cash, Unsold, Price, Profit;
+        public int Workers, Vacancies, ProductivityBp, UtilisationBp, FoundedDay;
+        public long WageOffer, Equipment, Debt;
     }
 
     public sealed class TraderSnapshot
@@ -93,18 +95,28 @@ namespace Econoline
 
     public sealed partial class World
     {
+        /// <summary>Gini coefficient (bp) of wealth per head, over families weighted by size.</summary>
+        public static int Gini(IEnumerable<(long perHead, int weight)> rows)
+        {
+            var list = rows.Where(r => r.weight > 0).OrderBy(r => r.perHead).ToList();
+            double total = 0, n = 0; foreach (var r in list) { total += (double)Math.Max(0, r.perHead) * r.weight; n += r.weight; }
+            if (total <= 0 || n <= 0) return 0;
+            double cum = 0, area = 0;
+            foreach (var r in list) { double v = (double)Math.Max(0, r.perHead) * r.weight; area += (cum + v / 2) * r.weight; cum += v; }
+            return (int)Math.Round((1 - 2 * area / (n * total)) * 10000);
+        }
+
         /// <summary>Copies the current state into a <see cref="DaySnapshot"/>.</summary>
         public DaySnapshot Snapshot()
         {
-            var s = new DaySnapshot { Day = Day, TotalMoney = Ledger.TotalMoney(), MoneyIssued = Ledger.TotalIssued };
-            string m = Ledger.Check(), g = GoodsLedger.Check();
-            s.MoneyConserved = m == null; s.GoodsConserved = g == null; s.ConservationError = m ?? g;
+            var s = new DaySnapshot { Day = Day, TotalMoney = Ledger.TotalMoney(), MoneyIssued = Ledger.TotalIssued, MoneyRetired = Ledger.TotalRetired, TechnologyBp = TechnologyBp };
+            string m = Ledger.Check(), g0 = GoodsLedger.Check();
+            s.MoneyConserved = m == null; s.GoodsConserved = g0 == null; s.ConservationError = m ?? g0;
             foreach (var n in nations)
             {
                 s.NationTreasury += n.Treasury.Balance;
                 s.Nations.Add(new NationSnapshot { Id = n.Id, Name = n.Name, Treasury = n.Treasury.Balance, Population = n.Population, TariffBp = n.TariffBp, OpenBorders = n.OpenBorders, TariffsCollected = n.TariffsCollected });
             }
-            s.TechnologyBp = TechnologyBp;
             foreach (var b in banks)
                 s.Banks.Add(new BankSnapshot
                 {
@@ -115,49 +127,73 @@ namespace Econoline
             {
                 s.Produced[good.Id] = producedToday[good.Index]; s.Consumed[good.Id] = consumedToday[good.Index]; s.Spoiled[good.Id] = spoiledToday[good.Index];
                 s.OutputValue += producedToday[good.Index] * good.BasePrice;
+                long avg = 0; int c = 0; foreach (var t in towns) if (t.avgPrice[good.Index] > 0) { avg += t.avgPrice[good.Index]; c++; }
+                s.OutputValueNominal += producedToday[good.Index] * (c > 0 ? avg / c : good.BasePrice);
             }
-            foreach (var e in TradeLog) if (e.Day == Day) s.TradeLegsToday++;
+            for (int i = TradeLog.Count - 1; i >= 0 && TradeLog[i].Day == Day; i--) if (TradeLog[i].Action == "buy") s.TradeLegsToday++;
+            var all = new List<(long, int)>();
             foreach (var t in towns)
             {
                 var ts = new TownSnapshot
                 {
-                    Id = t.Id, Name = t.Name, Population = t.Population, Nation = t.Nation?.Id, UnemploymentBp = t.UnemploymentBp, ServiceMinutes = t.serviceMinutes, Workforce = t.Workforce, Wage = t.Wage,
-                    Treasury = t.Treasury.Balance, TillCash = t.Market.Till.Balance, TaxToday = t.taxToday, PublicPayroll = t.publicPayToday,
-                    EmploymentBp = t.EmploymentBp(Settings.WorkMinutesPerDay),
-                    PublicServiceBp = t.publicWanted <= 0 ? 10000 : (int)(t.publicMinutes * 10000 / t.publicWanted),
-                    Firms = t.firms.Count, FirmsOpened = t.FirmsOpened, FirmsClosed = t.FirmsClosed,
+                    Id = t.Id, Name = t.Name, Nation = t.Nation?.Id, Population = t.Population, Workforce = t.Workforce, Employed = t.Employed, Unemployed = t.Unemployed,
+                    Vacancies = t.OpenVacancies, Families = t.families.Count, UnemploymentBp = t.UnemploymentBp, InflationBp = t.InflationBp, WeatherBp = t.WeatherBp,
+                    Wage = t.Wage, Cpi = t.Cpi, Treasury = t.Treasury.Balance, TaxToday = t.taxToday, PublicPayroll = t.publicPayToday, Benefits = t.benefitsToday,
+                    TillCash = t.Market.Shop?.Cash.Balance ?? 0, EmploymentBp = t.Workforce <= 0 ? 0 : (int)((long)t.Employed * 10000 / t.Workforce),
+                    PublicWorkers = t.Public.workers.Count, NeedUnits = t.needToday, UnmetUnits = t.unmetNeedToday, Firms = t.firms.Count, FirmsOpened = t.FirmsOpened, FirmsClosed = t.FirmsClosed,
+                    Births = t.Births, Deaths = t.Deaths, BirthsToday = t.birthsToday, DeathsToday = t.deathsToday, HungerDeathsToday = t.hungerDeathsToday, MigratedIn = t.MigratedIn, MigratedOut = t.MigratedOut,
                     AvgProductivityBp = t.firms.Count == 0 ? 10000 : (int)t.firms.Average(f => (double)f.ProductivityBp),
                 };
+                long pubWant = (long)t.PublicMinutesPerHead * t.Population / Math.Max(1, S.WorkMinutesPerDay);
+                ts.PublicServiceBp = pubWant <= 0 ? 10000 : (int)Math.Min(10000, t.Public.workers.Count * 10000L / pubWant);
                 foreach (var good in goods)
                 {
-                    var mk = t.Market;
+                    long stock = 0, target = 0, sold = 0; int sellers = 0;
+                    foreach (var f in t.sellers[good.Index]) { if (!f.Open) continue; sellers++; stock += f.Stock[good.Index]; target += f.salesEmaMilli[good.Index] * f.InventoryDays / 1000; sold += f.soldToday[good.Index]; }
                     ts.Goods.Add(new GoodSnapshot
                     {
-                        Good = good.Id, Retail = mk.Price(good, PriceKind.Retail), Wholesale = mk.Price(good, PriceKind.Wholesale), Bid = mk.Price(good, PriceKind.Bid),
-                        Stock = mk.Stock[good.Index], Target = mk.target[good.Index], Sold = mk.soldToday[good.Index], Bought = mk.boughtToday[good.Index],
+                        Good = good.Id, Retail = t.Market.Price(good, PriceKind.Retail), Wholesale = t.Market.Price(good, PriceKind.Wholesale), Bid = t.Market.Price(good, PriceKind.Bid),
+                        Stock = stock, Target = target, Sold = t.salesUnits[good.Index], Bought = producedToday[good.Index] == 0 ? 0 : 0, Unmet = t.unmetToday[good.Index], Sellers = sellers,
                     });
                 }
-                foreach (var h in t.households)
+                var ages = new List<int>();
+                var town = new List<(long, int)>();
+                var byClass = new Dictionary<string, HouseholdSnapshot>();
+                foreach (var h in t.strata) byClass[h.Id] = new HouseholdSnapshot { Id = h.Id, Name = h.Name ?? h.Id };
+                foreach (var f in t.families)
                 {
-                    ts.HouseholdCash += h.Cash; ts.NeedUnits += h.NeedUnitsToday; ts.UnmetUnits += h.UnmetUnitsToday;
-                    ts.Households.Add(new HouseholdSnapshot
-                    {
-                        Id = h.Id, Name = h.Name, Population = h.Population, Workforce = h.Workforce, Cash = h.Cash, CashPerHead = h.CashPerHead,
-                        Income = h.IncomeToday, Spent = h.SpentToday, Discretionary = h.DiscretionaryToday, NeedUnits = h.NeedUnitsToday, UnmetUnits = h.UnmetUnitsToday,
-                        Births = h.Births, Deaths = h.Deaths, MigratedIn = h.MigratedIn, MigratedOut = h.MigratedOut, MovedUp = h.MovedUp, MovedDown = h.MovedDown,
-                        Deposit = h.Deposit,
-                    });
+                    if (f.members.Count == 0) continue;
+                    ts.HouseholdCash += f.Cash; ts.Deposits += f.Deposit;
+                    town.Add((f.Wealth / f.members.Count, f.members.Count));
+                    if (!byClass.TryGetValue(f.Class ?? "", out var hs)) byClass[f.Class ?? ""] = hs = new HouseholdSnapshot { Id = f.Class ?? "", Name = f.Class ?? "" };
+                    hs.Families++; hs.Population += f.members.Count; hs.Cash += f.Cash; hs.Deposit += f.Deposit; hs.Income += f.incomeToday; hs.Spent += f.spentToday;
+                    hs.Discretionary += f.discretionaryToday; hs.NeedUnits += f.needUnitsToday; hs.UnmetUnits += f.unmetUnitsToday;
+                    foreach (var p in f.members) { ages.Add(p.AgeYears); if (p.WantsWork && p.AgeYears >= S.AdultAge && p.AgeYears < S.RetirementAge) { hs.Workforce++; if (p.Employer != null) hs.Employed++; } }
                 }
+                foreach (var hs in byClass.Values)
+                {
+                    hs.CashPerHead = hs.Population <= 0 ? 0 : hs.Cash / hs.Population;
+                    hs.WealthPerHead = hs.Population <= 0 ? 0 : (hs.Cash + hs.Deposit) / hs.Population;
+                    ts.Households.Add(hs);
+                }
+                ages.Sort(); ts.MedianAge = ages.Count == 0 ? 0 : ages[ages.Count / 2];
+                ts.GiniBp = Gini(town); all.AddRange(town);
+                s.Population += t.Population; s.Families += t.families.Count; s.Firms += t.firms.Count; s.Workforce += t.Workforce; s.Employed += t.Employed;
                 s.Towns.Add(ts);
                 foreach (var f in t.firms)
-                    s.Firms.Add(new FirmSnapshot
+                {
+                    var g = f.Recipe?.MainOutput;
+                    long unsold = 0; if (g != null) unsold = f.Stock[g.Index]; else for (int i = 0; i < goods.Count; i++) unsold += f.Stock[i];
+                    s.FirmList.Add(new FirmSnapshot
                     {
-                        Id = f.Id, Town = t.Id, Recipe = f.Recipe.Id, Good = f.Recipe.MainOutput.Id, Batches = f.BatchesToday, Output = f.OutputToday,
-                        Minutes = f.MinutesToday, Revenue = f.RevenueToday, Cost = f.CostToday, Cash = f.Cash.Balance, Unsold = f.Stock[f.Recipe.MainOutput.Index],
-                        Name = f.Name, MaxWorkers = f.MaxWorkers, ProductivityBp = f.ProductivityBp, UtilisationBp = f.UtilisationBp, FoundedDay = f.FoundedDay,
-                        Equipment = f.EquipmentUnits(capitalIdx), Debt = f.Debt,
+                        Id = f.Id, Town = t.Id, Recipe = f.Recipe?.Id ?? "shop", Good = g?.Id ?? "", Name = f.Name, Kind = f.Kind.ToString().ToLowerInvariant(), Owner = f.OwnerId,
+                        Batches = f.BatchesToday, Output = f.OutputToday, Minutes = f.MinutesToday, Revenue = f.RevenueToday, Cost = f.CostToday, Cash = f.Cash.Balance, Unsold = unsold,
+                        Price = g != null ? f.Price[g.Index] : 0, Profit = f.profitEma, Workers = f.workers.Count, Vacancies = f.Vacancies, ProductivityBp = f.ProductivityBp, UtilisationBp = f.UtilisationBp,
+                        FoundedDay = f.FoundedDay, WageOffer = f.WageOffer, Equipment = f.EquipmentUnits(capitalIdx), Debt = f.Debt,
                     });
+                }
             }
+            s.GiniBp = Gini(all);
             foreach (var tr in traders)
             {
                 long cargo = 0; for (int i = 0; i < goods.Count; i++) cargo += tr.Cargo[i];

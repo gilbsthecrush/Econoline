@@ -55,17 +55,17 @@ namespace Econoline
             if (d.Currency == null) d.Currency = new CurrencyDefinition();
             var s = d.Settings;
             if (s.WorkMinutesPerDay <= 0 || s.WorkMinutesPerDay > 1440) e.Add("settings.workMinutesPerDay must be 1..1440.");
-            if (s.ReviewDays <= 0) e.Add("settings.reviewDays must be at least 1.");
-            if (s.TargetCoverDays <= 0) e.Add("settings.targetCoverDays must be at least 1.");
-            if (s.SalesTrendDays <= 0) e.Add("settings.salesTrendDays must be at least 1.");
-            if (s.MinPriceBp <= 0 || s.MaxPriceBp < s.MinPriceBp) e.Add("settings.minPriceBp must be > 0 and <= maxPriceBp.");
-            if (s.BidDiscountBp < 0 || s.BidDiscountBp >= 10000) e.Add("settings.bidDiscountBp must be 0..9999.");
-            if (s.RetailMarkupBp < 0 || s.HandlingFeeBp < 0) e.Add("settings: markups and fees cannot be negative.");
-            if (s.PayoutDays <= 0) e.Add("settings.payoutDays must be at least 1.");
+            if (s.KnownSellers < 1 || s.KnownSellers > 20) e.Add("settings.knownSellers must be 1..20.");
+            if (s.PriceStepBp < 0 || s.PriceStepBp > 5000 || s.WageStepBp < 0 || s.WageStepBp > 5000) e.Add("settings: priceStepBp and wageStepBp must be 0..5000.");
+            if (s.LayoffShareBp < 0 || s.LayoffShareBp > 10000 || s.SpendSurplusBp < 0 || s.SpendSurplusBp > 10000 || s.WealthAdjustPerMonthBp < 0 || s.WealthAdjustPerMonthBp > 10000) e.Add("settings: layoffShareBp, spendSurplusBp and wealthAdjustPerMonthBp must be 0..10000.");
+            if (s.ApplicationsPerDay < 0 || s.CashBufferDays < 0 || s.FirmReserveDays < 0 || s.StartupMonths < 0 || s.MerchantMarginBp < 0 || s.ShopSalesPerWorker <= 0) e.Add("settings: applicationsPerDay, cashBufferDays, firmReserveDays, startupMonths and merchantMarginBp cannot be negative; shopSalesPerWorker must be positive.");
             if (s.CapitalPerWorker < 0 || s.CapitalBoostBp < 0 || s.DepreciationPerYearBp < 0 || s.DepreciationPerYearBp > 10000 || s.StartingEquipmentBp < 0 || s.StartingEquipmentBp > 10000) e.Add("settings: capital settings must be non-negative (depreciation and starting equipment at most 10000).");
-            if (s.LoanTermDays <= 0 || s.LoanGraceDays < 0 || s.LoanSpreadBp < 0 || s.DepositShareBp < 0 || s.DepositShareBp > 10000 || s.BankReserveRatioBp < 0 || s.BankReserveRatioBp > 10000 || s.LoanCoverBp < 0) e.Add("settings: credit settings out of range (loanTermDays at least 1, shares 0..10000).");
-            if (s.NewFirmWorkers <= 0 || s.MaxFirmsPerRecipe <= 0 || s.ExpandStepBp < 0 || s.ExitLossDays <= 0 || s.FounderEquityBp < 0 || s.FounderEquityBp > 10000) e.Add("settings: firm lifecycle settings out of range (newFirmWorkers, maxFirmsPerRecipe and exitLossDays at least 1).");
-            if (s.BirthRatePerYearBp < 0 || s.DeathRatePerYearBp < 0 || s.FamineDeathPerYearBp < 0 || s.MigrationBp < 0 || s.MobilityBp < 0 || s.MigrationGapBp < 0 || s.MobilityThresholdBp < 0) e.Add("settings: population, migration and mobility rates cannot be negative.");
+            if (s.LoanTermDays <= 0 || s.LoanGraceDays < 0 || s.LoanSpreadBp < 0 || s.BankReserveRatioBp < 0 || s.BankReserveRatioBp > 10000 || s.RiskPremiumBp < 0) e.Add("settings: credit settings out of range (loanTermDays at least 1, shares 0..10000).");
+            if (s.LifeExpectancyYears < 20 || s.LifeExpectancyYears > 110) e.Add("settings.lifeExpectancyYears must be 20..110.");
+            if (s.AdultAge < 10 || s.RetirementAge <= s.AdultAge || s.SchoolStartAge < 0 || s.SchoolEndAge < s.SchoolStartAge) e.Add("settings: ages must satisfy 10 <= adultAge < retirementAge and schoolStartAge <= schoolEndAge.");
+            if (s.FertilityX100 < 0 || s.InfantMortalityBp < 0 || s.InfantMortalityBp > 10000 || s.FamineMortalityPerYearBp < 0 || s.PairingPerYearBp < 0 || s.LeaveHomePerYearBp < 0 || s.MovingCostPerKm < 0) e.Add("settings: demographic rates cannot be negative.");
+            if (s.WeatherPersistenceBp < 0 || s.WeatherPersistenceBp > 10000 || s.WeatherVolatilityBp < 0) e.Add("settings: weatherPersistenceBp must be 0..10000 and weatherVolatilityBp non-negative.");
+            if (s.PeoplePerAgent < 1) e.Add("settings.peoplePerAgent must be at least 1.");
 
             var goods = new HashSet<string>();
             if (d.Goods == null || d.Goods.Count == 0) e.Add("goods: at least one good is required.");
@@ -158,7 +158,7 @@ namespace Econoline
                         if (string.IsNullOrWhiteSpace(f.Id)) e.Add(q + ".id is required.");
                         else if (!firmIds.Add(f.Id)) e.Add(q + ": duplicate firm id (firm ids are world-wide).");
                         if (!recipes.Contains(f.Recipe ?? "")) e.Add(q + ".recipe: unknown recipe '" + f.Recipe + "'.");
-                        if (f.MaxWorkers <= 0) e.Add(q + ".maxWorkers must be positive.");
+                        if (f.Workers < 0 || f.MaxWorkers < 0 || f.Count < 1) e.Add(q + ": workers cannot be negative and count must be at least 1.");
                         if (f.Cash < 0) e.Add(q + ".cash cannot be negative.");
                         if (!IsLocalOwner(f.Owner, hh)) e.Add(q + ".owner: '" + f.Owner + "' is not a household of this town or \"town\".");
                     }
@@ -192,7 +192,7 @@ namespace Econoline
             return e;
         }
 
-        static readonly string[] EventTypes = { "yield", "tax", "stimulus", "closeRoute", "minWage", "wage", "publicService", "population", "tariff", "borders", "interestRate", "productivity" };
+        static readonly string[] EventTypes = { "yield", "tax", "stimulus", "closeRoute", "embargo", "minWage", "wage", "publicService", "benefit", "pension", "population", "tariff", "borders", "interestRate", "productivity", "priceFloor", "priceCap", "ration", "randomEvents", "discovery" };
 
         /// <summary>Checks one event against a world definition.</summary>
         public static List<string> ValidateEvent(EventDefinition ev, WorldDefinition d, string p)
@@ -202,15 +202,31 @@ namespace Econoline
             p += " (" + ev.Type + ")";
             bool TownOk(bool required) { if (string.IsNullOrEmpty(ev.Town)) { if (required) e.Add(p + ".town is required."); return !required; } if (d.Towns.Find(t => t.Id == ev.Town) == null) { e.Add(p + ".town: unknown town '" + ev.Town + "'."); return false; } return true; }
             if (Array.IndexOf(EventTypes, ev.Type) < 0) { e.Add(p + ".type must be one of: " + string.Join(", ", EventTypes) + "."); return e; }
+            bool NationOk(string id, string field) { if (AllNations(d).Find(n => (string.IsNullOrEmpty(n.Id) ? "nation" : n.Id) == id) == null) { e.Add(p + "." + field + ": unknown nation '" + id + "'."); return false; } return true; }
+            if (!string.IsNullOrEmpty(ev.Nation) && ev.Type != "embargo") NationOk(ev.Nation, "nation");
             switch (ev.Type)
             {
+                case "embargo": NationOk(ev.From, "from"); NationOk(ev.To, "to"); break;
+                case "benefit": case "pension": TownOk(false); if (ev.Amount < 0) e.Add(p + ".amount (money per day) cannot be negative."); break;
+                case "priceFloor": case "priceCap": case "ration":
+                    TownOk(false);
+                    if (d.Goods.Find(g => g.Id == ev.Good) == null) e.Add(p + ".good: unknown good '" + ev.Good + "'.");
+                    if (ev.Amount < 0) e.Add(p + ".amount cannot be negative (0 lifts it).");
+                    break;
+                case "randomEvents": break;
+                case "discovery":
+                    TownOk(false);
+                    var dr = d.Recipes.Find(r => r.Id == ev.Recipe);
+                    if (dr == null || dr.Resource == null) e.Add(p + ".recipe: '" + ev.Recipe + "' is not a recipe with a resource.");
+                    if (ev.Amount <= 0) e.Add(p + ".amount (units found) must be positive.");
+                    break;
                 case "yield":
                     TownOk(false);
-                    if (d.Recipes.Find(r => r.Id == ev.Recipe) == null) e.Add(p + ".recipe: unknown recipe '" + ev.Recipe + "'.");
+                    if (!string.IsNullOrEmpty(ev.Recipe) && d.Recipes.Find(r => r.Id == ev.Recipe) == null) e.Add(p + ".recipe: unknown recipe '" + ev.Recipe + "'.");
                     if (ev.Bp < 0) e.Add(p + ".bp cannot be negative.");
                     break;
                 case "tax":
-                    TownOk(true);
+                    TownOk(false);
                     if ((ev.IncomeTaxBp ?? 0) < 0 || (ev.IncomeTaxBp ?? 0) > 9000 || (ev.SalesTaxBp ?? 0) < 0 || (ev.SalesTaxBp ?? 0) > 9000) e.Add(p + ": tax rates must be 0..9000 bp.");
                     if (!ev.IncomeTaxBp.HasValue && !ev.SalesTaxBp.HasValue) e.Add(p + ": give incomeTaxBp and/or salesTaxBp.");
                     break;
@@ -218,9 +234,9 @@ namespace Econoline
                 case "closeRoute":
                     if (d.Routes.Find(r => (r.From == ev.From && r.To == ev.To) || (r.From == ev.To && r.To == ev.From)) == null) e.Add(p + ": no route between '" + ev.From + "' and '" + ev.To + "'.");
                     break;
-                case "minWage": case "wage": TownOk(true); if (ev.Amount <= 0) e.Add(p + ".amount (wage per hour) must be positive."); break;
-                case "publicService": TownOk(true); if (ev.Amount < 0) e.Add(p + ".amount (minutes per head) cannot be negative."); break;
-                case "population": TownOk(true); if (ev.Bp < 0 || ev.Bp > 100000) e.Add(p + ".bp must be 0..100000."); break;
+                case "minWage": case "wage": TownOk(false); if (ev.Amount <= 0) e.Add(p + ".amount (wage per hour) must be positive."); break;
+                case "publicService": TownOk(false); if (ev.Amount < 0) e.Add(p + ".amount (minutes per head) cannot be negative."); break;
+                case "population": TownOk(false); if (ev.Bp < 0 || ev.Bp > 100000) e.Add(p + ".bp must be 0..100000."); break;
                 case "interestRate":
                     if (AllNations(d).Find(n => (string.IsNullOrEmpty(n.Id) ? "nation" : n.Id) == ev.Nation) == null) e.Add(p + ".nation: unknown nation '" + ev.Nation + "'.");
                     if (ev.Bp < 0 || ev.Bp > 10000) e.Add(p + ".bp (rate per year) must be 0..10000.");
@@ -236,6 +252,16 @@ namespace Econoline
                     break;
             }
             return e;
+        }
+
+        /// <summary>Things that load but are ignored, such as settings from earlier versions that RLife no longer uses.</summary>
+        public static List<string> Warnings(WorldDefinition d)
+        {
+            var w = new List<string>();
+            if (d.Settings?.Unused != null)
+                foreach (var k in d.Settings.Unused.Keys.OrderBy(x => x, StringComparer.Ordinal))
+                    w.Add("settings." + k + " is not used by RLife (v0.4): firms, prices and wages now come from agents' own decisions.");
+            return w;
         }
 
         static List<NationDefinition> AllNations(WorldDefinition d)
@@ -290,6 +316,7 @@ namespace Econoline
                 copy.Day = Math.Max(1, ev.Day + shift);
                 world.Events.Add(copy);
             }
+            if (sc.RandomEvents.HasValue) { if (world.Settings == null) world.Settings = new SettingsDefinition(); if (world.Settings.RandomEvents == null) world.Settings.RandomEvents = new RandomEventsDefinition(); world.Settings.RandomEvents.Enabled = sc.RandomEvents.Value; }
             if (!string.IsNullOrEmpty(sc.Name)) world.Name = world.Name + " - " + sc.Name;
         }
 

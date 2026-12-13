@@ -1,0 +1,815 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Econoline
+{
+    // Firms: who sells what, production, the labour market, payroll, prices, staffing, dividends, investment,
+    // founding and closing. Every threshold here is a comparison an owner would make (price against cost,
+    // the value of a worker against the wage, expected return against the alternative), not a rule about counts.
+    public sealed partial class World
+    {
+        void RebuildSellers(Town t)
+        {
+            for (int g = 0; g < goods.Count; g++) t.sellers[g].Clear();
+            foreach (var f in t.firms)
+            {
+                if (!f.Open) continue;
+                if (f.Kind == FirmKind.Producer) { foreach (var o in f.Recipe.Outputs) if (!t.sellers[o.Key.Index].Contains(f)) t.sellers[o.Key.Index].Add(f); }
+                else if (f.Kind == FirmKind.Shop) for (int g = 0; g < goods.Count; g++) if (f.Stock[g] > 0 || f.costEma[g] > 0) t.sellers[g].Add(f);
+            }
+            // traders in town sell what is left of their cargo at their stalls
+            foreach (var tr in traders) if (!tr.OnRoad && tr.Location == t) { tr.stall.Town = t; for (int g = 0; g < goods.Count; g++) if (tr.Cargo[g] > 0 && tr.stall.Price[g] > 0) t.sellers[g].Add(tr.stall); }
+            t.sellersDirty = false;
+        }
+
+        /// <summary>A sale at the seller's price: cash to the seller, goods to the buyer.</summary>
+        void Sale(Firm s, Good g, long n, long price, Account buyer, Stockpile into, string memo)
+        {
+            if (n <= 0) return;
+            Ledger.Transfer(buyer, s.Cash, n * price, memo);
+            GoodsLedger.Move(s.Stock, into, g.Index, n);
+            s.soldToday[g.Index] += n; s.RevenueToday += n * price;
+            s.Town.salesUnits[g.Index] += n; s.Town.salesValue[g.Index] += n * price;
+        }
+
+        static void AddCost(Firm f, Good g, long n, long cost)
+        {
+            if (n <= 0) return;
+            long unit = cost / n;
+            f.costEma[g.Index] = f.costEma[g.Index] <= 0 ? unit : Ema(f.costEma[g.Index], unit, 3000);
+            if (f.Kind == FirmKind.Shop) { long least = f.costEma[g.Index] * 11000 / 10000; if (f.Price[g.Index] < least) f.Price[g.Index] = least; }
+        }
+
+        /// <summary>What a merchant will pay per unit: its own price less the margin it needs.</summary>
+        long MerchantBid(Firm shop, Good g)
+        {
+            long p = Math.Max(shop.Price[g.Index], shop.Town.avgPrice[g.Index] > 0 ? shop.Town.avgPrice[g.Index] : g.BasePrice);
+            return Math.Max(1, p * 10000 / (10000 + S.MerchantMarginBp));
+        }
+
+        /// <summary>A business buys from the cheapest sellers in town (businesses search the whole market).</summary>
+        long BusinessBuy(Firm buyer, Account cash, Stockpile into, Town t, int g, long qty, long maxSpend, out long spent, int keepDays = 0)
+        {
+            spent = 0; long got = 0;
+            var list = t.sellers[g];
+            if (list.Count == 0) { t.unmetToday[g] += qty; return 0; }
+            // keepDays > 0 (a trader buying to export): sellers only let go of stock beyond what their own customers need for that many days
+            long Spare(Firm s) => s.Stock[g] - (keepDays > 0 ? s.salesEmaMilli[g] * keepDays / 1000 : 0);
+            for (int round = 0; round < list.Count && got < qty; round++)
+            {
+                Firm best = null;
+                foreach (var s in list) if (s != buyer && s.Open && Spare(s) > 0 && (best == null || s.Price[g] < best.Price[g])) best = s;
+                if (best == null) { if (keepDays == 0) t.unmetToday[g] += qty - got; break; }
+                long p = best.Price[g];
+                long n = Math.Min(qty - got, Spare(best)); if (p > 0) n = Math.Min(n, (maxSpend - spent) / p);
+                if (n <= 0) break;
+                Sale(best, goods[g], n, p, cash, into, "wholesale");
+                spent += n * p; got += n;
+            }
+            return got;
+        }
+
+        void TaxIn(Town t, long amount)
+        {
+            t.taxToday += amount;
+            if (t.Nation != null && t.Nation.TaxShareBp > 0)
+            {
+                long share = Math.Min(t.Treasury.Balance, amount * t.Nation.TaxShareBp / 10000);
+                if (share > 0) Ledger.Transfer(t.Treasury, t.Nation.Treasury, share, "national tax");
+            }
+        }
+
+        void PayFamily(Account from, Family f, long amount, string memo)
+        {
+            if (amount <= 0) return;
+            Ledger.Transfer(from, f.Wallet, amount, memo);
+            f.incomeToday += amount;
+        }
+
+        /// <summary>Pays an owner profit income (dividends, trade profits), taxed at the owner's town income tax rate.</summary>
+        void PayOwner(Account from, Family f, long amount, string memo)
+        {
+            if (amount <= 0) return;
+            var t = f.Town;
+            long tax = amount * t.IncomeTaxBp / 10000;
+            if (tax > 0) { Ledger.Transfer(from, t.Treasury, tax, memo + " tax"); TaxIn(t, tax); }
+            PayFamily(from, f, amount - tax, memo);
+        }
+
+        // ---------------------------------------------------------------- productivity
+
+        static int Season(int day, int peak)
+        {
+            int d = Math.Abs(((day % 360) - peak + 540) % 360 - 180); // 0 at peak .. 180 opposite
+            return 10000 - d * 20000 / 180;
+        }
+
+        /// <summary>Output multiplier for a recipe in a town today, in ppm (1,000,000 = normal).</summary>
+        long Multiplier(Town t, Recipe r, Firm f)
+        {
+            long m = techPpm * r.ProductivityBp / 10000;
+            if (r.SeasonalityBp != 0) m = m * (10000 + (long)r.SeasonalityBp * Season(Day, r.PeakDay) / 10000) / 10000;
+            if (r.YieldVarianceBp != 0) m = m * (10000 + (long)r.YieldVarianceBp * t.WeatherBp / 10000) / 10000;
+            m = m * ShockBp(r, t) / 10000;
+            if (r.Resource != null && r.Resource.Capacity > 0) m = m * Math.Max(0, t.resource[r.Id]) / r.Resource.Capacity;
+            if (f != null && capitalIdx >= 0) m = m * f.ProductivityBp / 10000;
+            return Math.Max(0, m);
+        }
+
+        void UpdateEquipmentBoost(Firm f)
+        {
+            if (capitalIdx < 0 || f.Equipment == null) return;
+            long need = (long)Math.Max(1, f.workers.Count) * S.CapitalPerWorker;
+            long have = f.Equipment[capitalIdx];
+            f.ProductivityBp = (int)(10000 + (long)S.CapitalBoostBp * Math.Min(need, have) / need);
+        }
+
+        /// <summary>Units of main output one average worker makes per day here (thousandths).</summary>
+        long OutputPerWorkerMilli(Town t, Recipe r, Firm f)
+            => (long)S.WorkMinutesPerDay * 1000 / r.Minutes * r.MainQty * Multiplier(t, r, f) / 1000000;
+
+        // ---------------------------------------------------------------- opening state
+
+        void OpeningHires(Town t)
+        {
+            var seekers = new List<Person>();
+            foreach (var fam in t.families) foreach (var p in fam.members) if (p.WantsWork && p.Employer == null) seekers.Add(p);
+            for (int i = seekers.Count - 1; i > 0; i--) { int j = rng.Range(0, i); var x = seekers[i]; seekers[i] = seekers[j]; seekers[j] = x; }
+            int k = 0;
+            t.Public.Vacancies = (int)PublicTarget(t, CountPeople(t));
+            foreach (var f in t.firms.Concat(new[] { t.Public }))
+            {
+                while (f.Vacancies > 0 && k < seekers.Count) Hire(f, seekers[k++]);
+                f.Vacancies = 0;
+            }
+        }
+
+        static int CountPeople(Town t) { int n = 0; foreach (var f in t.families) n += f.members.Count; return n; }
+
+        void PrimeFirm(Firm f)
+        {
+            var t = f.Town;
+            f.slot = firmCounter++;
+            long bill = 0; foreach (var w in f.workers) bill += DailyPay(f, w);
+            f.wageBillEma = bill;
+            if (f.Kind == FirmKind.Producer)
+            {
+                UpdateEquipmentBoost(f);
+                var r = f.Recipe; var g = r.MainOutput;
+                long skill = 0; foreach (var w in f.workers) skill += w.SkillBp;
+                long capMilli = skill * S.WorkMinutesPerDay / 10000 * 1000 / r.Minutes * Multiplier(t, r, f) / 1000000;
+                long outMilli = capMilli * r.MainQty;
+                f.salesEmaMilli[g.Index] = outMilli; f.outputEmaMilli = outMilli;
+                long inputCost = 0;
+                foreach (var inp in r.Inputs) inputCost += (long)inp.Value * inp.Key.BasePrice * capMilli / 1000;
+                f.inputCostEma = inputCost;
+                f.costEma[g.Index] = outMilli <= 0 ? g.BasePrice / 2 : (bill + inputCost) * 1000 / outMilli;
+                f.revenueEma = outMilli * f.Price[g.Index] / 1000;
+                f.profitEma = f.revenueEma - bill - inputCost;
+                GoodsLedger.Seed(f.Stock, g.Index, outMilli * f.InventoryDays / 2000);
+                foreach (var inp in r.Inputs) GoodsLedger.Seed(f.Stock, inp.Key.Index, (long)inp.Value * capMilli * f.InventoryDays / 1000);
+                foreach (var o in r.Outputs) if (o.Key != g) f.salesEmaMilli[o.Key.Index] = capMilli * o.Value;
+            }
+            else if (f.Kind == FirmKind.Shop)
+            {
+                for (int g = 0; g < goods.Count; g++)
+                {
+                    if (f.Stock[g] <= 0) continue;
+                    f.salesEmaMilli[g] = f.Stock[g] * 1000 / Math.Max(1, f.InventoryDays * 2);
+                    f.costEma[g] = MerchantBid(f, goods[g]);
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------- labour market
+
+        long PublicTarget(Town t, int population)
+        {
+            long want = (long)t.PublicMinutesPerHead * population / Math.Max(1, S.WorkMinutesPerDay);
+            long dw = DailyWage(Math.Max(1, t.Public.WageOffer));
+            long afford = t.Treasury.Balance / Math.Max(1, dw * 60);
+            return Math.Max(0, Math.Min(want, afford + t.Public.workers.Count / 2));
+        }
+
+        void Hire(Firm f, Person p)
+        {
+            if (p.Employer != null) Quit(p);
+            p.Employer = f; f.workers.Add(p); f.Vacancies = Math.Max(0, f.Vacancies - 1); f.hiresWeek++;
+            p.UnemployedDays = 0; p.ReservationWage = f.WageOffer;
+        }
+
+        void Quit(Person p)
+        {
+            var f = p.Employer; if (f == null) return;
+            f.workers.Remove(p); p.Employer = null; p.UnemployedDays = 0;
+            p.ReservationWage = Math.Max(f.Town.MinWage, f.WageOffer);
+        }
+
+        void LabourMarket(Town t)
+        {
+            var pub = t.Public;
+            pub.WageOffer = Math.Max(t.MinWage, t.Wage);
+            long target = PublicTarget(t, t.Population);
+            if (Day % 30 == 0) while (pub.workers.Count > target) Quit(pub.workers[pub.workers.Count - 1]);
+            pub.Vacancies = (int)Math.Max(0, target - pub.workers.Count);
+
+            var openings = new List<Firm>();
+            foreach (var f in t.firms) if (f.Open && f.Vacancies > 0) openings.Add(f);
+            if (pub.Vacancies > 0) openings.Add(pub);
+            long floorWage = Math.Max(t.MinWage, t.UnemploymentBenefit * 60 / Math.Max(1, S.WorkMinutesPerDay));
+            foreach (var fam in t.families)
+            {
+                foreach (var p in fam.members)
+                {
+                    if (!p.WantsWork || p.AgeYears < S.AdultAge) continue;
+                    if (p.Employer == null)
+                    {
+                        p.UnemployedDays++;
+                        if ((Day + p.Id) % 7 == 0) p.ReservationWage = Math.Max(floorWage, p.ReservationWage - p.ReservationWage * fam.ReservationDecayBp / 10000);
+                        if (openings.Count == 0) continue;
+                        for (int a = 0; a < S.ApplicationsPerDay; a++)
+                        {
+                            var f = openings[rng.Range(0, openings.Count - 1)];
+                            if (f.Vacancies <= 0) continue;
+                            if (f.WageOffer >= p.ReservationWage) { Hire(f, p); break; }
+                        }
+                    }
+                    else if (openings.Count > 0 && rng.Chance(fam.JobSearchBp / 7))
+                    {
+                        var f = openings[rng.Range(0, openings.Count - 1)];
+                        if (f != p.Employer && f.Vacancies > 0 && f.WageOffer > p.Employer.WageOffer * (10000 + S.SwitchCostBp) / 10000) Hire(f, p);
+                    }
+                }
+                if (openings.Count > 0 && (Day & 1) == 0) openings.RemoveAll(o => o.Vacancies <= 0);
+            }
+        }
+
+        // ---------------------------------------------------------------- production
+
+        void Production(Town t)
+        {
+            foreach (var f in t.firms.ToArray())
+            {
+                if (!f.Open || f.Kind != FirmKind.Producer) continue;
+                var r = f.Recipe; var g = r.MainOutput;
+                UpdateEquipmentBoost(f);
+                long skill = 0; foreach (var w in f.workers) skill += w.SkillBp;
+                long minutes = skill * S.WorkMinutesPerDay / 10000;
+                long capMilli = minutes * 1000 / r.Minutes * Multiplier(t, r, f) / 1000000;
+                f.capacityMilli = capMilli; f.MinutesToday = minutes;
+                long demand = f.salesEmaMilli[g.Index];
+                int invDays = InvDays(f, g.Index);
+                long target = demand * invDays;
+                long stockMilli = f.Stock[g.Index] * 1000;
+                long wantUnitsMilli = demand + (target - stockMilli) / invDays;
+                if (f.Stock[g.Index] == 0 && demand == 0) wantUnitsMilli = capMilli * r.MainQty / 2;
+                long planMilli = Math.Min(capMilli, Math.Max(0, wantUnitsMilli / Math.Max(1, r.MainQty)));
+                // utilisation measures slack from weak demand only; a shortage of inputs is not a reason to cut prices
+                f.UtilisationBp = (int)Ema(f.UtilisationBp, capMilli <= 0 ? 0 : Math.Min(10000, planMilli * 10000 / capMilli), 1000);
+                if (r.Inputs.Count > 0)
+                {
+                    BuyInputs(f, planMilli);
+                    foreach (var inp in r.Inputs) planMilli = Math.Min(planMilli, (f.Stock[inp.Key.Index] * 1000 + 999) / Math.Max(1, inp.Value) );
+                }
+                long total = planMilli + f.batchCarryMilli;
+                long batches = total / 1000;
+                if (r.Inputs.Count > 0) foreach (var inp in r.Inputs) batches = Math.Min(batches, f.Stock[inp.Key.Index] / Math.Max(1, inp.Value));
+                f.batchCarryMilli = planMilli > 0 ? Math.Min(total - batches * 1000, 999) : f.batchCarryMilli;
+                if (batches <= 0) continue;
+                long inputCost = 0;
+                foreach (var inp in r.Inputs)
+                {
+                    long q = batches * inp.Value;
+                    ConsumeGoods(f.Stock, inp.Key.Index, q);
+                    long unit = f.costEma[inp.Key.Index] > 0 ? f.costEma[inp.Key.Index] : inp.Key.BasePrice;
+                    inputCost += q * unit;
+                }
+                f.inputUseToday = inputCost;
+                foreach (var o in r.Outputs)
+                {
+                    long q = batches * o.Value;
+                    GoodsLedger.Produce(f.Stock, o.Key.Index, q); producedToday[o.Key.Index] += q;
+                }
+                if (r.Resource != null && r.Resource.Capacity > 0) t.resource[r.Id] = Math.Max(0, t.resource[r.Id] - batches * r.MainQty);
+                f.BatchesToday = batches; f.OutputToday = batches * r.MainQty;
+            }
+        }
+
+        void BuyInputs(Firm f, long planMilli)
+        {
+            var t = f.Town;
+            long reserve = f.wageBillEma * 7;
+            foreach (var inp in f.Recipe.Inputs)
+            {
+                long perDay = planMilli * inp.Value / 1000 + 1;
+                long have = f.Stock[inp.Key.Index];
+                if (have >= perDay * Math.Max(2, f.InventoryDays) / 2) continue;
+                long want = perDay * f.InventoryDays - have;
+                long got = BusinessBuy(f, f.Cash, f.Stock, t, inp.Key.Index, want, Math.Max(0, f.Cash.Balance - reserve), out long spent);
+                if (got > 0) { AddCost(f, inp.Key, got, spent); f.inputCostToday += spent; f.CostToday += spent; }
+            }
+        }
+
+        // ---------------------------------------------------------------- wages, benefits, pensions
+
+        void Payroll(Town t)
+        {
+            foreach (var f in t.firms.ToArray())
+            {
+                if (!f.Open || f.workers.Count == 0) continue;
+                long bill = 0; foreach (var w in f.workers) bill += DailyPay(f, w);
+                if (f.Cash.Balance < bill) FundShortfall(f, bill - f.Cash.Balance + bill * 5);
+                long frac = 10000;
+                if (f.Cash.Balance >= bill) f.unpaidDays = 0;
+                else
+                {
+                    // pays what it can; unpaid workers start looking elsewhere; a firm that cannot pay for a month is finished
+                    f.unpaidDays++;
+                    frac = f.Cash.Balance * 10000 / bill;
+                    if (f.unpaidDays > 30) { CloseFirm(f, "bankrupt", "could not pay its workers"); continue; }
+                }
+                foreach (var w in f.workers.ToArray())
+                {
+                    PayWage(f, w, frac);
+                    if (frac < 10000 && rng.Chance((10000 - frac) / 20)) Quit(w);
+                }
+            }
+            var pub = t.Public;
+            long pbill = 0; foreach (var w in pub.workers) pbill += DailyPay(pub, w);
+            while (pub.workers.Count > 0 && t.Treasury.Balance < pbill) { var w = pub.workers[pub.workers.Count - 1]; pbill -= DailyPay(pub, w); Quit(w); }
+            foreach (var w in pub.workers.ToArray()) PayWage(pub, w);
+
+            long index = t.IndexBenefits ? Math.Max(10000, t.Cpi) : 10000;
+            long benefit = t.UnemploymentBenefit * index / 10000, pension = t.Pension * index / 10000, support = t.FamilySupport * index / 10000;
+            if (benefit > 0 || pension > 0)
+                foreach (var fam in t.families)
+                    foreach (var p in fam.members)
+                    {
+                        long amt = 0;
+                        if (pension > 0 && p.AgeYears >= S.RetirementAge) amt = pension;
+                        else if (benefit > 0 && p.WantsWork && p.Employer == null && p.AgeYears >= S.AdultAge) amt = benefit;
+                        if (amt <= 0 || t.Treasury.Balance < amt) continue;
+                        PayFamily(t.Treasury, fam, amt, "benefit");
+                        t.benefitsToday += amt;
+                    }
+            // means-tested support: a family with almost nothing left is topped up to a minimum income a head
+            if (support > 0)
+                foreach (var fam in t.families)
+                {
+                    if (fam.members.Count == 0 || fam.Wealth > fam.needSpendEma * 3 + support * fam.members.Count) continue;
+                    long top = support * fam.members.Count - fam.incomeToday;
+                    if (top <= 0 || t.Treasury.Balance < top) continue;
+                    PayFamily(t.Treasury, fam, top, "family support");
+                    t.benefitsToday += top;
+                }
+        }
+
+        void PayWage(Firm f, Person w, long fracBp = 10000)
+        {
+            var t = f.Town;
+            long gross = DailyPay(f, w) * fracBp / 10000; if (gross <= 0) return;
+            long tax = gross * t.IncomeTaxBp / 10000;
+            if (f.Kind == FirmKind.Public)
+            {
+                PayFamily(t.Treasury, w.Family, gross - tax, "public wage");
+                t.publicPayToday += gross - tax;
+                return;
+            }
+            PayFamily(f.Cash, w.Family, gross - tax, "wage");
+            if (tax > 0) { Ledger.Transfer(f.Cash, t.Treasury, tax, "income tax"); TaxIn(t, tax); }
+            f.wageBillToday += gross; f.CostToday += gross;
+        }
+
+        /// <summary>A firm short of cash asks its bank, then its owner. Either may say no.</summary>
+        void FundShortfall(Firm f, long need)
+        {
+            if (need <= 0) return;
+            if (f.profitEma > 0 && Lend(f, need, f.profitEma)) return;
+            var o = f.Owner;
+            if (o == null || f.profitEma < -f.wageBillEma / 2) return;
+            long wealth = o.Wealth;
+            if (wealth < need * 4 || !rng.Chance(10000 - o.RiskAversionBp / 2)) return;
+            TakeFromFamily(o, f.Cash, need, "owner equity");
+        }
+
+        /// <summary>Pays from a family's cash, withdrawing from its deposit if needed. Returns what was paid.</summary>
+        long TakeFromFamily(Family o, Account to, long amount, string memo)
+        {
+            if (o.Cash < amount && o.Deposit > 0 && o.bank != null)
+            {
+                long w = Math.Min(o.Deposit, Math.Min(amount - o.Cash, o.bank.Cash.Balance));
+                if (w > 0) { Ledger.Transfer(o.bank.Cash, o.Wallet, w, "withdrawal"); o.Deposit -= w; }
+            }
+            long pay = Math.Min(amount, o.Cash);
+            if (pay > 0) Ledger.Transfer(o.Wallet, to, pay, memo);
+            return pay;
+        }
+
+        // ---------------------------------------------------------------- merchants restock
+
+        void Restock(Town t)
+        {
+            foreach (var shop in t.firms)
+            {
+                if (!shop.Open || shop.Kind != FirmKind.Shop) continue;
+                long reserve = shop.wageBillEma * 5;
+                for (int g = 0; g < goods.Count; g++)
+                {
+                    long demand = shop.salesEmaMilli[g] / 1000;
+                    long target = demand * shop.InventoryDays;
+                    long have = shop.Stock[g];
+                    Firm best = null;
+                    foreach (var s in t.sellers[g]) if (s.Kind == FirmKind.Producer && s.Open && s.Stock[g] > 0 && (best == null || s.Price[g] < best.Price[g])) best = s;
+                    if (best == null) continue;
+                    long cost = best.Price[g];
+                    long sellAt = shop.Price[g] > 0 ? shop.Price[g] : t.avgPrice[g] > 0 ? t.avgPrice[g] : goods[g].BasePrice;
+                    if (cost * (10000 + S.MerchantMarginBp / 2) / 10000 > sellAt) continue;
+                    long want = target > 0 ? Math.Max(0, target * 3 / 2 - have) : (have == 0 && cost * (10000 + S.MerchantMarginBp) / 10000 < sellAt ? 5 : 0);
+                    if (want <= 0 || have * 2 > Math.Max(1, target)) { if (target > 0 && have * 2 > target) continue; }
+                    long n = Math.Min(want, Math.Max(1, best.Stock[g] / 2));
+                    n = Math.Min(n, Math.Max(0, shop.Cash.Balance - reserve) / Math.Max(1, cost));
+                    if (n <= 0) continue;
+                    if (shop.Price[g] <= 0) shop.Price[g] = sellAt;
+                    Sale(best, goods[g], n, cost, shop.Cash, shop.Stock, "wholesale");
+                    AddCost(shop, goods[g], n, n * cost); shop.inputCostToday += n * cost; shop.CostToday += n * cost;
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------- daily, weekly and monthly decisions
+
+        void FirmDecisions(Town t)
+        {
+            foreach (var f in t.firms.ToArray())
+            {
+                if (!f.Open) continue;
+                long profit = f.RevenueToday - f.wageBillToday - (f.Kind == FirmKind.Producer ? f.inputUseToday : f.inputCostToday) - f.interestToday;
+                f.profitEma = Ema(f.profitEma, profit, 300);
+                f.revenueEma = Ema(f.revenueEma, f.RevenueToday, 500);
+                f.wageBillEma = Ema(f.wageBillEma, f.wageBillToday, 500);
+                f.inputCostEma = Ema(f.inputCostEma, f.Kind == FirmKind.Producer ? f.inputUseToday : f.inputCostToday, 500);
+                if (f.Kind == FirmKind.Producer)
+                {
+                    var g = f.Recipe.MainOutput;
+                    f.outputEmaMilli = Ema(f.outputEmaMilli, f.OutputToday * 1000, 500);
+                    if (f.OutputToday > 0) f.costEma[g.Index] = Ema(f.costEma[g.Index], (f.wageBillToday + f.inputUseToday) / f.OutputToday, 500);
+                }
+                f.inputUseToday = 0; f.inputCostToday = 0; f.interestToday = 0;
+                for (int g = 0; g < goods.Count; g++)
+                {
+                    if (f.Price[g] <= 0) continue;
+                    f.salesEmaMilli[g] = Ema(f.salesEmaMilli[g], (f.soldToday[g] + f.missedToday[g]) * 1000, 1000);
+                    // prices are sticky: reviewed weekly (daily for goods that spoil fast, or when the firm is short of cash)
+                    if ((Day + f.slot) % 7 == 0 || goods[g].SpoilPerDayBp >= 2000 || f.unpaidDays > 0) Reprice(f, g);
+                }
+                if ((Day + f.slot) % 7 == 0) Staffing(f);
+                if ((Day + f.slot) % 30 == 0) MonthlyFirm(f);
+            }
+        }
+
+        /// <summary>Days of stock a firm aims for: its own habit, but never longer than the good keeps.</summary>
+        int InvDays(Firm f, int g) { int sp = goods[g].SpoilPerDayBp; return Math.Max(1, sp <= 0 ? f.InventoryDays : Math.Min(f.InventoryDays, 10000 / (sp * 4))); }
+
+        void Reprice(Firm f, int g)
+        {
+            var t = f.Town;
+            long demandMilli = f.salesEmaMilli[g];
+            long target = Math.Max(1000, demandMilli * InvDays(f, g));
+            long stock = f.Stock[g] * 1000;
+            long p = f.Price[g];
+            bool weekly = goods[g].SpoilPerDayBp < 2000 && f.unpaidDays == 0;
+            long step = Math.Max(1, p * S.PriceStepBp * (weekly ? 3 : 1) / 10000 * (rng.Bp() + 1) / 10000);
+            long cost = f.costEma[g];
+            // the bigger the shortage (sales lost against sales made), the faster the price rises
+            bool canMake = f.Kind != FirmKind.Producer || f.workers.Count > 0;
+            // cost-plus ceiling: the normal cost of a unit (pay at the going offer, inputs at what they cost) plus the firm's top markup
+            long normal = NormalUnitCost(f, g);
+            long ceiling = normal <= 0 ? long.MaxValue : normal * (10000 + f.MarkupCeilingBp) / 10000;
+            if (canMake && p < ceiling && ((f.missedToday[g] > 0 && stock < target) || stock * 2 < target)) p = Math.Min(ceiling, p + step * (1 + Math.Min(3, f.missedToday[g] / Math.Max(1, f.soldToday[g]))));
+            else if (p > ceiling * 11 / 10) p -= step;
+            else if (f.unpaidDays > 0 && stock > target / 2) p = Math.Max(Math.Max(1, cost / 2), p - 2 * step);
+            else if (stock > target * 3 / 2 || (f.Kind == FirmKind.Producer && f.UtilisationBp < 8500 && stock >= target / 2) || (t.avgPrice[g] > 0 && p > t.avgPrice[g] * 11 / 10 && stock >= target / 2))
+            {
+                // overstocked, working below capacity, or dearer than the town: cut toward a margin over cost
+                long floor = cost <= 0 ? 1 : cost * (10000 + f.MarkupFloorBp) / 10000;
+                if (stock > target * 3) floor = Math.Max(1, cost / 2);
+                if (goods[g].SpoilPerDayBp >= 2000) floor = Math.Max(1, cost / 2);
+                long np = p - step;
+                p = np >= floor ? np : Math.Min(p, Math.Max(np, floor));
+            }
+            if (t.priceFloor[g] > 0) p = Math.Max(p, t.priceFloor[g]);
+            if (t.priceCap[g] > 0) p = Math.Min(p, t.priceCap[g]);
+            f.Price[g] = Math.Max(1, p);
+        }
+
+        /// <summary>What a unit costs to make at full use of the firm's staff: pay at its offer plus inputs (for a shop, what it paid).</summary>
+        long NormalUnitCost(Firm f, int g)
+        {
+            if (f.Kind != FirmKind.Producer || f.Recipe == null || f.Recipe.MainOutput.Index != g) return f.costEma[g];
+            var t = f.Town; var r = f.Recipe;
+            long opw = OutputPerWorkerMilli(t, r, f); if (opw <= 0) return 0;
+            long unit = DailyWage(f.WageOffer) * 1000 / opw;
+            long inputs = 0; foreach (var inp in r.Inputs) inputs += (long)inp.Value * (f.costEma[inp.Key.Index] > 0 ? f.costEma[inp.Key.Index] : t.avgPrice[inp.Key.Index] > 0 ? t.avgPrice[inp.Key.Index] : inp.Key.BasePrice);
+            return unit + inputs / Math.Max(1, r.MainQty);
+        }
+
+        void Staffing(Firm f)
+        {
+            var t = f.Town;
+            int n = f.workers.Count;
+            long avgSkill = 10000; if (n > 0) { long s = 0; foreach (var w in f.workers) s += w.SkillBp; avgSkill = s / n; }
+            long wage = DailyWage(f.WageOffer) * avgSkill / 10000;
+            long desired;
+            if (f.Kind == FirmKind.Producer)
+            {
+                var r = f.Recipe; var g = r.MainOutput;
+                long opw = n > 0 && f.capacityMilli > 0 ? f.capacityMilli * r.MainQty / n : OutputPerWorkerMilli(t, r, f) * avgSkill / 10000;
+                opw = Math.Max(1, opw);
+                long demand = f.salesEmaMilli[g.Index];
+                int invDays = InvDays(f, g.Index);
+                long gap = (demand * invDays - f.Stock[g.Index] * 1000) / invDays;
+                long wantOut = Math.Max(0, demand + gap);
+                desired = (wantOut + opw - 1) / opw;
+                long inputPerUnit = 0;
+                foreach (var inp in r.Inputs) inputPerUnit += (long)inp.Value * (f.costEma[inp.Key.Index] > 0 ? f.costEma[inp.Key.Index] : t.avgPrice[inp.Key.Index] > 0 ? t.avgPrice[inp.Key.Index] : inp.Key.BasePrice);
+                inputPerUnit /= Math.Max(1, r.MainQty);
+                long mrp = (f.Price[g.Index] - inputPerUnit) * opw / 1000;
+                if (mrp < wage) desired = Math.Min(desired, n - Math.Max(1, n / 5));
+                // a fat margin on the last worker is a reason to grow: more output, then a lower price to sell it
+                else if (mrp > wage * 13 / 10 && f.UtilisationBp > 9000 && f.Stock[g.Index] * 1000 < demand * invDays) desired = Math.Max(desired, n + Math.Max(1, n / 10));
+            }
+            else
+            {
+                desired = Math.Max(1, (f.revenueEma + S.ShopSalesPerWorker - 1) / Math.Max(1, S.ShopSalesPerWorker));
+                if (f.profitEma < 0) desired = Math.Min(desired, Math.Max(1, n - 1));
+            }
+            desired = Math.Max(0, desired);
+            int prevVac = f.lastVacancies, hires = f.hiresWeek;
+            if (desired > n)
+            {
+                long bill = f.wageBillEma;
+                long afford = wage <= 0 ? 0 : (f.Cash.Balance - bill * 14) / (wage * 14);
+                f.Vacancies = (int)Math.Max(0, Math.Min(Math.Min(desired - n, afford), Math.Max(3, n / 3 + 1)));
+            }
+            else f.Vacancies = 0;
+            if (desired < n)
+            {
+                long fire = ((n - desired) * S.LayoffShareBp + 9999) / 10000;
+                for (int i = 0; i < fire && f.workers.Count > 0; i++) Quit(f.workers[f.workers.Count - 1]);
+            }
+            // wage offer: raise when vacancies went unfilled; trim when losing money in a slack labour market
+            long stepBp = (long)S.WageStepBp * (rng.Bp() + 1) / 10000;
+            if (prevVac > 0 && hires < prevVac) f.WageOffer += Math.Max(1, f.WageOffer * stepBp * (1 + 2L * (prevVac - hires) / prevVac) / 10000);
+            else if (f.Vacancies == 0 && f.profitEma < 0 && t.UnemploymentBp > 800) f.WageOffer -= f.WageOffer * stepBp / 20000;
+            // cost of living: a firm that can afford it keeps its pay in step with local prices (weekly share of yearly inflation)
+            if (t.InflationBp > 0 && f.profitEma >= 0 && t.UnemploymentBp < 1000) f.WageOffer += f.WageOffer * Math.Min(t.InflationBp, 5000) / 2 / 52 / 10000; // half indexed
+            // rent sharing: very profitable firms pay more to keep and attract staff
+            else if (f.profitEma > f.wageBillEma / 4 && f.wageBillEma > 0 && t.UnemploymentBp < 1500) f.WageOffer += Math.Max(1, f.WageOffer * stepBp / 20000);
+            // slack labour market: with many applicants, pay offers drift down (faster the more unemployment)
+            if (t.UnemploymentBp > 1000 && (prevVac == 0 || hires >= prevVac)) f.WageOffer -= f.WageOffer * stepBp * Math.Min(4, t.UnemploymentBp / 1000) / 40000;
+            f.WageOffer = Math.Max(Math.Max(1, t.MinWage), f.WageOffer);
+            f.lastVacancies = f.Vacancies; f.hiresWeek = 0;
+        }
+
+        void MonthlyFirm(Firm f)
+        {
+            var t = f.Town;
+            long dailyCost = f.wageBillEma + f.inputCostEma;
+            long reserve = (long)S.FirmReserveDays * dailyCost;
+            long due = 0;
+            if (f.Loan != null) due = 30 * (f.Loan.Principal / Math.Max(1, f.Loan.DaysLeft) + f.Loan.Principal * f.Loan.RateBp / 3600000);
+
+            // depreciation
+            if (capitalIdx >= 0 && f.Equipment != null && f.Equipment[capitalIdx] > 0)
+            {
+                f.depCarry += f.Equipment[capitalIdx] * S.DepreciationPerYearBp / 12;
+                long wear = Math.Min(f.Equipment[capitalIdx], f.depCarry / 10000); f.depCarry -= wear * 10000;
+                ConsumeGoods(f.Equipment, capitalIdx, wear);
+            }
+            // invest in equipment when another unit pays for itself faster than the loan costs
+            if (capitalIdx >= 0 && f.Kind == FirmKind.Producer && f.Recipe.MainOutput.Index != capitalIdx && f.workers.Count > 0 && f.profitEma > 0)
+            {
+                if (f.Equipment == null) f.Equipment = GoodsLedger.Open(f.Id + ":equipment");
+                long need = (long)f.workers.Count * S.CapitalPerWorker - f.Equipment[capitalIdx];
+                long price = t.Market.Price(goods[capitalIdx], PriceKind.Bid);
+                if (need > 0 && price > 0)
+                {
+                    long gainPerUnitYear = f.revenueEma * S.CapitalBoostBp / 10000 / Math.Max(1, (long)f.workers.Count * S.CapitalPerWorker) * 360;
+                    int rate = (t.Nation?.Bank?.PolicyRateBp ?? 500) + S.LoanSpreadBp;
+                    if (gainPerUnitYear * 10000 / price > rate + 1000)
+                    {
+                        long spend = need * price;
+                        if (f.Cash.Balance - reserve / 2 < spend) Lend(f, spend - Math.Max(0, f.Cash.Balance - reserve / 2), f.profitEma);
+                        long got = BusinessBuy(f, f.Cash, f.Equipment, t, capitalIdx, need, Math.Max(0, f.Cash.Balance - reserve / 3), out long spent);
+                        f.investedTotal += spent;
+                    }
+                }
+            }
+            // pay down the loan early when cash is plentiful
+            if (f.Loan != null && f.Cash.Balance > reserve * 2 + due)
+            {
+                long pay = Math.Min(f.Loan.Principal, (f.Cash.Balance - reserve * 2 - due) / 2);
+                if (pay > 0) { Ledger.Retire(f.Cash, pay, "loan repaid"); f.Loan.Principal -= pay; if (f.Loan.Principal <= 0) EndLoan(f.Loan); }
+            }
+            // dividends to the owner
+            if (f.profitEma > 0 && f.Cash.Balance > reserve + due)
+            {
+                long div = (f.Cash.Balance - reserve - due) / 2;
+                if (div > 0)
+                {
+                    if (f.Owner != null && f.Owner.members.Count > 0) PayOwner(f.Cash, f.Owner, div, "dividend");
+                    else { Ledger.Transfer(f.Cash, t.Treasury, div, "public dividend"); t.taxToday += div; }
+                    f.dividendsPaid += div;
+                }
+            }
+            // owners close a business that keeps losing money once its cushion is gone, or that has no customers
+            if (f.profitEma < 0) f.lossDays += 30; else f.lossDays = 0;
+            if (f.lossDays >= 180 && f.Cash.Balance < reserve) { CloseFirm(f, "closed", "losses"); return; }
+            // a business with nobody working for three months and no money to hire anyone is given up
+            if (f.Kind == FirmKind.Producer && f.workers.Count == 0 && f.Cash.Balance < DailyWage(f.WageOffer) * 30) f.idleDays += 30; else f.idleDays = 0;
+            if (f.idleDays >= 90) { CloseFirm(f, "closed", "no staff"); return; }
+            if (f.revenueEma == 0 && Day - f.FoundedDay > 90 && f.Stock.Owner != null)
+            {
+                bool any = false; for (int g = 0; g < goods.Count; g++) if (f.Stock[g] > 0) any = true;
+                if (!any || f.workers.Count == 0) CloseFirm(f, "closed", "no customers");
+            }
+        }
+
+        // ---------------------------------------------------------------- credit
+
+        /// <summary>Asks the bank for credit. The bank prices the risk from the firm's profits; new money is created if it says yes.</summary>
+        bool Lend(Firm f, long amount, long expectedProfitPerDay)
+        {
+            var bank = f.Town.Nation?.Bank;
+            if (bank == null || amount <= 0) return false;
+            long deposits = bank.Deposits;
+            if (bank.Cash.Balance < deposits * S.BankReserveRatioBp / 10000) return false;
+            long equity = bank.Cash.Balance + bank.LoansOutstanding - deposits;
+            if (bank.LoansOutstanding + amount > Math.Max(0, equity) * 12) return false;
+            int months = Math.Max(1, S.LoanTermDays / 30);
+            long existing = f.Debt;
+            long monthly = (existing + amount) / months + (existing + amount) * (bank.PolicyRateBp + S.LoanSpreadBp) / 120000;
+            long pBp = expectedProfitPerDay <= 0 ? 6000 : Clamp(monthly * 1500 / Math.Max(1, expectedProfitPerDay * 30), 50, 6000);
+            bool startup = Day - f.FoundedDay < 90 && f.Loan == null;
+            // a new business is priced from how the bank's past start-up loans turned out
+            if (Day - f.FoundedDay < 90) pBp = Math.Max(pBp, Math.Min(3000, (long)bank.startupsFailed * 10000 / Math.Max(1, bank.startupsLent)));
+            if (pBp > 3500) return false;
+            if (startup) bank.startupsLent++;
+            int rate = (int)(bank.PolicyRateBp + S.LoanSpreadBp + pBp * S.RiskPremiumBp / 10000);
+            Ledger.Issue(f.Cash, amount, "bank credit");
+            if (f.Loan == null)
+            {
+                f.Loan = new Loan { Firm = f, Bank = bank, Principal = amount, Original = amount, RateBp = rate, DaysLeft = S.LoanTermDays, StartDay = Day };
+                bank.loans.Add(f.Loan);
+            }
+            else
+            {
+                var l = f.Loan;
+                l.RateBp = (int)((l.RateBp * l.Principal + (long)rate * amount) / Math.Max(1, l.Principal + amount));
+                l.Principal += amount; l.Original = l.Principal; l.DaysLeft = S.LoanTermDays;
+            }
+            bank.LoansMade += amount; bank.lentToday += amount;
+            return true;
+        }
+
+        void EndLoan(Loan l) { l.Bank.loans.Remove(l); if (l.Firm.Loan == l) l.Firm.Loan = null; }
+
+        // ---------------------------------------------------------------- closing
+
+        void CloseFirm(Firm f, string kind, string why)
+        {
+            var t = f.Town;
+            if (!f.Open) return;
+            f.ClosedDay = Day; f.ClosedReason = why;
+            foreach (var w in f.workers.ToArray()) Quit(w);
+            t.firms.Remove(f); t.sellersDirty = true;
+            if (t.Market.Shop == f) t.Market.Shop = null;
+            // stock goes to another merchant at a knock-down price, or to waste
+            var buyer = t.firms.FirstOrDefault(x => x.Kind == FirmKind.Shop && x.Open);
+            for (int g = 0; g < goods.Count; g++)
+            {
+                long u = f.Stock[g]; if (u <= 0) continue;
+                if (buyer != null)
+                {
+                    long bid = Math.Max(1, MerchantBid(buyer, goods[g]) / 2);
+                    long n = Math.Min(u, buyer.Cash.Balance / 3 / bid);
+                    if (n > 0) { Ledger.Transfer(buyer.Cash, f.Cash, n * bid, "liquidation"); GoodsLedger.Move(f.Stock, buyer.Stock, g, n); AddCost(buyer, goods[g], n, n * bid); if (buyer.Price[g] <= 0) buyer.Price[g] = MerchantBid(buyer, goods[g]); u -= n; }
+                }
+                ConsumeGoods(f.Stock, g, u);
+            }
+            if (f.Equipment != null) for (int g = 0; g < goods.Count; g++) ConsumeGoods(f.Equipment, g, f.Equipment[g]);
+            if (f.Loan != null)
+            {
+                var l = f.Loan;
+                long pay = Math.Min(l.Principal, f.Cash.Balance);
+                if (pay > 0) Ledger.Retire(f.Cash, pay, "loan repaid on closing");
+                long loss = l.Principal - pay;
+                if (loss > 0) { l.Bank.WrittenOff += loss; l.Bank.writtenOffToday += loss; l.Bank.Defaults++; if (Day - f.FoundedDay < 720 && f.FoundedDay > 0) l.Bank.startupsFailed++; kind = "bankrupt"; }
+                l.Principal = 0; EndLoan(l);
+            }
+            if (f.Cash.Balance > 0)
+            {
+                if (f.Owner != null && f.Owner.members.Count > 0) PayFamily(f.Cash, f.Owner, f.Cash.Balance, "liquidation");
+                else Ledger.Transfer(f.Cash, t.Treasury, f.Cash.Balance, "liquidation");
+            }
+            closedFirms.Add(f); t.FirmsClosed++;
+            AddNews(kind, t, f.Name + (kind == "bankrupt" ? " went bankrupt" : " closed") + " in " + t.Name + " (" + why + ").");
+        }
+
+        // ---------------------------------------------------------------- founding
+
+        List<Recipe> Candidates(Town t)
+        {
+            var set = new HashSet<string>(t.canBuild);
+            foreach (var tt in t.Nation != null ? t.Nation.towns : new List<Town> { t }) foreach (var f in tt.firms) if (f.Recipe != null) set.Add(f.Recipe.Id);
+            return set.OrderBy(x => x, StringComparer.Ordinal).Where(recipes.ContainsKey).Select(x => recipes[x]).ToList();
+        }
+
+        void Founding(Town t)
+        {
+            var cands = Candidates(t); if (cands.Count == 0) return;
+            long wageHour = Math.Max(t.MinWage, t.Wage * 105 / 100);
+            long dailyWage = DailyWage(wageHour);
+            int policy = t.Nation?.Bank?.PolicyRateBp ?? 0;
+            // founders hire from the people looking for work (less the jobs already on offer), and see each other's new businesses
+            long free = t.Unemployed; foreach (var x in t.firms) if (x.Open) free -= x.Vacancies;
+            free = Math.Max(free, t.Workforce / 50); // a few can always be tempted away from other jobs
+            var claimed = new long[goods.Count];
+            foreach (var fam in t.families.ToArray())
+            {
+                if (fam.members.Count == 0 || !rng.Chance(fam.EntrepreneurshipBp)) continue;
+                if (free <= 0) break;
+                // a would-be founder looks at a few lines of business and picks the one that seems to pay best
+                Recipe r = null; long bestMargin = long.MinValue;
+                for (int look = 0; look < 3; look++)
+                {
+                    var c = cands[rng.Range(0, cands.Count - 1)];
+                    long cp = t.avgPrice[c.MainOutput.Index] > 0 ? t.avgPrice[c.MainOutput.Index] : c.MainOutput.BasePrice;
+                    long ci = 0; foreach (var inp in c.Inputs) ci += (long)inp.Value * (t.avgPrice[inp.Key.Index] > 0 ? t.avgPrice[inp.Key.Index] : inp.Key.BasePrice);
+                    long m = (cp - ci / Math.Max(1, c.MainQty)) * OutputPerWorkerMilli(t, c, null) / 1000 - dailyWage + t.unmetEmaMilli[c.MainOutput.Index] / 1000 * cp / 100;
+                    if (m > bestMargin) { bestMargin = m; r = c; }
+                }
+                var g = r.MainOutput;
+                long price = t.avgPrice[g.Index] > 0 ? t.avgPrice[g.Index] : g.BasePrice;
+                long opw = OutputPerWorkerMilli(t, r, null);
+                if (opw <= 0) continue;
+                long inputPerUnit = 0;
+                foreach (var inp in r.Inputs) inputPerUnit += (long)inp.Value * (t.avgPrice[inp.Key.Index] > 0 ? t.avgPrice[inp.Key.Index] : inp.Key.BasePrice);
+                inputPerUnit /= Math.Max(1, r.MainQty);
+                long marginPerWorker = (price - inputPerUnit) * opw / 1000 - dailyWage;
+                if (marginPerWorker <= 0) continue;
+                // founders look at how the businesses already in this line are doing here: entry follows their profits, or plain unmet demand
+                long incProfit = 0, incWorkers = 0; int inc = 0;
+                foreach (var x in t.firms) if (x.Open && x.Recipe == r) { inc++; incProfit += x.profitEma; incWorkers += x.workers.Count; }
+                if (inc > 0 && t.unmetEmaMilli[g.Index] < opw)
+                {
+                    if (incProfit <= 0) continue;
+                    marginPerWorker = Math.Min(marginPerWorker, incProfit / Math.Max(1, incWorkers));
+                }
+                int sellers = t.sellers[g.Index].Count;
+                long demandMilli = t.unmetEmaMilli[g.Index] + t.salesEmaMilli[g.Index] / (sellers + 1) - claimed[g.Index];
+                long workers = Clamp(Math.Min(demandMilli / opw, free), 0, 30);
+                if (workers <= 0) continue;
+                long equipPrice = capitalIdx >= 0 ? t.Market.Price(goods[capitalIdx], PriceKind.Retail) : 0;
+                long perWorker = S.StartupMonths * 30L * dailyWage + equipPrice * S.CapitalPerWorker + inputPerUnit * opw / 1000 * 7;
+                // most businesses start small: as many jobs as the founder can put 30% down on
+                long canStake = fam.Wealth * (10000 - fam.RiskAversionBp / 2) / 20000;
+                workers = Math.Min(workers, canStake * 10 / 3 / Math.Max(1, perWorker));
+                if (workers <= 0) continue;
+                long startup = workers * perWorker;
+                long profitYear = marginPerWorker * workers * 360;
+                long returnBp = profitYear * 10000 / Math.Max(1, startup);
+                long hurdle = Math.Max(0, policy - 100) + fam.RiskAversionBp * 4 / 10 + 500;
+                if (returnBp < hurdle) continue;
+                long equity = Math.Min(startup, fam.Wealth * (10000 - fam.RiskAversionBp / 2) / 20000);
+                if (equity < startup * 3 / 10) continue;
+                var f = NewFirm("f" + (firmCounter + 1) + "-" + r.Id, null, t, r, FirmKind.Producer, fam);
+                PrimeNewFirm(f, price, demandMilli, (int)workers);
+                long paid = TakeFromFamily(fam, f.Cash, equity, "founding equity");
+                if (startup - paid > 0 && !Lend(f, startup - paid, marginPerWorker * workers))
+                {
+                    // the bank said no: start with what the founder's own money pays for, or give up
+                    int afford = (int)(f.Cash.Balance / Math.Max(1, perWorker));
+                    if (afford <= 0) { Ledger.Transfer(f.Cash, fam.Wallet, f.Cash.Balance, "founding abandoned"); f.ClosedDay = Math.Max(1, Day); t.firms.Remove(f); t.sellersDirty = true; continue; }
+                    f.Vacancies = Math.Min(f.Vacancies, afford); workers = f.Vacancies;
+                }
+                claimed[g.Index] += workers * opw; free -= workers;
+                t.FirmsOpened++;
+                AddNews("founded", t, fam.Id + " started " + f.Name + " in " + t.Name + " (" + r.Id + ", " + workers + " jobs).");
+            }
+        }
+
+        void PrimeNewFirm(Firm f, long price, long demandMilli, int workers)
+        {
+            f.slot = firmCounter++;
+            var g = f.Recipe.MainOutput;
+            f.Price[g.Index] = Math.Max(1, price);
+            f.salesEmaMilli[g.Index] = demandMilli;
+            f.Vacancies = workers; f.lastVacancies = 0;
+            f.WageOffer = Math.Max(f.Town.MinWage, f.Town.Wage * 105 / 100);
+            f.costEma[g.Index] = price * 8 / 10;
+            if (capitalIdx >= 0) f.Equipment = GoodsLedger.Open(f.Id + ":equipment");
+        }
+    }
+}

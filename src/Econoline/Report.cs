@@ -27,12 +27,12 @@ namespace Econoline
             var h = world.History;
             Csv(dir, "prices.csv", "day,town,good,retail,wholesale,bid", h.SelectMany(d => d.Towns.SelectMany(t => t.Goods.Select(g => L(d.Day, t.Id, g.Good, g.Retail, g.Wholesale, g.Bid)))));
             Csv(dir, "stock.csv", "day,town,good,stock,target,sold,bought", h.SelectMany(d => d.Towns.SelectMany(t => t.Goods.Select(g => L(d.Day, t.Id, g.Good, g.Stock, g.Target, g.Sold, g.Bought)))));
-            Csv(dir, "employment.csv", "day,town,workforce,employment_pct,public_service_pct,unemployment_last_review_pct,service_minutes", h.SelectMany(d => d.Towns.Select(t => L(d.Day, t.Id, t.Workforce, P(t.EmploymentBp), P(t.PublicServiceBp), P(t.UnemploymentBp), t.ServiceMinutes))));
+            Csv(dir, "employment.csv", "day,town,workforce,employed,unemployed,vacancies,unemployment_pct,public_workers,wage_per_day,cpi,inflation_pct", h.SelectMany(d => d.Towns.Select(t => L(d.Day, t.Id, t.Workforce, t.Employed, t.Unemployed, t.Vacancies, P(t.UnemploymentBp), t.PublicWorkers, t.Wage, t.Cpi, P(t.InflationBp)))));
             Csv(dir, "wages.csv", "day,town,wage_per_hour", h.SelectMany(d => d.Towns.Select(t => L(d.Day, t.Id, t.Wage))));
             Csv(dir, "households.csv", "day,town,cohort,population,workforce,cash,cash_per_head,income,spent,discretionary,need_units,unmet_units,births,deaths,migrated_in,migrated_out,moved_up,moved_down,deposit", h.SelectMany(d => d.Towns.SelectMany(t => t.Households.Select(x => L(d.Day, t.Id, x.Id, x.Population, x.Workforce, x.Cash, x.CashPerHead, x.Income, x.Spent, x.Discretionary, x.NeedUnits, x.UnmetUnits, x.Births, x.Deaths, x.MigratedIn, x.MigratedOut, x.MovedUp, x.MovedDown, x.Deposit)))));
             Csv(dir, "treasury.csv", "day,town,nation,treasury,tax_today,public_payroll,till_cash", h.SelectMany(d => d.Towns.Select(t => L(d.Day, t.Id, t.Nation ?? "", t.Treasury, t.TaxToday, t.PublicPayroll, t.TillCash))));
             Csv(dir, "nations.csv", "day,nation,treasury,population,tariff_bp,open_borders,tariffs_collected", h.SelectMany(d => d.Nations.Select(n => L(d.Day, n.Id, n.Treasury, n.Population, n.TariffBp, n.OpenBorders, n.TariffsCollected))));
-            Csv(dir, "firms.csv", "day,firm,town,recipe,good,batches,output,minutes,revenue,cost,cash,unsold,max_workers,equipment,productivity_bp,utilisation_bp,debt,founded_day", h.SelectMany(d => d.Firms.Select(f => L(d.Day, f.Id, f.Town, f.Recipe, f.Good, f.Batches, f.Output, f.Minutes, f.Revenue, f.Cost, f.Cash, f.Unsold, f.MaxWorkers, f.Equipment, f.ProductivityBp, f.UtilisationBp, f.Debt, f.FoundedDay))));
+            Csv(dir, "firms.csv", "day,firm,town,kind,recipe,good,owner,workers,vacancies,wage_offer,price,output,revenue,cost,profit,cash,unsold,equipment,productivity_bp,utilisation_bp,debt,founded_day", h.SelectMany(d => d.FirmList.Select(f => L(d.Day, f.Id, f.Town, f.Kind, f.Recipe ?? "", f.Good ?? "", f.Owner ?? "", f.Workers, f.Vacancies, f.WageOffer, f.Price, f.Output, f.Revenue, f.Cost, f.Profit, f.Cash, f.Unsold, f.Equipment, f.ProductivityBp, f.UtilisationBp, f.Debt, f.FoundedDay))));
             Csv(dir, "trades.csv", "day,trader,action,town,destination,good,quantity,unit_price,total", world.TradeLog.Select(e => L(e.Day, e.Trader, e.Action, e.Town, e.Destination ?? "", e.Good, e.Quantity, e.UnitPrice, e.Total)));
             Csv(dir, "traders.csv", "day,trader,location,destination,days_left,cash,cargo_units", h.SelectMany(d => d.Traders.Select(x => L(d.Day, x.Id, x.Location, x.Destination ?? "", x.DaysLeft, x.Cash, x.CargoUnits))));
             Csv(dir, "banks.csv", "day,nation,bank,cash,deposits,loans,equity,policy_rate_bp,lent_today,written_off_today,defaults,loan_count,unpaid_withdrawals", h.SelectMany(d => d.Banks.Select(b => L(d.Day, b.Nation, b.Name, b.Cash, b.Deposits, b.Loans, b.Equity, b.PolicyRateBp, b.LentToday, b.WrittenOffToday, b.Defaults, b.LoanCount, b.UnpaidWithdrawals))));
@@ -130,7 +130,7 @@ namespace Econoline
                 {
                     ["id"] = t.Id, ["name"] = t.Name, ["nation"] = t.Nation?.Id,
                     ["population"] = t.Population, ["workforce"] = t.Workforce, ["firms"] = t.Firms.Count,
-                    ["needs"] = t.Households.SelectMany(x => x.Needs.Select(n => n.Key.Name)).Distinct().ToArray(),
+                    ["needs"] = (t.needDefs ?? new List<NeedDefinition>()).Select(n => world.Goods.FirstOrDefault(g => g.Id == n.Good)?.Name ?? n.Good).ToArray(),
                     ["priceIndex"] = world.Goods.Where(g => h.Count(d => d.Towns[ti].Goods[g.Index].Sold > 0) * 4 >= h.Count).Select(g => new Dictionary<string, object>
                     {
                         ["g"] = g.Index,
@@ -139,18 +139,18 @@ namespace Econoline
                     ["employment"] = h.Select(d => d.Towns[ti].EmploymentBp / 100.0).ToArray(),
                     ["publicService"] = h.Select(d => d.Towns[ti].PublicServiceBp / 100.0).ToArray(),
                     ["wage"] = h.Select(d => d.Towns[ti].Wage / major).ToArray(),
-                    ["strata"] = t.Households.Select(x => x.Name).ToArray(),
-                    ["cashPerHead"] = t.Households.Select((x, hi) => h.Select(d => d.Towns[ti].Households[hi].CashPerHead / major).ToArray()).ToArray(),
-                    ["strataPop"] = t.Households.Select((x, hi) => h.Select(d => d.Towns[ti].Households[hi].Population).ToArray()).ToArray(),
+                    ["strata"] = last.Towns[ti].Households.Select(x => x.Name).ToArray(),
+                    ["cashPerHead"] = last.Towns[ti].Households.Select((x, hi) => h.Select(d => d.Towns[ti].Households[hi].CashPerHead / major).ToArray()).ToArray(),
+                    ["strataPop"] = last.Towns[ti].Households.Select((x, hi) => h.Select(d => d.Towns[ti].Households[hi].Population).ToArray()).ToArray(),
                     ["treasury"] = h.Select(d => d.Towns[ti].Treasury / major).ToArray(),
                     ["unmet"] = h.Select(d => d.Towns[ti].NeedUnits <= 0 ? 0 : Math.Round(d.Towns[ti].UnmetUnits * 100.0 / d.Towns[ti].NeedUnits, 2)).ToArray(),
                     ["firmCount"] = h.Select(d => (double)d.Towns[ti].Firms).ToArray(),
                     ["productivity"] = h.Select(d => d.Towns[ti].AvgProductivityBp / 100.0).ToArray(),
                     ["final"] = new Dictionary<string, object>
                     {
-                        ["firms"] = last.Firms.Where(f => f.Town == t.Id).Select(f => new Dictionary<string, object>
+                        ["firms"] = last.FirmList.Where(f => f.Town == t.Id).Select(f => new Dictionary<string, object>
                         {
-                            ["name"] = f.Name, ["recipe"] = f.Recipe, ["good"] = f.Good, ["workers"] = f.MaxWorkers, ["equipment"] = f.Equipment, ["productivity"] = f.ProductivityBp / 100.0,
+                            ["name"] = f.Name, ["recipe"] = f.Recipe, ["good"] = f.Good, ["workers"] = f.Workers, ["equipment"] = f.Equipment, ["productivity"] = f.ProductivityBp / 100.0,
                             ["utilisation"] = f.UtilisationBp / 100.0, ["cash"] = f.Cash / major, ["debt"] = f.Debt / major, ["founded"] = f.FoundedDay,
                         }).ToArray(),
                         ["goods"] = last.Towns[ti].Goods.Select((x, gi) => new Dictionary<string, object> { ["name"] = world.Goods[gi].Name, ["retail"] = x.Retail / major, ["bid"] = x.Bid / major, ["stock"] = x.Stock, ["target"] = x.Target, ["sold"] = x.Sold }).ToArray(),

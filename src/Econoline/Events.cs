@@ -1,109 +1,239 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 
 namespace Econoline
 {
-    /// <summary>An event that has been applied, for reports and UIs.</summary>
-    public sealed class AppliedEvent
-    {
-        public int Day;
-        public string Type, Label, Detail;
-    }
-
+    // Nature (weather, seasons, resources, technology), random world events and scheduled events.
     public sealed partial class World
     {
-        sealed class YieldShock { public Recipe Recipe; public Town Town; public int Bp; public int UntilDay; }
+        sealed class YieldShock { public Recipe Recipe; public Town Town; public bool WeatherOnly; public int Bp; public int UntilDay; }
         readonly List<YieldShock> shocks = new List<YieldShock>();
+        readonly List<EventDefinition> scheduled = new List<EventDefinition>();
+        int commonWeather;
 
-        /// <summary>Every scheduled event applied so far, in order.</summary>
+        /// <summary>Every scheduled and random event applied so far.</summary>
         public List<AppliedEvent> EventLog { get; } = new List<AppliedEvent>();
 
-        /// <summary>
-        /// Applies an event now (the same thing a scheduled <see cref="EventDefinition"/> does on its day).
-        /// Use it from game code for droughts, policy changes or quest outcomes.
-        /// </summary>
+        static string Pct(long bp) => (bp / 100.0).ToString("0.##", CultureInfo.InvariantCulture) + "%";
+
+        int ShockBp(Recipe r, Town t)
+        {
+            long bp = 10000;
+            foreach (var s in shocks)
+                if ((s.Recipe == null || s.Recipe == r) && (s.Town == null || s.Town == t) && (!s.WeatherOnly || r.YieldVarianceBp > 0)) bp = bp * s.Bp / 10000;
+            return (int)bp;
+        }
+
+        void Weather()
+        {
+            int vol = S.WeatherVolatilityBp, keep = S.WeatherPersistenceBp;
+            commonWeather = (int)Clamp((long)commonWeather * keep / 10000 + (long)vol * (rng.Bp() + rng.Bp() - 9999) / 10000, -10000, 10000);
+            foreach (var t in towns)
+            {
+                long own = (long)t.WeatherBp * keep / 10000 + (long)vol * (rng.Bp() + rng.Bp() - 9999) / 10000;
+                t.WeatherBp = (int)Clamp((own + commonWeather) / 2 + own / 2, -10000, 10000);
+                foreach (var r in recipes.Values)
+                    if (r.Resource != null && r.Resource.Capacity > 0 && r.Resource.RegrowPerDayBp > 0)
+                        t.resource[r.Id] = Math.Min(r.Resource.Capacity, t.resource[r.Id] + (r.Resource.Capacity - t.resource[r.Id]) * r.Resource.RegrowPerDayBp / 10000 + 1);
+            }
+            shocks.RemoveAll(s => s.UntilDay < Day);
+        }
+
+        void Technology()
+        {
+            if (S.ProductivityGrowthPerYearBp != 0) techPpm += techPpm * S.ProductivityGrowthPerYearBp / 3600000;
+        }
+
+        void Logged(string type, string label, string detail, Town town, string kind = "event")
+        {
+            EventLog.Add(new AppliedEvent { Day = Day, Type = type, Label = label, Detail = detail });
+            News.Add(new NewsItem { Day = Day, Kind = kind, Town = town?.Id, Nation = town?.Nation?.Id, Text = (string.IsNullOrEmpty(label) ? "" : label + ": ") + detail + "." });
+        }
+
+        // ---------------------------------------------------------------- random world events
+
+        void RandomEvents()
+        {
+            var re = S.RandomEvents ?? new RandomEventsDefinition();
+            foreach (var t in towns)
+            {
+                if (rng.ChancePpm((long)re.DroughtPerYearBp * 100 / 360))
+                {
+                    int days = rng.Range(45, 120), bp = rng.Range(5000, 8000);
+                    shocks.Add(new YieldShock { Town = t, WeatherOnly = true, Bp = bp, UntilDay = Day + days });
+                    Logged("drought", "Drought", "farm and fishing output in " + t.Name + " x" + Pct(bp) + " for " + days + " days", t, "random");
+                }
+                if (rng.ChancePpm((long)re.FirePerYearBp * 100 / 360) && t.firms.Count > 0)
+                {
+                    var f = t.firms[rng.Range(0, t.firms.Count - 1)];
+                    int bp = rng.Range(3000, 8000);
+                    for (int g = 0; g < goods.Count; g++) { ConsumeGoods(f.Stock, g, f.Stock[g] * bp / 10000); if (f.Equipment != null) ConsumeGoods(f.Equipment, g, f.Equipment[g] * bp / 10000); }
+                    Logged("fire", "Fire", f.Name + " in " + t.Name + " lost " + Pct(bp) + " of its stock and equipment", t, "random");
+                }
+                if (rng.ChancePpm((long)re.EpidemicPerYearBp * 100 / 360) && Day > t.epidemicUntil)
+                {
+                    int days = rng.Range(30, 90);
+                    t.epidemicUntil = Day + days; t.epidemicBp = rng.Range(1500, 6000);
+                    Logged("epidemic", "Epidemic", "sickness in " + t.Name + " for " + days + " days", t, "random");
+                }
+                if (rng.ChancePpm((long)re.DiscoveryPerYearBp * 100 / 360) && t.firms.Count > 0)
+                {
+                    var f = t.firms[rng.Range(0, t.firms.Count - 1)];
+                    if (f.Recipe != null)
+                    {
+                        var r = f.Recipe;
+                        if (r.Resource != null && r.Resource.Capacity > 0) { t.resource[r.Id] = Math.Min(r.Resource.Capacity * 2, t.resource[r.Id] + r.Resource.Capacity / 2); Logged("discovery", "Discovery", "new " + r.Id + " deposits found near " + t.Name, t, "random"); }
+                        else { r.ProductivityBp = r.ProductivityBp * 10500 / 10000; Logged("discovery", "Invention", "a better way to " + r.Id + " (+5% output everywhere)", t, "random"); }
+                    }
+                }
+                if (rng.ChancePpm((long)re.FloodPerYearBp * 100 / 360))
+                {
+                    int days = rng.Range(10, 30);
+                    var rs = routes.Where(r => r.A == t || r.B == t).ToList();
+                    if (rs.Count > 0) { var r = rs[rng.Range(0, rs.Count - 1)]; r.ClosedUntilDay = Math.Max(r.ClosedUntilDay, Day + days); }
+                    shocks.Add(new YieldShock { Town = t, WeatherOnly = true, Bp = 8000, UntilDay = Day + days });
+                    Logged("flood", "Flood", t.Name + " flooded: roads cut and fields damaged for " + days + " days", t, "random");
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------- scheduled events
+
+        int nextScheduled;
+        void ApplyScheduledEvents()
+        {
+            while (nextScheduled < scheduled.Count && scheduled[nextScheduled].Day <= Day)
+            {
+                var e = scheduled[nextScheduled++];
+                if (e.Day == Day) ApplyEvent(e);
+            }
+        }
+
+        IEnumerable<Town> TownsFor(EventDefinition e)
+        {
+            if (!string.IsNullOrEmpty(e.Town)) return new[] { Town(e.Town) };
+            if (!string.IsNullOrEmpty(e.Nation)) return towns.Where(t => t.Nation?.Id == e.Nation);
+            return towns;
+        }
+
+        string Where(EventDefinition e) => !string.IsNullOrEmpty(e.Town) ? " in " + Town(e.Town).Name : !string.IsNullOrEmpty(e.Nation) ? " in " + nations.Find(n => n.Id == e.Nation)?.Name : "";
+
+        /// <summary>Applies a shock or policy change now. See docs/world-format.md for the event types.</summary>
         public void ApplyEvent(EventDefinition e)
         {
             var errs = WorldJson.ValidateEvent(e, Definition, "event");
             if (errs.Count > 0) throw new WorldValidationException(errs);
             string detail;
             Town town = string.IsNullOrEmpty(e.Town) ? null : Town(e.Town);
+            Nation nation = string.IsNullOrEmpty(e.Nation) ? null : nations.Find(x => x.Id == e.Nation);
+            int days = Math.Max(1, e.Days);
             switch (e.Type)
             {
                 case "yield":
-                    shocks.Add(new YieldShock { Recipe = recipes[e.Recipe], Town = town, Bp = e.Bp, UntilDay = Day + Math.Max(1, e.Days) - 1 });
-                    detail = e.Recipe + " output x" + (e.Bp / 100.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "% for " + Math.Max(1, e.Days) + " days" + (town == null ? "" : " in " + town.Name);
+                    shocks.Add(new YieldShock { Recipe = string.IsNullOrEmpty(e.Recipe) ? null : recipes[e.Recipe], Town = town, Bp = e.Bp, UntilDay = Day + days - 1 });
+                    detail = (e.Recipe ?? "all") + " output x" + Pct(e.Bp) + " for " + days + " days" + Where(e);
                     break;
                 case "tax":
-                    if (e.IncomeTaxBp.HasValue) town.IncomeTaxBp = e.IncomeTaxBp.Value;
-                    if (e.SalesTaxBp.HasValue) town.SalesTaxBp = e.SalesTaxBp.Value;
-                    detail = town.Name + " income tax " + town.IncomeTaxBp / 100.0 + "%, sales tax " + town.SalesTaxBp / 100.0 + "%";
+                    foreach (var t in TownsFor(e)) { if (e.IncomeTaxBp.HasValue) t.IncomeTaxBp = e.IncomeTaxBp.Value; if (e.SalesTaxBp.HasValue) t.SalesTaxBp = e.SalesTaxBp.Value; }
+                    detail = "income tax " + (e.IncomeTaxBp.HasValue ? Pct(e.IncomeTaxBp.Value) : "unchanged") + ", sales tax " + (e.SalesTaxBp.HasValue ? Pct(e.SalesTaxBp.Value) : "unchanged") + Where(e);
                     break;
                 case "stimulus":
-                    long total = 0;
-                    foreach (var t in towns)
                     {
-                        if (town != null && t != town) continue;
-                        foreach (var h in t.households) { long a = e.Amount * h.Population; Ledger.Issue(h.Wallet, a, "stimulus day " + Day); Credit(h.Wallet, a); total += a; }
+                        long total = 0;
+                        foreach (var t in TownsFor(e)) foreach (var f in t.families) { long a = e.Amount * f.members.Count; if (a <= 0) continue; Ledger.Issue(f.Wallet, a, "stimulus day " + Day); f.incomeToday += a; total += a; }
+                        detail = "issued " + Money(total) + " of new money (" + Money(e.Amount) + " per head)" + Where(e);
                     }
-                    detail = "issued " + Money(total) + " of new money (" + Money(e.Amount) + " per head)" + (town == null ? "" : " in " + town.Name);
                     break;
                 case "closeRoute":
-                    foreach (var r in routes)
-                        if ((r.A.Id == e.From && r.B.Id == e.To) || (r.A.Id == e.To && r.B.Id == e.From)) r.ClosedUntilDay = Day + Math.Max(1, e.Days) - 1;
-                    detail = e.From + " - " + e.To + " closed for " + Math.Max(1, e.Days) + " days";
+                    foreach (var r in routes) if ((r.A.Id == e.From && r.B.Id == e.To) || (r.A.Id == e.To && r.B.Id == e.From)) r.ClosedUntilDay = Day + days - 1;
+                    detail = e.From + " - " + e.To + " closed for " + days + " days";
                     break;
-                case "minWage":
-                    town.MinWage = e.Amount; if (town.Wage < e.Amount) town.Wage = e.Amount;
-                    detail = town.Name + " minimum wage " + Money(e.Amount) + "/h";
+                case "embargo":
+                    {
+                        int n = 0;
+                        foreach (var r in routes) if ((r.A.Nation?.Id == e.From && r.B.Nation?.Id == e.To) || (r.A.Nation?.Id == e.To && r.B.Nation?.Id == e.From)) { r.ClosedUntilDay = Day + days - 1; n++; }
+                        detail = "trade between " + e.From + " and " + e.To + " stopped for " + days + " days (" + n + " routes)";
+                    }
                     break;
-                case "wage":
-                    town.Wage = Math.Max(1, e.Amount);
-                    detail = town.Name + " wage set to " + Money(e.Amount) + "/h";
+                case "minWage": case "wage":
+                    foreach (var t in TownsFor(e)) { t.MinWage = e.Amount; foreach (var f in t.firms) if (f.WageOffer < e.Amount) f.WageOffer = e.Amount; }
+                    detail = "minimum wage " + Money(e.Amount) + "/h" + Where(e);
                     break;
                 case "publicService":
-                    town.PublicMinutesPerHead = (int)e.Amount;
-                    detail = town.Name + " public service " + e.Amount + " min/head";
+                    foreach (var t in TownsFor(e)) t.PublicMinutesPerHead = (int)e.Amount;
+                    detail = "public service " + e.Amount + " min/head" + Where(e);
+                    break;
+                case "benefit":
+                    foreach (var t in TownsFor(e)) t.UnemploymentBenefit = e.Amount;
+                    detail = "unemployment benefit " + Money(e.Amount) + "/day" + Where(e);
+                    break;
+                case "pension":
+                    foreach (var t in TownsFor(e)) t.Pension = e.Amount;
+                    detail = "pension " + Money(e.Amount) + "/day" + Where(e);
                     break;
                 case "population":
-                    foreach (var h in town.households) h.SetPopulation((int)((long)h.Population * e.Bp / 10000));
-                    detail = town.Name + " population x" + (e.Bp / 100.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "% (now " + town.Population + ")";
+                    foreach (var t in TownsFor(e))
+                    {
+                        if (e.Bp < 10000) { foreach (var f in t.families.ToArray()) foreach (var p in f.members.ToArray()) if (p.Alive && rng.Chance(10000 - e.Bp)) Die(p); }
+                        else if (e.Bp > 10000 && t.strata.Count > 0)
+                        {
+                            int add = (int)((long)t.Population * (e.Bp - 10000) / 10000);
+                            var h = t.strata[0];
+                            GenerateStratum(t, new HouseholdDefinition { Id = h.Id, Population = add, Cash = 0, SkillBp = h.SkillBp, SkillSpreadBp = h.SkillSpreadBp, TasteBp = h.TasteBp, Needs = h.Needs, Wants = h.Wants });
+                            foreach (var f in t.families) if (f.Known[0][0] == null) PrimeFamily(f);
+                        }
+                    }
+                    detail = "population x" + Pct(e.Bp) + Where(e);
                     break;
-                case "tariff":
-                    { var n = nations.Find(x => x.Id == e.Nation); n.TariffBp = e.Bp; detail = n.Name + " tariff " + e.Bp / 100.0 + "%"; }
-                    break;
-                case "borders":
-                    { var n = nations.Find(x => x.Id == e.Nation); n.OpenBorders = e.Amount != 0; detail = n.Name + (n.OpenBorders ? " opens" : " closes") + " its borders"; }
-                    break;
-                case "interestRate":
-                    { var n = nations.Find(x => x.Id == e.Nation); if (n.Bank != null) n.Bank.PolicyRateBp = e.Bp; detail = n.Name + " policy interest rate " + (e.Bp / 100.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%"; }
-                    break;
+                case "tariff": nation.TariffBp = e.Bp; detail = nation.Name + " tariff " + Pct(e.Bp); break;
+                case "borders": nation.OpenBorders = e.Amount != 0; detail = nation.Name + (nation.OpenBorders ? " opens" : " closes") + " its borders"; break;
+                case "interestRate": if (nation.Bank != null) nation.Bank.PolicyRateBp = e.Bp; detail = nation.Name + " policy interest rate " + Pct(e.Bp); break;
                 case "productivity":
-                    if (!string.IsNullOrEmpty(e.Recipe)) shocks.Add(new YieldShock { Recipe = recipes[e.Recipe], Town = town, Bp = e.Bp, UntilDay = int.MaxValue });
+                    if (!string.IsNullOrEmpty(e.Recipe)) recipes[e.Recipe].ProductivityBp = (int)((long)recipes[e.Recipe].ProductivityBp * e.Bp / 10000);
                     else techPpm = techPpm * e.Bp / 10000;
-                    detail = (string.IsNullOrEmpty(e.Recipe) ? "all production" : e.Recipe) + " output x" + (e.Bp / 100.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "% from now on" + (town == null ? "" : " in " + town.Name);
+                    detail = (string.IsNullOrEmpty(e.Recipe) ? "all production" : e.Recipe) + " output x" + Pct(e.Bp) + " from now on";
+                    break;
+                case "priceFloor": case "priceCap": case "ration":
+                    {
+                        var g = Good(e.Good);
+                        foreach (var t in TownsFor(e))
+                        {
+                            if (e.Type == "priceFloor") t.priceFloor[g.Index] = e.Amount;
+                            else if (e.Type == "priceCap") t.priceCap[g.Index] = e.Amount;
+                            else t.rationMilli[g.Index] = (int)e.Amount;
+                            foreach (var f in t.firms) if (f.Price[g.Index] > 0) { if (t.priceFloor[g.Index] > 0) f.Price[g.Index] = Math.Max(f.Price[g.Index], t.priceFloor[g.Index]); if (t.priceCap[g.Index] > 0) f.Price[g.Index] = Math.Min(f.Price[g.Index], t.priceCap[g.Index]); }
+                        }
+                        detail = e.Type == "priceFloor" ? (e.Amount > 0 ? g.Id + " sold at no less than " + Money(e.Amount) : g.Id + " price floor lifted")
+                            : e.Type == "priceCap" ? (e.Amount > 0 ? g.Id + " price capped at " + Money(e.Amount) : g.Id + " price cap lifted")
+                            : (e.Amount > 0 ? g.Id + " rationed to " + (e.Amount / 1000.0).ToString("0.###", CultureInfo.InvariantCulture) + " per person per day" : g.Id + " rationing ended");
+                        detail += Where(e);
+                    }
+                    break;
+                case "randomEvents": RandomEventsOn = e.Amount != 0; detail = "random world events " + (RandomEventsOn ? "on" : "off"); break;
+                case "discovery":
+                    foreach (var t in TownsFor(e)) if (t.resource.ContainsKey(e.Recipe)) t.resource[e.Recipe] += e.Amount;
+                    detail = e.Amount + " units of " + e.Recipe + " reserves found" + Where(e);
                     break;
                 default: throw new WorldValidationException(new[] { "Unknown event type '" + e.Type + "'." });
             }
-            EventLog.Add(new AppliedEvent { Day = Day, Type = e.Type, Label = e.Label, Detail = detail });
-            News.Add(new NewsItem { Day = Day, Kind = "event", Town = town?.Id, Nation = e.Nation, Text = (string.IsNullOrEmpty(e.Label) ? "" : e.Label + ": ") + detail + "." });
+            Logged(e.Type, e.Label, detail, town);
         }
-
-        void ApplyScheduledEvents()
+        void Spoil()
         {
-            foreach (var e in Definition.Events ?? new List<EventDefinition>()) if (e.Day == Day) ApplyEvent(e);
-            shocks.RemoveAll(s => s.UntilDay < Day);
-        }
-
-        /// <summary>Formats minor units as major currency, e.g. 123456 -> "1,234.56 cr".</summary>
-        public string Money(long minor)
-            => (minor / (decimal)Math.Max(1, Definition.Currency.MinorPerMajor)).ToString("N2", System.Globalization.CultureInfo.InvariantCulture) + " " + Definition.Currency.Symbol;
-
-        int ShockBp(Recipe r, Town t)
-        {
-            long bp = 10000;
-            foreach (var s in shocks) if (s.Recipe == r && (s.Town == null || s.Town == t)) bp = bp * s.Bp / 10000;
-            return (int)bp;
+            var spoiling = goods.Where(g => g.SpoilPerDayBp > 0).ToList();
+            if (spoiling.Count == 0) return;
+            foreach (var p in GoodsLedger.Piles)
+                foreach (var g in spoiling)
+                {
+                    long u = p[g.Index]; if (u <= 0) continue;
+                    long lost = u * g.SpoilPerDayBp / 10000;
+                    if (rng.Bp() < u * g.SpoilPerDayBp % 10000) lost++;
+                    lost = Math.Min(u, lost);
+                    if (lost <= 0) continue;
+                    GoodsLedger.Consume(p, g.Index, lost); spoiledToday[g.Index] += lost;
+                }
         }
     }
 }

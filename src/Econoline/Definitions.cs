@@ -1,15 +1,23 @@
 using System.Collections.Generic;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Econoline
 {
     // Plain data classes that mirror the world JSON. See docs/world-format.md for every field.
     // Money fields are long minor units (100 = 1 credit). Rates ending in "Bp" are basis points (10000 = 100%).
+    // RLife (v0.4): strata, firms and markets in the file are templates; the engine generates individual
+    // people, families and firms from them, and every outcome comes from those agents' decisions.
 
     /// <summary>Root of a world file.</summary>
     public sealed class WorldDefinition
     {
         public string Name { get; set; } = "Unnamed world";
         public ulong Seed { get; set; } = 1;
+        /// <summary>Optional free text: where the data came from, what the world represents.</summary>
+        public string Description { get; set; }
+        /// <summary>Calendar year of day 1 (optional, used for date labels, e.g. 1972).</summary>
+        public int StartYear { get; set; }
         public CurrencyDefinition Currency { get; set; } = new CurrencyDefinition();
         public SettingsDefinition Settings { get; set; } = new SettingsDefinition();
         public List<GoodDefinition> Goods { get; set; } = new List<GoodDefinition>();
@@ -18,12 +26,10 @@ namespace Econoline
         public List<WantDefinition> Wants { get; set; } = new List<WantDefinition>();
         /// <summary>Legacy single nation (v0.1). Prefer <see cref="Nations"/>; if set, towns without a nation join it.</summary>
         public NationDefinition Nation { get; set; }
-        /// <summary>Nations, each with its own treasury, tariff, border policy and default needs and wants.</summary>
         public List<NationDefinition> Nations { get; set; } = new List<NationDefinition>();
         public List<TownDefinition> Towns { get; set; } = new List<TownDefinition>();
         public List<RouteDefinition> Routes { get; set; } = new List<RouteDefinition>();
         public List<TraderDefinition> Traders { get; set; } = new List<TraderDefinition>();
-        /// <summary>Scheduled shocks and policy changes (optional).</summary>
         public List<EventDefinition> Events { get; set; } = new List<EventDefinition>();
     }
 
@@ -31,101 +37,159 @@ namespace Econoline
     {
         public string Name { get; set; } = "credit";
         public string Symbol { get; set; } = "cr";
-        /// <summary>Minor units per major unit (100 means money is stored in hundredths).</summary>
         public int MinorPerMajor { get; set; } = 100;
     }
 
-    /// <summary>Global tuning knobs. Every field has a sensible default.</summary>
+    /// <summary>
+    /// World settings. Only physical facts, institutions (taxes, notice periods, loan terms) and the spreads of
+    /// human traits live here; no setting says when a firm opens, grows or closes.
+    /// </summary>
     public sealed class SettingsDefinition
     {
+        // ---- time and work
         public int WorkMinutesPerDay { get; set; } = 480;
-        public int RetailMarkupBp { get; set; } = 800;
-        public int BidDiscountBp { get; set; } = 800;
-        public int HandlingFeeBp { get; set; } = 200;
-        public int TargetCoverDays { get; set; } = 4;
-        public int TargetStepBp { get; set; } = 1000;
-        public int SalesTrendDays { get; set; } = 7;
-        public int MinPriceBp { get; set; } = 3000;
-        public int MaxPriceBp { get; set; } = 40000;
-        public int PriceElasticityBp { get; set; } = 10000;
-        public int ReviewDays { get; set; } = 7;
-        public int WageStepBp { get; set; } = 200;
-        public int TargetUnemploymentBp { get; set; } = 1000;
-        public int SavingsDays { get; set; } = 5;
-        public int AlphaBp { get; set; } = 8500;
-        public int LambdaBp { get; set; } = 1000;
-        public int FirmReserveDays { get; set; } = 3;
-        public int FirmMinMarginBp { get; set; } = 0;
-        public int TillReserveDays { get; set; } = 2;
-        public int TreasuryReserveDays { get; set; } = 14;
-        public int RebateShareBp { get; set; } = 8000;
-        public int HaulMinutesPer100UnitKm { get; set; } = 20;
-        public int PriceDriftBp { get; set; } = 200;
-        public int ServicesShareBp { get; set; } = 3000;
-        public int PayoutDays { get; set; } = 1;
-        public bool PopulationDynamics { get; set; } = true;
-        public int BirthRatePerYearBp { get; set; } = 250;
-        public int DeathRatePerYearBp { get; set; } = 200;
-        public int FamineDeathPerYearBp { get; set; } = 40000;
-        public int MigrationBp { get; set; } = 150;
-        public int MigrationGapBp { get; set; } = 1500;
-        public int MobilityBp { get; set; } = 20;
-        public int MobilityThresholdBp { get; set; } = 4000;
-        public int TraderMinMarginBp { get; set; } = 500;
+        /// <summary>Real people each agent stands for (for reports and calibration; the simulation is unaffected).</summary>
+        public int PeoplePerAgent { get; set; } = 1;
+        /// <summary>Home production: what an adult with no job grows, forages or makes for the family's own table each day (null = none).</summary>
+        public SubsistenceDefinition Subsistence { get; set; }
 
-        // ---- capital (v0.3): set capitalGood to switch on equipment
-        /// <summary>Good firms buy as equipment (e.g. "tools"). Null or empty = no capital.</summary>
+        // ---- modules (all on by default; switch off for a simpler or more controlled world)
+        public bool PopulationDynamics { get; set; } = true;
+        public bool FirmDynamics { get; set; } = true;
+        public bool Migration { get; set; } = true;
+        /// <summary>Random world events (droughts, fires, epidemics, discoveries, floods).</summary>
+        public RandomEventsDefinition RandomEvents { get; set; } = new RandomEventsDefinition();
+
+        // ---- markets
+        /// <summary>Most a seller moves a price in one day (scaled by a random draw), as a share of the price.</summary>
+        public int PriceStepBp { get; set; } = 150;
+        /// <summary>Sellers each buyer knows per good; buyers buy from the cheapest known seller with stock.</summary>
+        public int KnownSellers { get; set; } = 4;
+        /// <summary>Margin a shop or trader wants over its purchase cost before it restocks.</summary>
+        public int MerchantMarginBp { get; set; } = 1500;
+        /// <summary>Daily sales value one shop worker can handle.</summary>
+        public long ShopSalesPerWorker { get; set; } = 80000;
+        public int HaulMinutesPer100UnitKm { get; set; } = 2;
+
+        // ---- labour (institutions)
+        /// <summary>Most a firm moves its wage offer in one week (scaled by a random draw).</summary>
+        public int WageStepBp { get; set; } = 150;
+        /// <summary>Share of surplus staff a firm can let go per week (notice rules).</summary>
+        public int LayoffShareBp { get; set; } = 5000;
+        /// <summary>A worker changes job only for an offer this much above their current pay.</summary>
+        public int SwitchCostBp { get; set; } = 1000;
+        /// <summary>Employers an unemployed person can apply to per day.</summary>
+        public int ApplicationsPerDay { get; set; } = 3;
+        public int SkillGrowthPerYearBp { get; set; } = 300;
+        public int SkillDecayPerYearBp { get; set; } = 500;
+
+        // ---- households
+        /// <summary>Share of income above the cost of needs that a family spends (the rest is saved).</summary>
+        public int SpendSurplusBp { get; set; } = 8500;
+        /// <summary>Share of wealth above (or below) its target a family spends down (or saves up) per month.</summary>
+        public int WealthAdjustPerMonthBp { get; set; } = 1500;
+        /// <summary>Days of spending a family keeps as cash; the rest goes to the bank.</summary>
+        public int CashBufferDays { get; set; } = 20;
+        /// <summary>Average family size used when generating families from strata (thousandths).</summary>
+        public int FamilySizeMilli { get; set; } = 2600;
+
+        // ---- firms
+        public int FirmReserveDays { get; set; } = 30;
+        public int DividendDays { get; set; } = 30;
+        /// <summary>Months of costs a founder plans as working capital.</summary>
+        public int StartupMonths { get; set; } = 2;
+
+        // ---- capital and technology
         public string CapitalGood { get; set; }
-        /// <summary>Units of equipment per worker slot for full productivity.</summary>
         public int CapitalPerWorker { get; set; } = 1;
-        /// <summary>Extra output of a fully equipped firm, in bp (5000 = +50%).</summary>
         public int CapitalBoostBp { get; set; } = 5000;
-        /// <summary>Share of equipment that wears out per year.</summary>
-        public int DepreciationPerYearBp { get; set; } = 2000;
-        /// <summary>Technology: output of every recipe grows by this much per year.</summary>
+        public int DepreciationPerYearBp { get; set; } = 1500;
+        public int StartingEquipmentBp { get; set; } = 7000;
         public int ProductivityGrowthPerYearBp { get; set; }
 
-        // ---- credit (v0.3): needs a nation with a bank
-        /// <summary>Share of a stratum's cash above its buffer that it deposits each payday at a 5% rate (scaled by the rate).</summary>
-        public int DepositShareBp { get; set; } = 3000;
-        /// <summary>Loan rate above the nation's policy rate.</summary>
+        // ---- finance
         public int LoanSpreadBp { get; set; } = 300;
-        public int LoanTermDays { get; set; } = 360;
-        /// <summary>Days a loan may go unpaid before the firm defaults and is wound up.</summary>
-        public int LoanGraceDays { get; set; } = 30;
-        /// <summary>Cash a bank keeps against deposits before it lends.</summary>
-        public int BankReserveRatioBp { get; set; } = 2000;
-        /// <summary>Expected profit must cover loan payments this many times (bp).</summary>
-        public int LoanCoverBp { get; set; } = 15000;
+        public int LoanTermDays { get; set; } = 720;
+        public int LoanGraceDays { get; set; } = 45;
+        public int BankReserveRatioBp { get; set; } = 1000;
+        /// <summary>Share of a defaulted loan the bank expects to lose.</summary>
+        public int LossGivenDefaultBp { get; set; } = 6000;
+        /// <summary>Extra yearly interest per unit of estimated default probability.</summary>
+        public int RiskPremiumBp { get; set; } = 3000;
+        /// <summary>Central bank sets the policy rate from inflation and unemployment.</summary>
+        public bool AutomaticRate { get; set; }
+        public int InflationTargetBp { get; set; } = 200;
+        public int NeutralRateBp { get; set; } = 400;
+        /// <summary>New money the central bank creates per year as a share of the money stock, remitted to the national treasury as seigniorage (logged as issued).
+        /// With AutomaticRate on it also leans against inflation: more when prices rise slower than the target, less (down to none) when faster.</summary>
+        public int MoneyGrowthPerYearBp { get; set; }
 
-        // ---- firm lifecycle (v0.3)
-        /// <summary>Firms open, grow, shrink and close on their own.</summary>
-        public bool FirmDynamics { get; set; } = true;
-        /// <summary>Margin (revenue over cost) that tempts a new firm into a market.</summary>
-        public int EntryMarginBp { get; set; } = 2500;
-        /// <summary>Stock cover (share of target) below which a market counts as short.</summary>
-        public int EntryCoverBp { get; set; } = 8000;
-        public int NewFirmWorkers { get; set; } = 10;
-        /// <summary>Share of the start-up cost the founders pay themselves; the rest is borrowed if a bank will lend.</summary>
-        public int FounderEquityBp { get; set; } = 5000;
-        public int MaxFirmsPerRecipe { get; set; } = 4;
-        /// <summary>Busy firms (share of capacity used) grow by expandStepBp each review.</summary>
-        public int ExpandUtilisationBp { get; set; } = 9000;
-        public int ShrinkUtilisationBp { get; set; } = 3000;
-        public int ExpandStepBp { get; set; } = 2000;
-        /// <summary>A private firm that loses money and sits mostly idle for this long closes.</summary>
-        public int ExitLossDays { get; set; } = 84;
-        /// <summary>Share of full equipment that the opening firms start with.</summary>
-        public int StartingEquipmentBp { get; set; } = 6000;
+        // ---- people and demography
+        public int LifeExpectancyYears { get; set; } = 72;
+        public int InfantMortalityBp { get; set; } = 200;
+        /// <summary>Children per woman over a lifetime when needs are met (x100: 250 = 2.5).</summary>
+        public int FertilityX100 { get; set; } = 250;
+        public int AdultAge { get; set; } = 18;
+        public int RetirementAge { get; set; } = 65;
+        public int SchoolStartAge { get; set; } = 6;
+        public int SchoolEndAge { get; set; } = 16;
+        public int EducationSkillPerYearBp { get; set; } = 300;
+        public int PairingPerYearBp { get; set; } = 2500;
+        public int LeaveHomePerYearBp { get; set; } = 2500;
+        public int FamineMortalityPerYearBp { get; set; } = 10000;
+        public long MovingCostPerKm { get; set; } = 40;
+
+        // ---- nature
+        public int WeatherPersistenceBp { get; set; } = 9950;
+        public int WeatherVolatilityBp { get; set; } = 120;
+
+        public TraitsDefinition Traits { get; set; } = new TraitsDefinition();
+
+        /// <summary>Fields this version no longer uses (e.g. v0.3 rule settings); the validator names them.</summary>
+        [JsonExtensionData] public Dictionary<string, JsonElement> Unused { get; set; }
+    }
+
+    /// <summary>A trait's average and how widely people differ (triangular spread of +/- spreadBp around the mean).</summary>
+    public sealed class TraitDefinition
+    {
+        public int Mean { get; set; }
+        public int SpreadBp { get; set; } = 5000;
+        public TraitDefinition() { }
+        public TraitDefinition(int mean, int spreadBp) { Mean = mean; SpreadBp = spreadBp; }
+    }
+
+    /// <summary>Human traits. Every person and firm draws its own value from each spread.</summary>
+    public sealed class TraitsDefinition
+    {
+        public TraitDefinition PatienceMonths { get; set; } = new TraitDefinition(2, 7000);
+        public TraitDefinition RiskAversionBp { get; set; } = new TraitDefinition(6000, 5000);
+        public TraitDefinition PriceSearchBp { get; set; } = new TraitDefinition(400, 8000);
+        public TraitDefinition MobilityBp { get; set; } = new TraitDefinition(10000, 8000);
+        public TraitDefinition AdaptationBp { get; set; } = new TraitDefinition(800, 6000);
+        public TraitDefinition EntrepreneurshipBp { get; set; } = new TraitDefinition(60, 9000);
+        public TraitDefinition ReservationDecayBp { get; set; } = new TraitDefinition(300, 6000);
+        public TraitDefinition JobSearchBp { get; set; } = new TraitDefinition(500, 8000);
+        public TraitDefinition InventoryDays { get; set; } = new TraitDefinition(6, 5000);
+        public TraitDefinition MarkupFloorBp { get; set; } = new TraitDefinition(500, 8000);
+        /// <summary>The most a firm marks up its normal unit cost, however short supply is (cost-plus pricing).</summary>
+        public TraitDefinition MarkupCeilingBp { get; set; } = new TraitDefinition(8000, 5000);
+    }
+
+    public sealed class RandomEventsDefinition
+    {
+        public bool Enabled { get; set; } = true;
+        public int DroughtPerYearBp { get; set; } = 1200;
+        public int FirePerYearBp { get; set; } = 2500;
+        public int EpidemicPerYearBp { get; set; } = 400;
+        public int DiscoveryPerYearBp { get; set; } = 300;
+        public int FloodPerYearBp { get; set; } = 600;
     }
 
     public sealed class GoodDefinition
     {
         public string Id { get; set; }
         public string Name { get; set; }
-        /// <summary>Price per unit when the market holds exactly its target stock.</summary>
         public long BasePrice { get; set; }
-        /// <summary>Share of stock that spoils every day (food rots, ore does not).</summary>
         public int SpoilPerDayBp { get; set; }
     }
 
@@ -134,72 +198,67 @@ namespace Econoline
         public string Id { get; set; }
         public Dictionary<string, int> Inputs { get; set; } = new Dictionary<string, int>();
         public Dictionary<string, int> Outputs { get; set; } = new Dictionary<string, int>();
-        /// <summary>Worker-minutes needed per batch.</summary>
         public int Minutes { get; set; }
-        /// <summary>Peak seasonal swing of output, in bp (0 = none). Uses a deterministic triangle wave over a 360-day year.</summary>
         public int SeasonalityBp { get; set; }
-        /// <summary>Day of year when output peaks.</summary>
         public int PeakDay { get; set; }
-        /// <summary>Random daily yield noise, +/- this many bp (seeded).</summary>
+        /// <summary>Sensitivity to the weather (bp of the weather swing; farming and fishing high, workshops 0).</summary>
         public int YieldVarianceBp { get; set; }
+        public ResourceDefinition Resource { get; set; }
     }
 
-    /// <summary>An essential good every resident consumes each day.</summary>
+    public sealed class ResourceDefinition
+    {
+        public long Capacity { get; set; }
+        public int RegrowPerDayBp { get; set; }
+    }
+
+    public sealed class SubsistenceDefinition
+    {
+        /// <summary>The good made at home (usually the staple food).</summary>
+        public string Good { get; set; }
+        /// <summary>Units per idle adult per day, in thousandths.</summary>
+        public int PerIdleAdultMilli { get; set; } = 600;
+    }
+
     public sealed class NeedDefinition
     {
         public string Good { get; set; }
-        /// <summary>Thousandths of a unit per resident per day (1000 = one unit).</summary>
         public int PerHeadMilli { get; set; }
-        /// <summary>Goods that can fill this need instead, with how many thousandths of a unit replace one unit. People switch when a substitute is at least 10% cheaper per unit of need.</summary>
         public List<SubstituteDefinition> Substitutes { get; set; }
     }
 
     public sealed class SubstituteDefinition
     {
         public string Good { get; set; }
-        /// <summary>Thousandths of a unit of this good that replace one unit of the need (1500 = 1.5 units).</summary>
         public int UnitsMilli { get; set; } = 1000;
     }
 
-    /// <summary>A discretionary good households buy from their spending envelope, split by weight.</summary>
     public sealed class WantDefinition
     {
         public string Good { get; set; }
         public int Weight { get; set; } = 1;
-        /// <summary>How the weight changes with wealth: positive for luxuries (the rich buy more), negative for staples the poor lean on. Bp of extra weight per 100% of cash per head above the town average.</summary>
         public int LuxuryBp { get; set; }
     }
 
     public sealed class NationDefinition
     {
-        /// <summary>Unique id that towns refer to (optional for the legacy single nation).</summary>
         public string Id { get; set; }
         public string Name { get; set; } = "Nation";
-        /// <summary>Tariff on goods traders bring in from another nation, as a share of the sale, paid to the selling town.</summary>
         public int TariffBp { get; set; }
-        /// <summary>Whether people may migrate to and from other nations (both sides must be open).</summary>
         public bool OpenBorders { get; set; } = true;
-        /// <summary>Default needs for this nation's towns (overrides the world list).</summary>
         public List<NeedDefinition> Needs { get; set; }
-        /// <summary>Default wants for this nation's towns (overrides the world list).</summary>
         public List<WantDefinition> Wants { get; set; }
         public long Treasury { get; set; }
-        /// <summary>Share of every town tax receipt passed up to the nation.</summary>
         public int TaxShareBp { get; set; }
-        /// <summary>Cash the nation keeps; everything above is granted to towns per head each review.</summary>
         public long Reserve { get; set; }
-        /// <summary>The nation's bank (optional): takes deposits, lends to firms.</summary>
         public BankDefinition Bank { get; set; }
     }
 
     public sealed class BankDefinition
     {
         public string Name { get; set; }
-        /// <summary>Opening capital (cash).</summary>
         public long Cash { get; set; }
-        /// <summary>Policy interest rate per year: deposits earn it, loans pay it plus the spread.</summary>
         public int PolicyRateBp { get; set; } = 500;
-        /// <summary>Who receives the bank's profit: "town:stratum", or empty for the nation's treasury.</summary>
         public string Owner { get; set; }
     }
 
@@ -207,35 +266,35 @@ namespace Econoline
     {
         public string Id { get; set; }
         public string Name { get; set; }
-        /// <summary>Opening wage per worked hour.</summary>
         public long Wage { get; set; }
         public long MinWage { get; set; }
         public int IncomeTaxBp { get; set; }
         public int SalesTaxBp { get; set; }
         public long Treasury { get; set; }
-        /// <summary>Public-service worker-minutes per resident per day (clerks, wardens, upkeep).</summary>
         public int PublicMinutesPerHead { get; set; }
+        public long UnemploymentBenefit { get; set; }
+        public long Pension { get; set; }
+        public long SchoolFee { get; set; }
+        /// <summary>Means-tested support, per head per day: tops up a family that has run out of money to this much income a head.</summary>
+        public long FamilySupport { get; set; }
+        /// <summary>Raise benefit, pension and support with local prices (default true).</summary>
+        public bool IndexBenefits { get; set; } = true;
         public MarketDefinition Market { get; set; } = new MarketDefinition();
         public List<HouseholdDefinition> Households { get; set; } = new List<HouseholdDefinition>();
         public List<FirmDefinition> Firms { get; set; } = new List<FirmDefinition>();
-        /// <summary>Nation id (optional).</summary>
         public string Nation { get; set; }
-        /// <summary>Needs for this town (overrides nation and world).</summary>
         public List<NeedDefinition> Needs { get; set; }
         public List<WantDefinition> Wants { get; set; }
-        /// <summary>Recipes new firms may be founded with here, besides those already in the town.</summary>
         public List<string> CanBuild { get; set; }
     }
 
     public sealed class MarketDefinition
     {
         public long Cash { get; set; }
-        /// <summary>Owner of the till's profits: a household id in this town, or "town".</summary>
         public string Owner { get; set; } = "town";
         public Dictionary<string, long> Stock { get; set; } = new Dictionary<string, long>();
     }
 
-    /// <summary>A household cohort: one social stratum of a town.</summary>
     public sealed class HouseholdDefinition
     {
         public string Id { get; set; }
@@ -243,9 +302,10 @@ namespace Econoline
         public int Population { get; set; }
         public int Workforce { get; set; }
         public long Cash { get; set; }
-        /// <summary>Scales this stratum's discretionary appetite (10000 = normal).</summary>
+        public int CashSpreadBp { get; set; } = 5000;
+        public int SkillBp { get; set; } = 10000;
+        public int SkillSpreadBp { get; set; } = 3000;
         public int TasteBp { get; set; } = 10000;
-        /// <summary>Needs for this stratum only (overrides town, nation and world).</summary>
         public List<NeedDefinition> Needs { get; set; }
         public List<WantDefinition> Wants { get; set; }
     }
@@ -255,10 +315,11 @@ namespace Econoline
         public string Id { get; set; }
         public string Name { get; set; }
         public string Recipe { get; set; }
+        public int Workers { get; set; }
         public int MaxWorkers { get; set; }
         public long Cash { get; set; }
-        /// <summary>A household id in this town, or "town" (profits go to the treasury).</summary>
         public string Owner { get; set; } = "town";
+        public int Count { get; set; } = 1;
     }
 
     public sealed class RouteDefinition
@@ -276,50 +337,35 @@ namespace Econoline
         public long Cash { get; set; }
         public int Capacity { get; set; }
         public int SpeedKmPerDay { get; set; } = 40;
-        /// <summary>"townId:householdId" or "townId:town".</summary>
         public string Owner { get; set; }
+        public int Count { get; set; } = 1;
     }
-}
 
-namespace Econoline
-{
-    /// <summary>
-    /// A scheduled shock or policy change, applied at the start of <see cref="Day"/>. Types:
-    /// "yield" (recipe output x bp for days; drought, blight, boom), "tax" (new income/sales tax in a town),
-    /// "stimulus" (new money issued per head to a town's households, logged), "closeRoute" (from/to blocked for days),
-    /// "minWage" (new wage floor; the wage is lifted to it), "wage" (set the wage now), "publicService" (minutes per head),
-    /// "population" (town population x bp: plague or baby boom), "tariff" (nation tariff bp), "borders" (nation open = amount 1, closed = 0), "interestRate" (nation policy rate bp), "productivity" (output x bp, permanently; optional recipe).
-    /// </summary>
+    /// <summary>A scheduled shock or policy change, applied at the start of <see cref="Day"/>. See docs/world-format.md for the types.</summary>
     public sealed class EventDefinition
     {
         public int Day { get; set; }
         public string Type { get; set; }
-        /// <summary>Optional label shown in reports.</summary>
         public string Label { get; set; }
-        /// <summary>Nation id for "tariff" and "borders".</summary>
         public string Nation { get; set; }
-        /// <summary>Town id; for "yield" and "stimulus" leave empty to mean every town.</summary>
         public string Town { get; set; }
         public string Recipe { get; set; }
+        public string Good { get; set; }
         public string From { get; set; }
         public string To { get; set; }
         public int Days { get; set; }
-        /// <summary>Multiplier in bp for "yield" (5000 = half output).</summary>
         public int Bp { get; set; } = 10000;
         public int? IncomeTaxBp { get; set; }
         public int? SalesTaxBp { get; set; }
-        /// <summary>Money per head for "stimulus"; wage per hour for "minWage"/"wage"; minutes for "publicService".</summary>
         public long Amount { get; set; }
     }
-}
 
-namespace Econoline
-{
-    /// <summary>A scenario file: a named list of events layered onto any world (see <see cref="WorldJson.ApplyScenario"/>).</summary>
     public sealed class ScenarioDefinition
     {
         public string Name { get; set; }
         public string Description { get; set; }
-        public System.Collections.Generic.List<EventDefinition> Events { get; set; } = new System.Collections.Generic.List<EventDefinition>();
+        /// <summary>Optional: turn random world events on or off for this scenario.</summary>
+        public bool? RandomEvents { get; set; }
+        public List<EventDefinition> Events { get; set; } = new List<EventDefinition>();
     }
 }

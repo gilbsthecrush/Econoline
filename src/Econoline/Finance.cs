@@ -1,0 +1,145 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Econoline
+{
+    // Banks, deposits, government transfers and the central bank.
+    public sealed partial class World
+    {
+        void Banking()
+        {
+            foreach (var b in banks)
+            {
+                foreach (var l in b.loans.ToArray())
+                {
+                    var f = l.Firm;
+                    if (!f.Open) { EndLoan(l); continue; }
+                    l.interestCarry += l.Principal * l.RateBp;
+                    long interest = l.interestCarry / 3600000; l.interestCarry -= interest * 3600000;
+                    long principal = Math.Min(l.Principal, Math.Max(1, l.Principal / Math.Max(1, l.DaysLeft)));
+                    if (f.Cash.Balance >= interest + principal)
+                    {
+                        if (interest > 0) { Ledger.Transfer(f.Cash, b.Cash, interest, "interest"); b.profitMonth += interest; f.interestToday += interest; f.CostToday += interest; }
+                        Ledger.Retire(f.Cash, principal, "loan repaid");
+                        l.Principal -= principal; l.DaysLeft = Math.Max(1, l.DaysLeft - 1); l.ArrearsDays = 0;
+                        if (l.Principal <= 0) EndLoan(l);
+                    }
+                    else
+                    {
+                        l.ArrearsDays++; l.Principal += interest;
+                        if (l.ArrearsDays > S.LoanGraceDays) CloseFirm(f, "bankrupt", "defaulted on its loan");
+                    }
+                }
+            }
+            // families move spare cash to the bank, and draw on it when short (weekly, spread over the week)
+            foreach (var t in towns)
+            {
+                var bank = t.Nation?.Bank;
+                for (int i = 0; i < t.families.Count; i++)
+                {
+                    var f = t.families[i];
+                    if ((Day + i) % 7 != 0) continue;
+                    var fb = f.bank ?? bank; if (fb == null) continue;
+                    f.bank = fb;
+                    long spend = Math.Max(f.needSpendEma + f.discretionaryToday, f.ExpectedIncome);
+                    long buffer = Math.Max(1, spend) * S.CashBufferDays;
+                    if (f.Cash > buffer * 3 / 2)
+                    {
+                        long amt = f.Cash - buffer;
+                        Ledger.Transfer(f.Wallet, fb.Cash, amt, "deposit");
+                        f.Deposit += amt; if (!fb.depositors.Contains(f)) fb.depositors.Add(f);
+                    }
+                    else if (f.Cash < buffer / 2 && f.Deposit > 0)
+                    {
+                        long want = Math.Min(f.Deposit, buffer - f.Cash);
+                        long pay = Math.Min(want, fb.Cash.Balance);
+                        if (pay < want) fb.UnpaidWithdrawalsToday += want - pay;
+                        if (pay > 0) { Ledger.Transfer(fb.Cash, f.Wallet, pay, "withdrawal"); f.Deposit -= pay; }
+                    }
+                }
+            }
+            if (Day % 30 == 0)
+                foreach (var b in banks)
+                {
+                    // deposit interest comes out of what the bank earned on its loans this month, never more
+                    long due = 0; foreach (var f in b.depositors) due += f.Deposit * b.DepositRateBp / 120000;
+                    long pool = Math.Max(0, b.profitMonth) * 8 / 10;
+                    long scaleBp = due <= 0 ? 0 : Math.Min(10000, pool * 10000 / due);
+                    foreach (var f in b.depositors) { f.depositCarry += f.Deposit * b.DepositRateBp * scaleBp / 10000; long add = f.depositCarry / 120000; f.depositCarry -= add * 120000; f.Deposit += add; b.profitMonth -= add; }
+                    b.depositors.RemoveAll(f => f.Deposit <= 0 && f.members.Count == 0);
+                    long reserveNeed = b.Deposits * S.BankReserveRatioBp / 10000 * 2;
+                    if (b.profitMonth > 0 && b.Cash.Balance > reserveNeed + b.profitMonth)
+                    {
+                        long div = b.profitMonth / 2;
+                        if (b.Owner != null && b.Owner.members.Count > 0) PayOwner(b.Cash, b.Owner, div, "bank dividend");
+                        else Ledger.Transfer(b.Cash, b.Nation.Treasury, div, "bank dividend");
+                    }
+                    b.profitMonth = 0;
+                }
+        }
+
+        int lastRunNewsDay = -999;
+        void RunWatch(Bank b)
+        {
+            if (b.UnpaidWithdrawalsToday <= 0 || Day - lastRunNewsDay < 60) return;
+            lastRunNewsDay = Day;
+            News.Add(new NewsItem { Day = Day, Kind = "bankrun", Nation = b.Nation.Id, Text = b.Name + " cannot pay all withdrawals (" + Money(b.UnpaidWithdrawalsToday) + " refused)." });
+        }
+
+        /// <summary>Monthly: a nation hands its cash above its reserve to its towns, per head.</summary>
+        void Government()
+        {
+            foreach (var n in nations)
+            {
+                long spare = n.Treasury.Balance - n.Reserve;
+                int pop = n.Population;
+                if (spare <= 0 || pop <= 0) continue;
+                foreach (var t in n.towns)
+                {
+                    long grant = spare * t.Population / pop;
+                    if (grant > 0) Ledger.Transfer(n.Treasury, t.Treasury, grant, "national grant");
+                }
+            }
+            // towns keep about four months of spending; a surplus beyond that goes back to residents as an equal payment per head
+            foreach (var t in towns)
+            {
+                long keep = t.spendEma * 120 + 1000L * t.Population;
+                long spare = t.Treasury.Balance - keep;
+                int heads = 0; foreach (var f in t.families) heads += f.members.Count;
+                if (spare <= 0 || heads == 0) continue;
+                long perHead = spare / 2 / heads; if (perHead <= 0) continue;
+                foreach (var f in t.families) if (f.members.Count > 0) { PayFamily(t.Treasury, f, perHead * f.members.Count, "tax rebate"); t.rebatesTotal += perHead * f.members.Count; }
+            }
+        }
+
+        /// <summary>Monthly: the central bank sets the rate from inflation and unemployment (if automatic) and adds reserves (if money grows).</summary>
+        void CentralBank()
+        {
+            foreach (var n in nations)
+            {
+                var b = n.Bank; if (b == null) continue;
+                if (S.AutomaticRate)
+                {
+                    long pop = 0, infl = 0, unemp = 0;
+                    foreach (var t in n.towns) { pop += t.Population; infl += (long)t.InflationBp * t.Population; unemp += (long)t.UnemploymentBp * t.Population; }
+                    if (pop > 0)
+                    {
+                        infl /= pop; unemp /= pop;
+                        long rate = S.NeutralRateBp + infl + (infl - S.InflationTargetBp) / 2 - (unemp - 500) / 2;
+                        b.PolicyRateBp = (int)Clamp(rate, 0, 2500);
+                    }
+                }
+                long growthBp = S.MoneyGrowthPerYearBp;
+                if (S.AutomaticRate && growthBp > 0) { long pi = 0, pp = 0; foreach (var t in n.towns) { pi += (long)t.InflationBp * t.Population; pp += t.Population; } if (pp > 0) growthBp = Clamp(growthBp + (S.InflationTargetBp - pi / pp) / 2, 0, 2000); }
+                if (growthBp > 0)
+                {
+                    long money = 0; foreach (var t in n.towns) { foreach (var f in t.families) money += f.Cash + f.Deposit; foreach (var f in t.firms) money += f.Cash.Balance; }
+                    long add = money * growthBp / 120000;
+                    // new money reaches the economy as seigniorage: the central bank remits it to the national treasury, which spends it through grants
+                    if (add > 0) Ledger.Issue(n.Treasury, add, "central bank seigniorage day " + Day);
+                }
+            }
+        }
+    }
+}

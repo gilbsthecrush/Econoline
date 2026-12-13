@@ -10,3 +10,4 @@ report/
 .idea/
 TestResults/
 *.nupkg
+.claude/

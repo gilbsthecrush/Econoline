@@ -32,7 +32,7 @@ namespace Econoline.Tests
         public void Needs_are_layered_world_nation_town_stratum()
         {
             var w = World.Load(TwoNations);
-            bool Needs(string town, string stratum, string good) => w.Towns.First(t => t.Id == town).Households.First(h => h.Id == stratum).Needs.Any(n => n.Key.Id == good);
+            bool Needs(string town, string stratum, string good) { var fs = w.Towns.First(t => t.Id == town).Families.Where(f => f.Class == stratum).ToList(); Assert.NotEmpty(fs); return fs.All(f => f.NeedGoods.Contains(good)); }
             Assert.True(Needs("saltmere", "labourers", "fuel"));      // nation level
             Assert.False(Needs("fairfield", "labourers", "fuel"));    // world default
             Assert.True(Needs("crossway", "proprietors", "cloth"));   // stratum level
@@ -88,7 +88,7 @@ namespace Econoline.Tests
             Assert.Null(w.Ledger.Check());
             Assert.Contains(w.History, d => d.Towns.Any(t => t.Households.Any(h => h.MigratedIn > 0)));
             Assert.Contains(w.History, d => d.Towns.Any(t => t.Households.Any(h => h.MovedUp > 0 || h.MovedDown > 0)));
-            Assert.All(w.Towns.SelectMany(t => t.Households), h => Assert.True(h.Workforce <= h.Population));
+            Assert.True(w.Towns.Sum(t => t.Workforce) <= w.Towns.Sum(t => t.Population));
             Assert.InRange(w.Towns.Sum(t => t.Population), start * 8 / 10, start * 12 / 10);
         }
 
@@ -97,9 +97,9 @@ namespace Econoline.Tests
         {
             var def = WorldJson.Load(TwoNations); def.Settings.PopulationDynamics = false;
             var w = World.FromDefinition(def);
-            var before = w.Towns.SelectMany(t => t.Households).Select(h => h.Population).ToArray();
+            var before = w.Towns.Select(t => t.Population).ToArray();
             w.Run(120);
-            Assert.Equal(before, w.Towns.SelectMany(t => t.Households).Select(h => h.Population).ToArray());
+            Assert.Equal(before, w.Towns.Select(t => t.Population).ToArray());
         }
 
         [Fact]
