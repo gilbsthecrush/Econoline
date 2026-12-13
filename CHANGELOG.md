@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.0 - 2026-12-13
+
+The economy now moves: firms are born, grow and die, money is lent and lost, and food rots.
+
+- **Firm lifecycle** (`firmDynamics`, on by default): entrepreneurs (the town's richest stratum) open firms where a good is short and profitable, from the town's existing recipes plus `towns[].canBuild`, paying part of the start-up cost and borrowing the rest. Busy firms expand, idle ones shrink, long losses close a private firm, and missed loan payments bankrupt it. Liquidation sells stock and equipment to the market at half its bid. Settings: `entryMarginBp`, `entryCoverBp`, `newFirmWorkers`, `founderEquityBp`, `maxFirmsPerRecipe`, `expandUtilisationBp`, `shrinkUtilisationBp`, `expandStepBp`, `exitLossDays`.
+- **Competition:** half of a town's demand for a good is shared by capacity, the other half goes to the cheapest producer per unit first.
+- **Capital and technology:** with `settings.capitalGood` set, firms hold equipment that raises output by up to `capitalBoostBp`, wears out (`depreciationPerYearBp`) and is bought from the market out of profit or with a loan. `productivityGrowthPerYearBp` adds steady technology growth.
+- **Banks and credit:** `nations[].bank` takes household deposits, pays savers interest, lends to creditworthy firms at the policy rate plus `loanSpreadBp`, keeps a reserve ratio, and writes off bad loans. Cheap money makes owners borrow and expand sooner; dear money makes them repay early. Refused withdrawals are reported as bank runs. Settings: `depositShareBp`, `loanSpreadBp`, `loanTermDays`, `loanGraceDays`, `bankReserveRatioBp`, `loanCoverBp`.
+- **Goods:** `goods[].spoilPerDayBp` (spoilage in markets, firm stocks and trader cargo); `needs[].substitutes` (households switch to a cheaper or available substitute); `wants[].luxuryBp` (Engel's law: the rich spend more of their envelope on luxuries).
+- **News feed:** `World.News`, `news.csv`, report headlines: new firms, growth, closures, bankruptcies, hunger and recovery, bank runs and every applied event.
+- New events: `interestRate` (a nation's policy rate) and `productivity` (a permanent output multiplier for one recipe or for everything).
+- New lessons for two-nations: *Easy money, then a squeeze* and *Industrial revolution*. *Famine* is stronger, so it still bites now that firms react.
+- Report and Studio: firm and inequality (Gini) tiles, headlines and full news, inequality and firm-count charts, a bank section per nation, firm counts per town, and a final-day firms table. New Studio levers: firm lifecycle, capital, banking, bank rate and capital per nation, spoilage, substitutes, luxury tilt.
+- CSV: new `banks.csv` and `news.csv`; workers, equipment, productivity, utilisation, debt and founding day in `firms.csv`; deposits in `households.csv`.
+- Stability: traders account for spoilage and the buyer's cash and carry unsold cargo to a better market; markets keep enough cash to restock their shelves (the richest stratum invests if the owner cannot); households budget their savings at no more than twice the base price of their needs, so a price spike does not freeze spending.
+- The two-nations sample uses all of the above: tools as equipment, a bank per nation, perishable food, fish and ale, fish as a food substitute, and new industries some towns can build.
+
+
 ## 0.2.0 - 2026-12-13
 
 - **Econoline Studio** (`econoline studio [world.json]`): a local, offline web page served from localhost. The *Levers* dropdown has a slider for every important number (global settings, nations, towns, strata, firms, goods, recipes, needs and wants, routes, traders) and a filter box. Changes re-run the simulation automatically. The *Scenarios* dropdown adds any scenario on any start day, stacked and removable. You can pin a baseline to compare runs, save `world.json`, load a world file and download the report.

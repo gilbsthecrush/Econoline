@@ -112,6 +112,20 @@ button.on{background:var(--grid)}
     ['Businesses', [
       ['firmReserveDays', 'Firm cash reserve (days of costs)', 0, 60, 1, ''], ['firmMinMarginBp', 'Firm minimum margin to produce', 0, 5000, 50, 'bp'],
       ['tillReserveDays', 'Market cash reserve (days of purchases)', 0, 30, 1, ''], ['payoutDays', 'Dividend & rebate interval (days)', 1, 30, 1, '']]],
+    ['Firms: entry, growth & exit', [
+      ['firmDynamics', 'Firms open, grow, shrink and close', 0, 1, 1, 'bool'], ['entryMarginBp', 'Profit margin that attracts a new firm', 0, 10000, 100, 'bp'],
+      ['entryCoverBp', 'Shortage needed for entry (stock vs target)', 0, 10000, 100, 'bp'], ['newFirmWorkers', 'Workers a new firm starts with', 1, 50, 1, ''],
+      ['maxFirmsPerRecipe', 'Max firms per recipe per town', 1, 12, 1, ''], ['expandUtilisationBp', 'Busy share at which firms expand', 5000, 10000, 100, 'bp'],
+      ['shrinkUtilisationBp', 'Busy share below which firms shrink', 0, 8000, 100, 'bp'], ['expandStepBp', 'Growth per step', 500, 10000, 100, 'bp'],
+      ['exitLossDays', 'Days of losses before a firm closes', 7, 365, 7, ''], ['founderEquityBp', 'Share of start-up cost the founder pays', 0, 10000, 100, 'bp']]],
+    ['Capital & technology', [
+      ['capitalBoostBp', 'Output boost from full equipment', 0, 20000, 250, 'bp'], ['capitalPerWorker', 'Equipment units per worker', 0, 5, 1, ''],
+      ['depreciationPerYearBp', 'Equipment wear per year', 0, 10000, 100, 'bp'], ['startingEquipmentBp', 'Opening equipment (share of full)', 0, 10000, 100, 'bp'],
+      ['productivityGrowthPerYearBp', 'Technology growth per year', 0, 2000, 10, 'bp']]],
+    ['Banking & credit', [
+      ['depositShareBp', 'Share of spare cash households save', 0, 10000, 100, 'bp'], ['loanSpreadBp', 'Loan rate above the policy rate', 0, 3000, 25, 'bp'],
+      ['loanTermDays', 'Loan term (days)', 30, 1440, 30, ''], ['loanGraceDays', 'Days in arrears before bankruptcy', 0, 180, 5, ''],
+      ['bankReserveRatioBp', 'Reserve ratio (share of deposits kept)', 0, 10000, 100, 'bp'], ['loanCoverBp', 'Profit cover needed for a loan', 0, 50000, 500, 'bp']]],
     ['Government', [
       ['treasuryReserveDays', 'Treasury reserve (days of payroll)', 0, 120, 1, ''], ['rebateShareBp', 'Share of surplus rebated to residents', 0, 10000, 100, 'bp']]],
     ['Trade', [
@@ -123,7 +137,7 @@ button.on{background:var(--grid)}
       ['migrationGapBp', 'Prospect gap before people migrate', 0, 10000, 100, 'bp'], ['mobilityBp', 'Social mobility speed', 0, 500, 5, 'bp'],
       ['mobilityThresholdBp', 'Wealth (share of stratum above) needed to rise', 0, 10000, 100, 'bp']]]
   ];
-  var DEFAULTS = { workMinutesPerDay: 480, retailMarkupBp: 800, bidDiscountBp: 800, handlingFeeBp: 200, targetCoverDays: 4, targetStepBp: 1000, salesTrendDays: 7, minPriceBp: 3000, maxPriceBp: 40000, priceElasticityBp: 10000, reviewDays: 7, wageStepBp: 200, targetUnemploymentBp: 1000, savingsDays: 5, alphaBp: 8500, lambdaBp: 1000, firmReserveDays: 3, firmMinMarginBp: 0, tillReserveDays: 2, treasuryReserveDays: 14, rebateShareBp: 8000, haulMinutesPer100UnitKm: 20, traderMinMarginBp: 500, priceDriftBp: 200, servicesShareBp: 3000, payoutDays: 1, populationDynamics: true, birthRatePerYearBp: 250, deathRatePerYearBp: 200, famineDeathPerYearBp: 40000, migrationBp: 150, migrationGapBp: 1500, mobilityBp: 20, mobilityThresholdBp: 4000 };
+  var DEFAULTS = { workMinutesPerDay: 480, retailMarkupBp: 800, bidDiscountBp: 800, handlingFeeBp: 200, targetCoverDays: 4, targetStepBp: 1000, salesTrendDays: 7, minPriceBp: 3000, maxPriceBp: 40000, priceElasticityBp: 10000, reviewDays: 7, wageStepBp: 200, targetUnemploymentBp: 1000, savingsDays: 5, alphaBp: 8500, lambdaBp: 1000, firmReserveDays: 3, firmMinMarginBp: 0, firmDynamics: true, entryMarginBp: 2500, entryCoverBp: 8000, newFirmWorkers: 10, maxFirmsPerRecipe: 4, expandUtilisationBp: 9000, shrinkUtilisationBp: 3000, expandStepBp: 2000, exitLossDays: 84, founderEquityBp: 5000, capitalBoostBp: 5000, capitalPerWorker: 1, depreciationPerYearBp: 2000, startingEquipmentBp: 6000, productivityGrowthPerYearBp: 0, depositShareBp: 3000, loanSpreadBp: 300, loanTermDays: 360, loanGraceDays: 30, bankReserveRatioBp: 2000, loanCoverBp: 15000, tillReserveDays: 2, treasuryReserveDays: 14, rebateShareBp: 8000, haulMinutesPer100UnitKm: 20, traderMinMarginBp: 500, priceDriftBp: 200, servicesShareBp: 3000, payoutDays: 1, populationDynamics: true, birthRatePerYearBp: 250, deathRatePerYearBp: 200, famineDeathPerYearBp: 40000, migrationBp: 150, migrationGapBp: 1500, mobilityBp: 20, mobilityThresholdBp: 4000 };
 
   function minor() { return (def && def.currency && def.currency.minorPerMajor) || 100; }
   function show(kind, v) {
@@ -184,6 +198,10 @@ button.on{background:var(--grid)}
         lever(g, 'Borders open to migrants', p.concat('openBorders'), 0, 1, 1, 'bool');
         lever(g, 'Treasury reserve (rest is granted to towns)', p.concat('reserve'), 0, moneyMax(x.n.reserve), 1000, 'money');
         lever(g, 'Opening treasury', p.concat('treasury'), 0, moneyMax(x.n.treasury), 1000, 'money');
+        if (x.n.bank) {
+          lever(g, 'Bank: policy interest rate', p.concat('bank', 'policyRateBp'), 0, 2000, 25, 'bp');
+          lever(g, 'Bank: opening capital', p.concat('bank', 'cash'), 0, moneyMax(x.n.bank.cash), 1000, 'money');
+        }
         (x.n.needs || []).forEach(function (nd, i) { lever(g, 'Need: ' + goodName(nd.good) + ' per head', p.concat('needs', i, 'perHeadMilli'), 0, 5000, 50, 'milli'); });
         (x.n.wants || []).forEach(function (w, i) { lever(g, 'Want weight: ' + goodName(w.good), p.concat('wants', i, 'weight'), 1, 20, 1, ''); });
       });
@@ -224,6 +242,8 @@ button.on{background:var(--grid)}
 
     var gg = group(tree, 'Goods (base prices)');
     def.goods.forEach(function (g, i) { lever(gg, g.name || g.id, ['goods', i, 'basePrice'], 1, countMax(g.basePrice, 100), 5, 'money'); });
+    var gsp = group(tree, 'Goods (spoilage per day)');
+    def.goods.forEach(function (g, i) { lever(gsp, g.name || g.id, ['goods', i, 'spoilPerDayBp'], 0, 2000, 10, 'bp'); });
 
     var gr = group(tree, 'Recipes (production)');
     def.recipes.forEach(function (r, i) {
@@ -237,8 +257,10 @@ button.on{background:var(--grid)}
     });
 
     var gw = group(tree, 'Needs & wants (world defaults)');
+    (def.needs || []).forEach(function (n, i) { (n.substitutes || []).forEach(function (s, si) { lever(gw, goodName(s.good) + ' per ' + goodName(n.good) + ' as a substitute (thousandths)', ['needs', i, 'substitutes', si, 'unitsMilli'], 100, 10000, 100, ''); }); });
     (def.needs || []).forEach(function (n, i) { lever(gw, 'Need: ' + goodName(n.good) + ' per head', ['needs', i, 'perHeadMilli'], 0, 5000, 50, 'milli'); });
     (def.wants || []).forEach(function (w, i) { lever(gw, 'Want weight: ' + goodName(w.good), ['wants', i, 'weight'], 1, 20, 1, ''); });
+    (def.wants || []).forEach(function (w, i) { lever(gw, 'Luxury tilt: ' + goodName(w.good) + ' (more bought by the rich if positive)', ['wants', i, 'luxuryBp'], -9000, 10000, 100, 'bp'); });
 
     if ((def.routes || []).length || (def.traders || []).length) {
       var gtr = group(tree, 'Trade');

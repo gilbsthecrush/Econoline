@@ -62,6 +62,9 @@ namespace Econoline
             if (s.BidDiscountBp < 0 || s.BidDiscountBp >= 10000) e.Add("settings.bidDiscountBp must be 0..9999.");
             if (s.RetailMarkupBp < 0 || s.HandlingFeeBp < 0) e.Add("settings: markups and fees cannot be negative.");
             if (s.PayoutDays <= 0) e.Add("settings.payoutDays must be at least 1.");
+            if (s.CapitalPerWorker < 0 || s.CapitalBoostBp < 0 || s.DepreciationPerYearBp < 0 || s.DepreciationPerYearBp > 10000 || s.StartingEquipmentBp < 0 || s.StartingEquipmentBp > 10000) e.Add("settings: capital settings must be non-negative (depreciation and starting equipment at most 10000).");
+            if (s.LoanTermDays <= 0 || s.LoanGraceDays < 0 || s.LoanSpreadBp < 0 || s.DepositShareBp < 0 || s.DepositShareBp > 10000 || s.BankReserveRatioBp < 0 || s.BankReserveRatioBp > 10000 || s.LoanCoverBp < 0) e.Add("settings: credit settings out of range (loanTermDays at least 1, shares 0..10000).");
+            if (s.NewFirmWorkers <= 0 || s.MaxFirmsPerRecipe <= 0 || s.ExpandStepBp < 0 || s.ExitLossDays <= 0 || s.FounderEquityBp < 0 || s.FounderEquityBp > 10000) e.Add("settings: firm lifecycle settings out of range (newFirmWorkers, maxFirmsPerRecipe and exitLossDays at least 1).");
             if (s.BirthRatePerYearBp < 0 || s.DeathRatePerYearBp < 0 || s.FamineDeathPerYearBp < 0 || s.MigrationBp < 0 || s.MobilityBp < 0 || s.MigrationGapBp < 0 || s.MobilityThresholdBp < 0) e.Add("settings: population, migration and mobility rates cannot be negative.");
 
             var goods = new HashSet<string>();
@@ -88,6 +91,9 @@ namespace Econoline
                 if (r.YieldVarianceBp < 0 || r.YieldVarianceBp > 9000) e.Add(p + ".yieldVarianceBp must be 0..9000.");
             }
 
+            if (!string.IsNullOrEmpty(s.CapitalGood) && d.Goods != null && !d.Goods.Exists(g => g.Id == s.CapitalGood)) e.Add("settings.capitalGood: unknown good '" + s.CapitalGood + "'.");
+            CheckNeeds(d.Needs, null, goods, "world", e);
+            foreach (var g in d.Goods ?? new List<GoodDefinition>()) if (g.SpoilPerDayBp < 0 || g.SpoilPerDayBp > 10000) e.Add("goods ('" + g.Id + "').spoilPerDayBp must be 0..10000.");
             for (int i = 0; i < (d.Needs?.Count ?? 0); i++)
             {
                 if (!goods.Contains(d.Needs[i].Good ?? "")) e.Add("needs[" + i + "]: unknown good '" + d.Needs[i].Good + "'.");
@@ -108,6 +114,7 @@ namespace Econoline
                 else if (!nationIds.Add(id)) e.Add(p + ": duplicate nation id '" + id + "'.");
                 if (n.TaxShareBp < 0 || n.TaxShareBp > 10000 || n.Treasury < 0 || n.Reserve < 0 || n.TariffBp < 0 || n.TariffBp > 50000) e.Add(p + ": taxShareBp must be 0..10000, tariffBp 0..50000, money fields non-negative.");
                 CheckNeeds(n.Needs, n.Wants, goods, p, e);
+                if (n.Bank != null && (n.Bank.Cash < 0 || n.Bank.PolicyRateBp < 0 || n.Bank.PolicyRateBp > 10000)) e.Add(p + ".bank: cash cannot be negative and policyRateBp must be 0..10000.");
             }
 
             var towns = new Dictionary<string, HashSet<string>>();
@@ -125,6 +132,7 @@ namespace Econoline
                     if (t.PublicMinutesPerHead < 0) e.Add(p + ".publicMinutesPerHead cannot be negative.");
                     if (!string.IsNullOrEmpty(t.Nation) && !nationIds.Contains(t.Nation)) e.Add(p + ".nation: unknown nation '" + t.Nation + "'.");
                     CheckNeeds(t.Needs, t.Wants, goods, p, e);
+                    foreach (var r in t.CanBuild ?? new List<string>()) if (!recipes.Contains(r ?? "")) e.Add(p + ".canBuild: unknown recipe '" + r + "'.");
                     if (t.Households == null || t.Households.Count == 0) e.Add(p + ".households: at least one household cohort is required.");
                     for (int j = 0; j < (t.Households?.Count ?? 0); j++)
                     {
@@ -184,7 +192,7 @@ namespace Econoline
             return e;
         }
 
-        static readonly string[] EventTypes = { "yield", "tax", "stimulus", "closeRoute", "minWage", "wage", "publicService", "population", "tariff", "borders" };
+        static readonly string[] EventTypes = { "yield", "tax", "stimulus", "closeRoute", "minWage", "wage", "publicService", "population", "tariff", "borders", "interestRate", "productivity" };
 
         /// <summary>Checks one event against a world definition.</summary>
         public static List<string> ValidateEvent(EventDefinition ev, WorldDefinition d, string p)
@@ -213,6 +221,15 @@ namespace Econoline
                 case "minWage": case "wage": TownOk(true); if (ev.Amount <= 0) e.Add(p + ".amount (wage per hour) must be positive."); break;
                 case "publicService": TownOk(true); if (ev.Amount < 0) e.Add(p + ".amount (minutes per head) cannot be negative."); break;
                 case "population": TownOk(true); if (ev.Bp < 0 || ev.Bp > 100000) e.Add(p + ".bp must be 0..100000."); break;
+                case "interestRate":
+                    if (AllNations(d).Find(n => (string.IsNullOrEmpty(n.Id) ? "nation" : n.Id) == ev.Nation) == null) e.Add(p + ".nation: unknown nation '" + ev.Nation + "'.");
+                    if (ev.Bp < 0 || ev.Bp > 10000) e.Add(p + ".bp (rate per year) must be 0..10000.");
+                    break;
+                case "productivity":
+                    TownOk(false);
+                    if (!string.IsNullOrEmpty(ev.Recipe) && d.Recipes.Find(r => r.Id == ev.Recipe) == null) e.Add(p + ".recipe: unknown recipe '" + ev.Recipe + "'.");
+                    if (ev.Bp <= 0 || ev.Bp > 100000) e.Add(p + ".bp must be 1..100000.");
+                    break;
                 case "tariff": case "borders":
                     if (AllNations(d).Find(n => (string.IsNullOrEmpty(n.Id) ? "nation" : n.Id) == ev.Nation) == null) e.Add(p + ".nation: unknown nation '" + ev.Nation + "'.");
                     if (ev.Type == "tariff" && (ev.Bp < 0 || ev.Bp > 50000)) e.Add(p + ".bp (tariff) must be 0..50000.");
@@ -234,6 +251,11 @@ namespace Econoline
             {
                 if (!goods.Contains(needs[i].Good ?? "")) e.Add(p + ".needs[" + i + "]: unknown good '" + needs[i].Good + "'.");
                 if (needs[i].PerHeadMilli < 0) e.Add(p + ".needs[" + i + "].perHeadMilli cannot be negative.");
+                foreach (var sub in needs[i].Substitutes ?? new List<SubstituteDefinition>())
+                {
+                    if (!goods.Contains(sub.Good ?? "")) e.Add(p + ".needs[" + i + "].substitutes: unknown good '" + sub.Good + "'.");
+                    if (sub.UnitsMilli <= 0) e.Add(p + ".needs[" + i + "].substitutes.unitsMilli must be positive.");
+                }
             }
             for (int i = 0; i < (wants?.Count ?? 0); i++)
             {

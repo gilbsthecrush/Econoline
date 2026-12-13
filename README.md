@@ -5,13 +5,15 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![.NET 8+](https://img.shields.io/badge/.NET-8%2B-512bd4.svg)
 ![C# 9](https://img.shields.io/badge/C%23-9-239120.svg)
-![Version 0.2.0](https://img.shields.io/badge/version-0.2.0-orange.svg)
+![Version 0.3.0](https://img.shields.io/badge/version-0.3.0-orange.svg)
 
 Econoline simulates nations made of towns full of people from different social strata (labourers, artisans, proprietors, or any classes you define).
 
 - They work in firms, earn wages, pay taxes, buy food and comforts from their town's market, save and spend.
+- Entrepreneurs open firms where goods are short, firms buy equipment, grow, borrow from banks, and go bust.
 - Traders carry goods between towns and pay tariffs at borders.
 - People are born and die, migrate to towns with better prospects, and rise or fall between classes.
+- Food rots, people switch to cheaper substitutes, and a news feed tells you what just happened.
 
 Every day, money flows from households to markets, on to firms, back to workers as wages, and up to governments as taxes. It comes back down as public wages, rebates and grants. Nothing is faked: no money appears or vanishes outside a logged channel, and no job exists without real work behind it.
 
@@ -44,7 +46,7 @@ Econoline comes in four parts:
 | You are... | Use Econoline to... |
 |---|---|
 | **A game developer** | Give your game a living economy: prices that respond to scarcity, towns that boom and bust, social classes with real budgets, traders that move goods, nations with borders and tariffs, and player trades that move real money. Call `world.StepDay()` from your game loop. |
-| **A student or teacher** | See economics happen instead of reading about it. Move one slider (a tax rate, a harvest, a tariff, the minimum wage) and watch inflation, unemployment, trade, migration, inequality between classes and fiscal policy play out over a simulated year. Six ready-made lessons are included. |
+| **A student or teacher** | See economics happen instead of reading about it. Move one slider (a tax rate, a harvest, a tariff, the minimum wage) and watch inflation, unemployment, trade, migration, inequality between classes and fiscal policy play out over a simulated year. Eight ready-made lessons are included. |
 | **A designer, modder or tinkerer** | Just mess around: build a famine, a gold rush, a trade war, a welfare state, or a world of your own in plain JSON. |
 | **A researcher or analyst** | Run reproducible what-if experiments with an agent-based model that conserves money and goods exactly. The same input and seed always give the same result, so runs can be compared and shared. |
 
@@ -57,6 +59,10 @@ Econoline comes in four parts:
 - **Fiscal policy:** income and sales tax, public-service jobs, rebates to residents, and national treasuries that redistribute between towns.
 - **Nations and tariffs:** each nation has its own treasury, tariff, border policy and needs (people in a cold country also need fuel). Tariffs make imports dearer and raise government revenue.
 - **Population, migration and social mobility:** births and deaths respond to hardship, people migrate towards better prospects unless borders are closed, and families rise or fall between classes as their wealth changes.
+- **Business cycles and competition:** firms open where a good is short and profitable, expand when busy, shrink when idle and close after long losses. Better-equipped firms undercut the rest and win customers.
+- **Capital and productivity:** firms buy tools as equipment that raises output and wears out, so investment is real demand. Technology can grow steadily or jump (an industrial revolution).
+- **Banks, interest and credit:** each nation can have a bank that takes deposits and lends to firms. Cut the interest rate and borrowing, investment and new firms boom; raise it and firms pay down debt, lending dries up, and weak firms go bankrupt with their loans written off.
+- **Perishable goods and substitutes:** food and fish spoil on shelves and in traders' carts; when food runs short people switch to fish; luxuries take a bigger share of a rich family's spending than a poor one's (Engel's law).
 - **Trade and comparative advantage:** traders buy where goods are cheap and sell where they are dear, but only when the price gap beats the cost of hauling and the tariff.
 - **Shocks and policy:** droughts, money printing, tariff wars, minimum wages, plagues, famines, border closures and blocked routes, scheduled on any day and compared with a normal year.
 
@@ -89,13 +95,13 @@ This dropdown has a slider for every important number. Labels turn blue when a v
 
 | Group | What you can change |
 |---|---|
-| Global settings | prices and markups, how fast prices react, wage rules, how households save and spend, business reserves, government rebates, hauling cost, birth, death, migration and mobility rates |
-| Nations | tax share, tariff, open or closed borders, reserve, needs and wants |
+| Global settings | prices and markups, how fast prices react, wage rules, how households save and spend, business reserves, firm entry, growth and exit, equipment and technology, banking and credit rules, government rebates, hauling cost, birth, death, migration and mobility rates |
+| Nations | tax share, tariff, open or closed borders, reserve, bank interest rate and capital, needs and wants |
 | Towns | wage, minimum wage, income and sales tax, public service, treasury, market cash and stock |
 | Strata (classes) | population, workforce, savings, appetite for comforts |
 | Firms | workers and cash |
-| Goods, recipes | base prices; production time, outputs, inputs, seasons, randomness |
-| Needs, wants, trade | daily needs per person, spending weights, route distances, trader capacity, speed and cash |
+| Goods, recipes | base prices and spoilage per day; production time, outputs, inputs, seasons, randomness |
+| Needs, wants, trade | daily needs per person, substitutes, spending weights, luxury tilt, route distances, trader capacity, speed and cash |
 
 **Scenarios ▾**
 
@@ -116,23 +122,27 @@ You can stack several lessons, and remove any event with **×** under *Active ev
 
 **Reading the page**
 
-- **Tiles** at the top: whether money and goods were conserved, total money, output, population, trader trips, employment and the share of essential needs met.
-- **World** charts: money, output, trade, population per nation and tariff revenue.
-- **One section per nation and town**: prices, employment, wage, cash per head and population for each class, the town treasury and unmet needs.
-- Hover over any chart to read exact values. *Final-day tables* under each town list prices, plus births, deaths, migration and mobility for each class.
+- **Tiles** at the top: whether money and goods were conserved, total money, output, population, trader trips, employment, the share of essential needs met, firms in business (opened and closed) and wealth inequality (Gini).
+- **Headlines**: the latest news (new firms, closures, bankruptcies, hunger, bank runs, policy changes), with every story one click away.
+- **World** charts: money, output, trade, population per nation, tariff revenue, inequality and the number of firms.
+- **One section per nation**: the bank's deposits and loans, and its interest rate.
+- **One section per town**: prices, employment, wage, cash per head and population for each class, the town treasury, unmet needs and the number of firms.
+- Hover over any chart to read exact values. *Final-day tables* under each town list prices, every firm (workers, equipment, how busy it is, cash, debt, founding day), and births, deaths, migration and mobility for each class.
 
 ## Lessons and scenarios
 
-A scenario is a small JSON file of scheduled events, layered on top of a world. The two-nations sample comes with six lessons, and each file explains what to watch:
+A scenario is a small JSON file of scheduled events, layered on top of a world. The two-nations sample comes with eight lessons, and each file explains what to watch:
 
 | Lesson | What happens | What to watch |
 |---|---|---|
 | **Money printing** | three handouts of new money, a month apart | total money steps up, prices and wages climb, real output barely moves |
 | **Tariff war** | the Valley raises its tariff, the Highlands retaliate, then a truce | cross-border trade falls, import prices rise, tariff revenue spikes |
 | **Minimum wage** | a high wage floor in one town, a moderate one in another | employment, labourers' income and migration in each town |
-| **Famine** | the fishing season fails and the peat bogs flood | food prices jump by half, unmet needs, deaths, migration to the Valley |
+| **Famine** | the fishing season fails and the peat bogs flood | food prices double, unmet needs, deaths, migration to the Valley |
 | **Plague** | two towns lose a third and a quarter of their people | labour becomes scarce, wages and survivors' wealth per head rise |
 | **Border closure** | the famine again, but the Valley shuts its border | people are trapped, goods still flow, more deaths than in the plain famine |
+| **Easy money, then a squeeze** | the Valley bank cuts its rate to 0.5%, then raises it to 15% | loans and new firms swell, then firms rush to repay, lending dries up |
+| **Industrial revolution** | power looms double weaving output, then steam lifts all output by a quarter | cloth gets cheaper, output rises, weavers lose jobs until demand catches up |
 
 The `three-towns` sample also has *Drought* and *Policy* (a tax rise, a minimum wage and a flooded route).
 
@@ -172,6 +182,8 @@ Then let them move one lever (for example the tariff, or the migration speed) an
 | `population` | multiplies a town's population: plague, baby boom |
 | `tariff` | sets a nation's tariff |
 | `borders` | opens or closes a nation's borders to migrants |
+| `interestRate` | sets a nation's bank policy rate |
+| `productivity` | permanently raises (or lowers) output of one recipe or of everything |
 
 All fields are in [docs/world-format.md](docs/world-format.md#events).
 
@@ -213,6 +225,10 @@ Things to know:
 - **Strata** are listed poorest first; social mobility moves people between neighbouring entries. Give them any names you like.
 - **Needs and wants are layered**: a stratum's own list, else its town's, else its nation's, else the world's. So a cold nation can need fuel, and the rich can treat fine cloth as a need.
 - **Nations** group towns. Each one takes a share of its towns' taxes, charges tariffs on goods from other nations, grants its surplus back per head, and opens or closes its borders. (A v0.1 world with a single `nation` still works.)
+- **Banks** are optional, one per nation: `"bank": { "name": "Valley Savings Bank", "cash": 800000, "policyRateBp": 500 }`.
+- **Capital** is off until you name an equipment good: `"settings": { "capitalGood": "tools" }`.
+- **Perishables and substitutes:** `{ "id": "fish", "basePrice": 260, "spoilPerDayBp": 600 }`; `{ "good": "food", "perHeadMilli": 1000, "substitutes": [ { "good": "fish", "unitsMilli": 4000 } ] }`; `{ "good": "cloth", "weight": 4, "luxuryBp": 6000 }`.
+- **New industries:** `"canBuild": [ "smoke-fish" ]` on a town lets entrepreneurs open firms for recipes the town does not have yet.
 
 Every field is documented in [docs/world-format.md](docs/world-format.md).
 
@@ -221,6 +237,7 @@ Every field is documented in [docs/world-format.md](docs/world-format.md).
 Reference the library: copy `src/Econoline` into your project, or reference the built `Econoline.dll`. Then drive it from your game loop:
 
 ```csharp
+using System.Linq;
 using Econoline;
 
 var world = World.Load("world.json");            // or World.FromJson(text)
@@ -238,6 +255,10 @@ foreach (var stratum in town.Households)
     Console.WriteLine($"{stratum.Name}: {stratum.Population} people, {world.Money(stratum.CashPerHead)} per head");
 foreach (var nation in world.Nations)
     Console.WriteLine($"{nation.Name}: tariff {nation.TariffBp / 100}%, treasury {world.Money(nation.Treasury.Balance)}");
+foreach (var bank in world.Banks)
+    Console.WriteLine(: deposits {world.Money(bank.Deposits)}, loans {world.Money(bank.LoansOutstanding)}");
+foreach (var item in world.News.Where(n => n.Day == world.Day))
+    Console.WriteLine(item.Text);                 // "Saltmere Food Works 1 went bankrupt..."
 
 // the player trades with real money and real goods
 TradeReceipt r = world.Buy("fairfield", "grain", 20, player);
@@ -246,6 +267,7 @@ world.Sell("crossway", "grain", r.Quantity, player);
 // world events from gameplay
 world.ApplyEvent(new EventDefinition { Type = "closeRoute", From = "fairfield", To = "crossway", Days = 10 });
 world.ApplyEvent(new EventDefinition { Type = "tariff", Nation = "valley", Bp = 2500 });
+world.ApplyEvent(new EventDefinition { Type = "interestRate", Nation = "valley", Bp = 200 });
 
 // for UIs and saves
 DaySnapshot snap = world.Snapshot();
@@ -258,6 +280,7 @@ Tips:
 - **Formatting money:** use `world.Money(x)`.
 - **Player wealth:** `OpenHolder` issues the starting cash. After that, the player only gains money by selling to markets, or by being paid with `world.Pay(...)` from a real account (for example a town treasury paying a quest reward).
 - **People:** population changes run every review period. Turn them off with `"populationDynamics": false` if your game manages people itself.
+- **Firms:** `town.Firms` changes as firms open and close (closed ones stay in `world.ClosedFirms`). Turn the lifecycle off with `"firmDynamics": false` if your game places businesses itself.
 - **Determinism:** the same JSON, seed and sequence of calls always give the same state. That helps with lockstep multiplayer, replays and tests.
 - **Engines:** the core is plain C# 9 that depends only on `System.Text.Json`, so it compiles in Unity and Godot.
 
@@ -285,16 +308,18 @@ dotnet tool install -g Econoline.Cli --add-source nupkg
 | `stock.csv` | market stock, target, units sold and bought |
 | `employment.csv` | employment, public-service staffing, unemployment, service minutes |
 | `wages.csv` | wage per hour per town |
-| `households.csv` | population, cash, income, spending, unmet needs, births, deaths, migration and mobility per class |
+| `households.csv` | population, cash, bank deposit, income, spending, unmet needs, births, deaths, migration and mobility per class |
 | `treasury.csv` | town treasury, taxes, public payroll, market cash |
 | `nations.csv` | national treasury, population, tariff, border policy, tariffs collected |
-| `firms.csv` | batches, output, minutes worked, revenue, cost, cash per firm |
+| `firms.csv` | batches, output, minutes worked, revenue, cost, cash, workers, equipment, productivity, how busy, debt and founding day per firm |
+| `banks.csv` | each bank's cash, deposits, loans, equity, interest rate, new lending, write-offs and defaults |
+| `news.csv` | every news story: day, kind, town, nation and text |
 | `trades.csv` | every trader purchase, sale and move |
 | `traders.csv` | trader position, cash and cargo per day |
 | `events.csv` | every event that fired and what it changed |
 | `conservation.csv` | total money against money issued, and goods checks, per day |
 
-![Econoline report for the tariff war scenario](docs/report-screenshot.png)
+![Econoline report for the easy-money scenario: headlines, firms and inequality](docs/report-screenshot.png)
 
 ## How it works
 
@@ -306,15 +331,20 @@ Each day runs in a fixed order:
 4. labour is shared out
 5. production, raw materials first
 6. traders buy, travel and sell
-7. households buy needs, then services, then wants
-8. markets update their targets
-9. dividends, rebates and grants
-10. every review period: wage review, births, deaths, migration and mobility
-11. conservation check
+7. households buy needs (or substitutes), then services, then wants
+8. perishables spoil
+9. markets update their targets
+10. banks collect interest and repayments; equipment wears out
+11. paydays: firms invest, borrow or repay, then dividends; savings deposits and withdrawals; rebates and grants
+12. every review period: wage review, firms grow, shrink, close or open, births, deaths, migration and mobility
+13. conservation check
 
 - **Markets:** each town has a merchant till that holds stock and cash. It prices goods from stock against a target that follows recent sales.
 - **Firms:** each firm runs one recipe and plans `min(demand, profit, funds, capacity, inputs)` batches. It hires from the town's workforce, buys inputs, pays wages and sells its output. Profit above a reserve goes to its owners every payday; when short, the owners top it up.
-- **Households:** each class buys its essential needs per head, keeps a savings buffer, then spends the rest on local services (real labour) and comforts.
+- **Firm lifecycle:** busy, profitable firms hire more; idle ones shed workers; long losses close a firm, and missed loan payments bankrupt it. Where a good is short and profitable, the town's richest class founds a new firm, often with a bank loan.
+- **Capital:** equipment (any good you choose) raises a firm's output by up to half and wears out, so firms keep buying it.
+- **Banks:** households deposit spare cash and draw on it when short; banks lend to creditworthy firms at the policy rate plus a spread, and write off what bankrupt firms cannot repay.
+- **Households:** each class buys its essential needs per head (switching to substitutes when cheaper or when the shelf is bare), keeps a savings buffer, then spends the rest on local services (real labour) and comforts, the rich tilting towards luxuries.
 - **Labour:** each town has one wage, reviewed from vacancies and unemployment and never below the minimum wage.
 - **Government:** towns collect income and sales tax, hire public-service workers and rebate their surplus. Nations take a tax share, charge tariffs on imports from other nations and grant their surplus to towns per head.
 - **People:** births fall and deaths rise when needs go unmet.
@@ -331,18 +361,18 @@ The details and formulas are in [docs/design.md](docs/design.md).
 
 - The **Valley Compact** has a farming town (Fairfield), a mining and smithing town (Ironridge) and a weaving trade hub (Crossway).
 - The **Highland League** has a fishing port (Saltmere) and a peat-and-wool town (Stonegate). Its people also need peat to keep warm.
-- Each town has three classes. There are 33 firms, 10 goods and 9 traders, and two border crossings with tariffs.
+- Each town has three classes. It starts with 33 firms, 10 goods (food, fish and ale spoil; tools are the equipment good) and 9 traders, two border crossings with tariffs, and a bank in each nation.
 
 A 365-day run takes about half a second:
 
 ```
 money conserved: yes   goods conserved: yes
-total money: 459,700.00   trader trips: 1212
-Fairfield      employment 100.0%   wage 7.10/h   cash/head 120.77   unmet needs 0.0%
-Ironridge      employment  81.0%   wage 8.17/h   cash/head 133.99   unmet needs 0.0%
-Crossway       employment  78.2%   wage 3.83/h   cash/head 85.40   unmet needs 0.0%
-Saltmere       employment  73.2%   wage 3.00/h   cash/head 31.50   unmet needs 0.0%
-Stonegate      employment  92.2%   wage 3.82/h   cash/head 103.18   unmet needs 0.0%
+total money: 471,700.00   trader trips: 1452
+Fairfield      employment 100.0%   wage 10.62/h   cash/head 99.75   unmet needs 0.0%
+Ironridge      employment 100.0%   wage 5.98/h   cash/head 95.80   unmet needs 0.0%
+Crossway       employment  47.4%   wage 3.00/h   cash/head 36.80   unmet needs 1.9%
+Saltmere       employment  74.8%   wage 3.00/h   cash/head 41.93   unmet needs 0.0%
+Stonegate      employment  70.9%   wage 6.89/h   cash/head 79.93   unmet needs 0.0%
 ```
 
 **`samples/three-towns`** is the smaller one-nation world: the three Valley towns on their own.
@@ -350,9 +380,9 @@ Stonegate      employment  92.2%   wage 3.82/h   cash/head 103.18   unmet needs 
 ## Project layout and contributing
 
 ```
-src/Econoline        the library: World, Ledger, markets, firms, households, traders, population, events, Report
+src/Econoline        the library: World, Ledger, markets, firms, households, traders, population, banks, events, Report
 src/Econoline.Cli    the econoline command and the Studio (a small local web server and page)
-tests/               xUnit tests: conservation, determinism, nations, population, scenarios, validation, CLI, Studio
+tests/               xUnit tests: conservation, determinism, nations, population, firms, banks, spoilage, scenarios, validation, CLI, Studio
 samples/             two-nations and three-towns, with their scenarios
 docs/                design notes and the world format reference
 ```
@@ -363,8 +393,8 @@ Build and test with `dotnet build` and `dotnet test`. Issues, ideas and pull req
 
 - **v0.1:** the conserved-money engine, markets, firms, classes, traders, events, CLI and HTML report.
 - **v0.2:** the Studio, nations, tariffs, layered needs, population, migration, social mobility, daily paydays and six lesson scenarios. See [CHANGELOG.md](CHANGELOG.md).
-- **v0.3 (planned):** credit and banks: loans, interest, savings and debt.
-- **Later:** firm entry and exit, housing, and Unity and NuGet packages.
+- **v0.3:** firm entry, growth and bankruptcy, capital and technology, banks and credit, spoilage, substitutes and luxuries, a news feed, inequality (Gini) and two new lessons.
+- **Later:** housing and land, exchange rates between nations, household borrowing, and Unity and NuGet packages.
 
 ## License
 

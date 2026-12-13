@@ -18,11 +18,13 @@ namespace Econoline
 
     public sealed class Good
     {
-        internal Good(int index, GoodDefinition d) { Index = index; Id = d.Id; Name = d.Name ?? d.Id; BasePrice = d.BasePrice; }
+        internal Good(int index, GoodDefinition d) { Index = index; Id = d.Id; Name = d.Name ?? d.Id; BasePrice = d.BasePrice; SpoilPerDayBp = d.SpoilPerDayBp; }
         public int Index { get; }
         public string Id { get; }
         public string Name { get; }
         public long BasePrice { get; }
+        /// <summary>Share of stock lost to spoilage per day, in bp.</summary>
+        public int SpoilPerDayBp { get; }
     }
 
     public sealed class Recipe
@@ -54,11 +56,11 @@ namespace Econoline
             Town = town; this.world = world; Till = till; Stock = stock; OpeningCash = openingCash;
             int n = world.Goods.Count;
             target = new long[n]; salesEmaMilli = new long[n]; soldToday = new long[n]; boughtToday = new long[n]; floor = new long[n];
-            lostToday = new long[n]; coverSumBp = new long[n]; refPrice = new long[n];
+            lostToday = new long[n]; coverSumBp = new long[n]; refPrice = new long[n]; spoilCarry = new long[n]; coverPeriodBp = new long[n];
             for (int i = 0; i < n; i++) refPrice[i] = world.Goods[i].BasePrice;
         }
         readonly World world;
-        internal readonly long[] target, salesEmaMilli, soldToday, boughtToday, floor, lostToday, coverSumBp, refPrice;
+        internal readonly long[] target, salesEmaMilli, soldToday, boughtToday, floor, lostToday, coverSumBp, refPrice, spoilCarry, coverPeriodBp;
         internal long purchasesToday, purchasesEma;
         internal Account Owner;
         internal readonly long OpeningCash;
@@ -138,9 +140,15 @@ namespace Econoline
         public long Deaths { get; internal set; }
         public long MigratedIn { get; internal set; }
         public long MigratedOut { get; internal set; }
+        /// <summary>Money this stratum holds on deposit at its nation's bank (a claim on the bank, not cash).</summary>
+        public long Deposit { get; internal set; }
+        internal long depositCarry;
         internal void SetPopulation(int p) { Population = Math.Max(0, p); Workforce = (int)((long)Population * workforceRatioBp / 10000); }
         internal long[] needCarryMilli, wantCarry;
-        internal long incomeToday, incomeEma, spentToday;
+        /// <summary>Substitutes for each need (aligned with Needs): good and thousandths of a unit per unit of need.</summary>
+        internal List<List<KeyValuePair<Good, int>>> needSubs = new List<List<KeyValuePair<Good, int>>>();
+        internal int[] wantLuxuryBp = new int[0];
+        internal long incomeToday, incomeEma, spentToday, spendEma;
         /// <summary>Essential units needed and missed today.</summary>
         public long NeedUnitsToday { get; internal set; }
         public long UnmetUnitsToday { get; internal set; }
@@ -156,11 +164,34 @@ namespace Econoline
         {
             Town = town; Id = d.Id; Name = d.Name ?? d.Id; Recipe = r; MaxWorkers = d.MaxWorkers; Cash = cash; Stock = stock; OwnerId = d.Owner;
         }
+        internal Firm(Town town, string id, string name, Recipe r, int workers, Account cash, Stockpile stock, string ownerId)
+        {
+            Town = town; Id = id; Name = name; Recipe = r; MaxWorkers = workers; Cash = cash; Stock = stock; OwnerId = ownerId;
+        }
+        /// <summary>Equipment (units of the capital good) the firm works with.</summary>
+        public Stockpile Equipment { get; internal set; }
+        public long EquipmentUnits(int capitalGood) => Equipment == null || capitalGood < 0 ? 0 : Equipment[capitalGood];
+        /// <summary>Outstanding bank loan, or null.</summary>
+        public Loan Loan { get; internal set; }
+        public long Debt => Loan == null ? 0 : Loan.Principal;
+        public int FoundedDay { get; internal set; }
+        /// <summary>Day the firm closed (0 while open) and why ("bankrupt", "losses").</summary>
+        public int ClosedDay { get; internal set; }
+        public string ClosedReason { get; internal set; }
+        public bool Open => ClosedDay == 0;
+        /// <summary>Output multiplier from equipment, in bp (10000 = none).</summary>
+        public int ProductivityBp { get; internal set; } = 10000;
+        public long InvestedTotal { get; internal set; }
+        internal long depCarry, periodBatches, periodCapacity, periodProfit, interestToday, profitEma;
+        internal int lossPeriods;
+        /// <summary>Share of capacity used over the last review period, in bp.</summary>
+        public int UtilisationBp { get; internal set; }
+        internal long[] spoilCarry;
         public Town Town { get; }
         public string Id { get; }
         public string Name { get; }
         public Recipe Recipe { get; }
-        public int MaxWorkers { get; }
+        public int MaxWorkers { get; internal set; }
         public Account Cash { get; }
         /// <summary>Unsold output waiting for market room.</summary>
         public Stockpile Stock { get; }
@@ -208,6 +239,11 @@ namespace Econoline
         public long PublicMinutesWanted => publicWanted;
         /// <summary>Unemployment over the last review period, in bp.</summary>
         public int UnemploymentBp { get; internal set; }
+        /// <summary>Firms opened and closed here since day 1.</summary>
+        public int FirmsOpened { get; internal set; }
+        public int FirmsClosed { get; internal set; }
+        /// <summary>Recipes new firms may be founded with here.</summary>
+        internal readonly List<Recipe> canBuild = new List<Recipe>();
         public long TaxToday => taxToday;
         public long PublicPayrollToday => publicPayToday;
         /// <summary>Share of the workforce's minutes employed today, in bp.</summary>
@@ -237,6 +273,7 @@ namespace Econoline
         internal long openingCash;
         internal int stuckDays;
         internal Nation cargoNation;
+        internal long[] spoilCarry;
         public bool OnRoad => DaysLeft > 0;
     }
 
@@ -299,5 +336,56 @@ namespace Econoline
         public System.Collections.Generic.IReadOnlyList<Town> Towns => towns;
         public int Population { get { int p = 0; foreach (var t in towns) p += t.Population; return p; } }
         public long TariffsCollected { get; internal set; }
+        /// <summary>The nation's bank, or null.</summary>
+        public Bank Bank { get; internal set; }
+    }
+
+    /// <summary>A nation's bank: takes deposits from households (claims, not cash) and lends its cash to firms.</summary>
+    public sealed class Bank
+    {
+        internal Bank(string name, Nation nation, Account cash, int rateBp, long capital) { Name = name; Nation = nation; Cash = cash; PolicyRateBp = rateBp; Capital = capital; }
+        public string Name { get; }
+        public Nation Nation { get; }
+        public Account Cash { get; }
+        /// <summary>Policy rate per year in bp; deposits earn it, loans pay it plus the spread.</summary>
+        public int PolicyRateBp { get; internal set; }
+        public long Capital { get; }
+        internal Account Owner;
+        internal readonly System.Collections.Generic.List<Loan> loans = new System.Collections.Generic.List<Loan>();
+        internal readonly System.Collections.Generic.List<Household> depositors = new System.Collections.Generic.List<Household>();
+        public System.Collections.Generic.IReadOnlyList<Loan> Loans => loans;
+        public long Deposits { get { long d = 0; foreach (var h in depositors) d += h.Deposit; return d; } }
+        public long LoansOutstanding { get { long d = 0; foreach (var l in loans) d += l.Principal; return d; } }
+        /// <summary>Cash plus loans minus deposits. Negative = insolvent.</summary>
+        public long Equity => Cash.Balance + LoansOutstanding - Deposits;
+        /// <summary>Total money lent since the start (top-ups included).</summary>
+        public long LoansMade { get; internal set; }
+        public long WrittenOff { get; internal set; }
+        public int Defaults { get; internal set; }
+        /// <summary>Withdrawals the bank could not pay today (a run on the bank).</summary>
+        public long UnpaidWithdrawalsToday { get; internal set; }
+        internal long lentToday, writtenOffToday;
+    }
+
+    /// <summary>A bank loan to a firm, repaid daily.</summary>
+    public sealed class Loan
+    {
+        public Firm Firm { get; internal set; }
+        public Bank Bank { get; internal set; }
+        public long Principal { get; internal set; }
+        public int RateBp { get; internal set; }
+        public int DaysLeft { get; internal set; }
+        public int ArrearsDays { get; internal set; }
+        public int StartDay { get; internal set; }
+        internal long interestCarry;
+    }
+
+    /// <summary>A notable happening, for news feeds: firms opening and closing, defaults, bank runs, famine, events.</summary>
+    public sealed class NewsItem
+    {
+        public int Day;
+        /// <summary>founded, expanded, closed, bankrupt, bankrun, famine, migration, event, price.</summary>
+        public string Kind;
+        public string Town, Nation, Text;
     }
 }

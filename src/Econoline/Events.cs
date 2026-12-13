@@ -75,9 +75,18 @@ namespace Econoline
                 case "borders":
                     { var n = nations.Find(x => x.Id == e.Nation); n.OpenBorders = e.Amount != 0; detail = n.Name + (n.OpenBorders ? " opens" : " closes") + " its borders"; }
                     break;
+                case "interestRate":
+                    { var n = nations.Find(x => x.Id == e.Nation); if (n.Bank != null) n.Bank.PolicyRateBp = e.Bp; detail = n.Name + " policy interest rate " + (e.Bp / 100.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%"; }
+                    break;
+                case "productivity":
+                    if (!string.IsNullOrEmpty(e.Recipe)) shocks.Add(new YieldShock { Recipe = recipes[e.Recipe], Town = town, Bp = e.Bp, UntilDay = int.MaxValue });
+                    else techPpm = techPpm * e.Bp / 10000;
+                    detail = (string.IsNullOrEmpty(e.Recipe) ? "all production" : e.Recipe) + " output x" + (e.Bp / 100.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "% from now on" + (town == null ? "" : " in " + town.Name);
+                    break;
                 default: throw new WorldValidationException(new[] { "Unknown event type '" + e.Type + "'." });
             }
             EventLog.Add(new AppliedEvent { Day = Day, Type = e.Type, Label = e.Label, Detail = detail });
+            News.Add(new NewsItem { Day = Day, Kind = "event", Town = town?.Id, Nation = e.Nation, Text = (string.IsNullOrEmpty(e.Label) ? "" : e.Label + ": ") + detail + "." });
         }
 
         void ApplyScheduledEvents()

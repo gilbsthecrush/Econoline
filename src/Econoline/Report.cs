@@ -29,12 +29,14 @@ namespace Econoline
             Csv(dir, "stock.csv", "day,town,good,stock,target,sold,bought", h.SelectMany(d => d.Towns.SelectMany(t => t.Goods.Select(g => L(d.Day, t.Id, g.Good, g.Stock, g.Target, g.Sold, g.Bought)))));
             Csv(dir, "employment.csv", "day,town,workforce,employment_pct,public_service_pct,unemployment_last_review_pct,service_minutes", h.SelectMany(d => d.Towns.Select(t => L(d.Day, t.Id, t.Workforce, P(t.EmploymentBp), P(t.PublicServiceBp), P(t.UnemploymentBp), t.ServiceMinutes))));
             Csv(dir, "wages.csv", "day,town,wage_per_hour", h.SelectMany(d => d.Towns.Select(t => L(d.Day, t.Id, t.Wage))));
-            Csv(dir, "households.csv", "day,town,cohort,population,workforce,cash,cash_per_head,income,spent,discretionary,need_units,unmet_units,births,deaths,migrated_in,migrated_out,moved_up,moved_down", h.SelectMany(d => d.Towns.SelectMany(t => t.Households.Select(x => L(d.Day, t.Id, x.Id, x.Population, x.Workforce, x.Cash, x.CashPerHead, x.Income, x.Spent, x.Discretionary, x.NeedUnits, x.UnmetUnits, x.Births, x.Deaths, x.MigratedIn, x.MigratedOut, x.MovedUp, x.MovedDown)))));
+            Csv(dir, "households.csv", "day,town,cohort,population,workforce,cash,cash_per_head,income,spent,discretionary,need_units,unmet_units,births,deaths,migrated_in,migrated_out,moved_up,moved_down,deposit", h.SelectMany(d => d.Towns.SelectMany(t => t.Households.Select(x => L(d.Day, t.Id, x.Id, x.Population, x.Workforce, x.Cash, x.CashPerHead, x.Income, x.Spent, x.Discretionary, x.NeedUnits, x.UnmetUnits, x.Births, x.Deaths, x.MigratedIn, x.MigratedOut, x.MovedUp, x.MovedDown, x.Deposit)))));
             Csv(dir, "treasury.csv", "day,town,nation,treasury,tax_today,public_payroll,till_cash", h.SelectMany(d => d.Towns.Select(t => L(d.Day, t.Id, t.Nation ?? "", t.Treasury, t.TaxToday, t.PublicPayroll, t.TillCash))));
             Csv(dir, "nations.csv", "day,nation,treasury,population,tariff_bp,open_borders,tariffs_collected", h.SelectMany(d => d.Nations.Select(n => L(d.Day, n.Id, n.Treasury, n.Population, n.TariffBp, n.OpenBorders, n.TariffsCollected))));
-            Csv(dir, "firms.csv", "day,firm,town,recipe,good,batches,output,minutes,revenue,cost,cash,unsold", h.SelectMany(d => d.Firms.Select(f => L(d.Day, f.Id, f.Town, f.Recipe, f.Good, f.Batches, f.Output, f.Minutes, f.Revenue, f.Cost, f.Cash, f.Unsold))));
+            Csv(dir, "firms.csv", "day,firm,town,recipe,good,batches,output,minutes,revenue,cost,cash,unsold,max_workers,equipment,productivity_bp,utilisation_bp,debt,founded_day", h.SelectMany(d => d.Firms.Select(f => L(d.Day, f.Id, f.Town, f.Recipe, f.Good, f.Batches, f.Output, f.Minutes, f.Revenue, f.Cost, f.Cash, f.Unsold, f.MaxWorkers, f.Equipment, f.ProductivityBp, f.UtilisationBp, f.Debt, f.FoundedDay))));
             Csv(dir, "trades.csv", "day,trader,action,town,destination,good,quantity,unit_price,total", world.TradeLog.Select(e => L(e.Day, e.Trader, e.Action, e.Town, e.Destination ?? "", e.Good, e.Quantity, e.UnitPrice, e.Total)));
             Csv(dir, "traders.csv", "day,trader,location,destination,days_left,cash,cargo_units", h.SelectMany(d => d.Traders.Select(x => L(d.Day, x.Id, x.Location, x.Destination ?? "", x.DaysLeft, x.Cash, x.CargoUnits))));
+            Csv(dir, "banks.csv", "day,nation,bank,cash,deposits,loans,equity,policy_rate_bp,lent_today,written_off_today,defaults,loan_count,unpaid_withdrawals", h.SelectMany(d => d.Banks.Select(b => L(d.Day, b.Nation, b.Name, b.Cash, b.Deposits, b.Loans, b.Equity, b.PolicyRateBp, b.LentToday, b.WrittenOffToday, b.Defaults, b.LoanCount, b.UnpaidWithdrawals))));
+            Csv(dir, "news.csv", "day,kind,town,nation,text", world.News.Select(n => L(n.Day, n.Kind, n.Town ?? "", n.Nation ?? "", n.Text)));
             Csv(dir, "events.csv", "day,type,label,detail", world.EventLog.Select(e => L(e.Day, e.Type, e.Label ?? "", e.Detail)));
             Csv(dir, "conservation.csv", "day,total_money,money_issued,money_ok,goods_ok,output_value,error", h.Select(d => L(d.Day, d.TotalMoney, d.MoneyIssued, d.MoneyConserved, d.GoodsConserved, d.OutputValue, d.ConservationError ?? "")));
         }
@@ -93,6 +95,9 @@ namespace Econoline
                     ["employment"] = last.Towns.Sum(t => (double)t.EmploymentBp * t.Workforce) / Math.Max(1, last.Towns.Sum(t => (double)t.Workforce)) / 100.0,
                     ["needsMet"] = need == 0 ? 100.0 : 100.0 - unmet * 100.0 / need,
                     ["hash"] = world.StateHash(),
+                    ["gini"] = Math.Round(Gini(last), 3), ["startGini"] = Math.Round(Gini(first), 3),
+                    ["firms"] = last.Towns.Sum(t => t.Firms), ["firmsOpened"] = last.Towns.Sum(t => t.FirmsOpened), ["firmsClosed"] = last.Towns.Sum(t => t.FirmsClosed),
+                    ["technology"] = last.TechnologyBp / 100.0,
                 },
                 ["world"] = new Dictionary<string, object>
                 {
@@ -100,13 +105,26 @@ namespace Econoline
                     ["output"] = h.Select(d => d.OutputValue / major).ToArray(),
                     ["trades"] = h.Select(d => (double)d.TradeLegsToday).ToArray(),
                     ["population"] = h.Select(d => d.Towns.Sum(t => t.Population)).ToArray(),
+                    ["gini"] = h.Select(d => Math.Round(Gini(d), 3)).ToArray(),
+                    ["firms"] = h.Select(d => (double)d.Towns.Sum(t => t.Firms)).ToArray(),
+                    ["spoiled"] = h.Select(d => d.Spoiled.Sum(kv => kv.Value * world.Goods.First(g => g.Id == kv.Key).BasePrice) / major).ToArray(),
+                    ["technology"] = h.Select(d => d.TechnologyBp / 100.0).ToArray(),
                 },
+                ["news"] = world.News.Select(n => new Dictionary<string, object> { ["day"] = n.Day, ["kind"] = n.Kind, ["town"] = n.Town, ["nation"] = n.Nation, ["text"] = n.Text }).ToArray(),
                 ["nations"] = world.Nations.Select((n, ni) => new Dictionary<string, object>
                 {
                     ["id"] = n.Id, ["name"] = n.Name, ["tariffBp"] = n.TariffBp, ["openBorders"] = n.OpenBorders, ["tariffsCollected"] = n.TariffsCollected / major,
                     ["treasury"] = h.Select(d => d.Nations[ni].Treasury / major).ToArray(),
                     ["tariffs"] = h.Select((d, di) => (d.Nations[ni].TariffsCollected - (di == 0 ? 0 : h[di - 1].Nations[ni].TariffsCollected)) / major).ToArray(),
                     ["population"] = h.Select(d => d.Nations[ni].Population).ToArray(),
+                    ["bank"] = n.Bank == null ? null : new Dictionary<string, object>
+                    {
+                        ["name"] = n.Bank.Name, ["writtenOff"] = n.Bank.WrittenOff / major, ["defaults"] = n.Bank.Defaults, ["lentTotal"] = n.Bank.LoansMade / major,
+                        ["deposits"] = h.Select(d => d.Banks.Where(b => b.Nation == n.Id).Sum(b => b.Deposits) / major).ToArray(),
+                        ["loans"] = h.Select(d => d.Banks.Where(b => b.Nation == n.Id).Sum(b => b.Loans) / major).ToArray(),
+                        ["cash"] = h.Select(d => d.Banks.Where(b => b.Nation == n.Id).Sum(b => b.Cash) / major).ToArray(),
+                        ["rate"] = h.Select(d => d.Banks.Where(b => b.Nation == n.Id).Select(b => b.PolicyRateBp / 100.0).DefaultIfEmpty(0).First()).ToArray(),
+                    },
                 }).ToArray(),
                 ["towns"] = world.Towns.Select((t, ti) => new Dictionary<string, object>
                 {
@@ -126,8 +144,15 @@ namespace Econoline
                     ["strataPop"] = t.Households.Select((x, hi) => h.Select(d => d.Towns[ti].Households[hi].Population).ToArray()).ToArray(),
                     ["treasury"] = h.Select(d => d.Towns[ti].Treasury / major).ToArray(),
                     ["unmet"] = h.Select(d => d.Towns[ti].NeedUnits <= 0 ? 0 : Math.Round(d.Towns[ti].UnmetUnits * 100.0 / d.Towns[ti].NeedUnits, 2)).ToArray(),
+                    ["firmCount"] = h.Select(d => (double)d.Towns[ti].Firms).ToArray(),
+                    ["productivity"] = h.Select(d => d.Towns[ti].AvgProductivityBp / 100.0).ToArray(),
                     ["final"] = new Dictionary<string, object>
                     {
+                        ["firms"] = last.Firms.Where(f => f.Town == t.Id).Select(f => new Dictionary<string, object>
+                        {
+                            ["name"] = f.Name, ["recipe"] = f.Recipe, ["good"] = f.Good, ["workers"] = f.MaxWorkers, ["equipment"] = f.Equipment, ["productivity"] = f.ProductivityBp / 100.0,
+                            ["utilisation"] = f.UtilisationBp / 100.0, ["cash"] = f.Cash / major, ["debt"] = f.Debt / major, ["founded"] = f.FoundedDay,
+                        }).ToArray(),
                         ["goods"] = last.Towns[ti].Goods.Select((x, gi) => new Dictionary<string, object> { ["name"] = world.Goods[gi].Name, ["retail"] = x.Retail / major, ["bid"] = x.Bid / major, ["stock"] = x.Stock, ["target"] = x.Target, ["sold"] = x.Sold }).ToArray(),
                         ["strata"] = last.Towns[ti].Households.Select(x => new Dictionary<string, object>
                         {
@@ -137,6 +162,16 @@ namespace Econoline
                     },
                 }).ToArray(),
             };
+        }
+
+        /// <summary>Gini coefficient of wealth per head (cash plus bank deposits) across every stratum, weighted by population: 0 = equal, 1 = one group holds everything.</summary>
+        public static double Gini(DaySnapshot d)
+        {
+            var xs = d.Towns.SelectMany(t => t.Households).Where(x => x.Population > 0).Select(x => (p: (double)x.Population, v: (double)(x.Cash + x.Deposit) / x.Population)).ToList();
+            double P = xs.Sum(x => x.p), mean = P <= 0 ? 0 : xs.Sum(x => x.p * x.v) / P;
+            if (mean <= 0) return 0;
+            double s = 0; foreach (var a in xs) foreach (var b in xs) s += a.p * b.p * Math.Abs(a.v - b.v);
+            return s / (2 * P * P * mean);
         }
 
         /// <summary>Serialises <see cref="Data"/> as JSON that is safe to embed in a script tag.</summary>

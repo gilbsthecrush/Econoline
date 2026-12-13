@@ -72,6 +72,51 @@ namespace Econoline
         public int MobilityBp { get; set; } = 20;
         public int MobilityThresholdBp { get; set; } = 4000;
         public int TraderMinMarginBp { get; set; } = 500;
+
+        // ---- capital (v0.3): set capitalGood to switch on equipment
+        /// <summary>Good firms buy as equipment (e.g. "tools"). Null or empty = no capital.</summary>
+        public string CapitalGood { get; set; }
+        /// <summary>Units of equipment per worker slot for full productivity.</summary>
+        public int CapitalPerWorker { get; set; } = 1;
+        /// <summary>Extra output of a fully equipped firm, in bp (5000 = +50%).</summary>
+        public int CapitalBoostBp { get; set; } = 5000;
+        /// <summary>Share of equipment that wears out per year.</summary>
+        public int DepreciationPerYearBp { get; set; } = 2000;
+        /// <summary>Technology: output of every recipe grows by this much per year.</summary>
+        public int ProductivityGrowthPerYearBp { get; set; }
+
+        // ---- credit (v0.3): needs a nation with a bank
+        /// <summary>Share of a stratum's cash above its buffer that it deposits each payday at a 5% rate (scaled by the rate).</summary>
+        public int DepositShareBp { get; set; } = 3000;
+        /// <summary>Loan rate above the nation's policy rate.</summary>
+        public int LoanSpreadBp { get; set; } = 300;
+        public int LoanTermDays { get; set; } = 360;
+        /// <summary>Days a loan may go unpaid before the firm defaults and is wound up.</summary>
+        public int LoanGraceDays { get; set; } = 30;
+        /// <summary>Cash a bank keeps against deposits before it lends.</summary>
+        public int BankReserveRatioBp { get; set; } = 2000;
+        /// <summary>Expected profit must cover loan payments this many times (bp).</summary>
+        public int LoanCoverBp { get; set; } = 15000;
+
+        // ---- firm lifecycle (v0.3)
+        /// <summary>Firms open, grow, shrink and close on their own.</summary>
+        public bool FirmDynamics { get; set; } = true;
+        /// <summary>Margin (revenue over cost) that tempts a new firm into a market.</summary>
+        public int EntryMarginBp { get; set; } = 2500;
+        /// <summary>Stock cover (share of target) below which a market counts as short.</summary>
+        public int EntryCoverBp { get; set; } = 8000;
+        public int NewFirmWorkers { get; set; } = 10;
+        /// <summary>Share of the start-up cost the founders pay themselves; the rest is borrowed if a bank will lend.</summary>
+        public int FounderEquityBp { get; set; } = 5000;
+        public int MaxFirmsPerRecipe { get; set; } = 4;
+        /// <summary>Busy firms (share of capacity used) grow by expandStepBp each review.</summary>
+        public int ExpandUtilisationBp { get; set; } = 9000;
+        public int ShrinkUtilisationBp { get; set; } = 3000;
+        public int ExpandStepBp { get; set; } = 2000;
+        /// <summary>A private firm that loses money and sits mostly idle for this long closes.</summary>
+        public int ExitLossDays { get; set; } = 84;
+        /// <summary>Share of full equipment that the opening firms start with.</summary>
+        public int StartingEquipmentBp { get; set; } = 6000;
     }
 
     public sealed class GoodDefinition
@@ -80,6 +125,8 @@ namespace Econoline
         public string Name { get; set; }
         /// <summary>Price per unit when the market holds exactly its target stock.</summary>
         public long BasePrice { get; set; }
+        /// <summary>Share of stock that spoils every day (food rots, ore does not).</summary>
+        public int SpoilPerDayBp { get; set; }
     }
 
     public sealed class RecipeDefinition
@@ -103,6 +150,15 @@ namespace Econoline
         public string Good { get; set; }
         /// <summary>Thousandths of a unit per resident per day (1000 = one unit).</summary>
         public int PerHeadMilli { get; set; }
+        /// <summary>Goods that can fill this need instead, with how many thousandths of a unit replace one unit. People switch when a substitute is at least 10% cheaper per unit of need.</summary>
+        public List<SubstituteDefinition> Substitutes { get; set; }
+    }
+
+    public sealed class SubstituteDefinition
+    {
+        public string Good { get; set; }
+        /// <summary>Thousandths of a unit of this good that replace one unit of the need (1500 = 1.5 units).</summary>
+        public int UnitsMilli { get; set; } = 1000;
     }
 
     /// <summary>A discretionary good households buy from their spending envelope, split by weight.</summary>
@@ -110,6 +166,8 @@ namespace Econoline
     {
         public string Good { get; set; }
         public int Weight { get; set; } = 1;
+        /// <summary>How the weight changes with wealth: positive for luxuries (the rich buy more), negative for staples the poor lean on. Bp of extra weight per 100% of cash per head above the town average.</summary>
+        public int LuxuryBp { get; set; }
     }
 
     public sealed class NationDefinition
@@ -130,6 +188,19 @@ namespace Econoline
         public int TaxShareBp { get; set; }
         /// <summary>Cash the nation keeps; everything above is granted to towns per head each review.</summary>
         public long Reserve { get; set; }
+        /// <summary>The nation's bank (optional): takes deposits, lends to firms.</summary>
+        public BankDefinition Bank { get; set; }
+    }
+
+    public sealed class BankDefinition
+    {
+        public string Name { get; set; }
+        /// <summary>Opening capital (cash).</summary>
+        public long Cash { get; set; }
+        /// <summary>Policy interest rate per year: deposits earn it, loans pay it plus the spread.</summary>
+        public int PolicyRateBp { get; set; } = 500;
+        /// <summary>Who receives the bank's profit: "town:stratum", or empty for the nation's treasury.</summary>
+        public string Owner { get; set; }
     }
 
     public sealed class TownDefinition
@@ -152,6 +223,8 @@ namespace Econoline
         /// <summary>Needs for this town (overrides nation and world).</summary>
         public List<NeedDefinition> Needs { get; set; }
         public List<WantDefinition> Wants { get; set; }
+        /// <summary>Recipes new firms may be founded with here, besides those already in the town.</summary>
+        public List<string> CanBuild { get; set; }
     }
 
     public sealed class MarketDefinition
@@ -215,7 +288,7 @@ namespace Econoline
     /// "yield" (recipe output x bp for days; drought, blight, boom), "tax" (new income/sales tax in a town),
     /// "stimulus" (new money issued per head to a town's households, logged), "closeRoute" (from/to blocked for days),
     /// "minWage" (new wage floor; the wage is lifted to it), "wage" (set the wage now), "publicService" (minutes per head),
-    /// "population" (town population x bp: plague or baby boom), "tariff" (nation tariff bp), "borders" (nation open = amount 1, closed = 0).
+    /// "population" (town population x bp: plague or baby boom), "tariff" (nation tariff bp), "borders" (nation open = amount 1, closed = 0), "interestRate" (nation policy rate bp), "productivity" (output x bp, permanently; optional recipe).
     /// </summary>
     public sealed class EventDefinition
     {

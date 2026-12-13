@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Econoline
 {
     /// <summary>What kind of party owns an account.</summary>
-    public enum AccountKind { Household, Firm, Till, Treasury, Nation, Trader, Player }
+    public enum AccountKind { Household, Firm, Till, Treasury, Nation, Trader, Player, Bank }
 
     /// <summary>A cash balance with a single owner. Balances only change through <see cref="Ledger"/>.</summary>
     public sealed class Account

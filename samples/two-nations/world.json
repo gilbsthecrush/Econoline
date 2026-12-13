@@ -1,5 +1,5 @@
 {
-  // Econoline v0.2 flagship sample: two nations, five towns, different needs per nation and stratum.
+  // Econoline flagship sample: two nations, five towns, banks, firms that come and go, different needs per nation and stratum.
   "name": "Two Nations",
   "seed": 1,
   "currency": { "name": "credit", "symbol": "cr", "minorPerMajor": 100 },
@@ -12,18 +12,21 @@
     "reviewDays": 7,
     "savingsDays": 5,
     "alphaBp": 8500,
-    "lambdaBp": 1000
+    "lambdaBp": 1000,
+    // v0.3: firms buy tools as equipment (up to +50% output), equipment wears out, technology improves slowly
+    "capitalGood": "tools",
+    "productivityGrowthPerYearBp": 150
   },
   "goods": [
-    { "id": "grain", "name": "Grain", "basePrice": 300 },
+    { "id": "grain", "name": "Grain", "basePrice": 300, "spoilPerDayBp": 30 },
     { "id": "water", "name": "Water", "basePrice": 40 },
-    { "id": "food",  "name": "Food",  "basePrice": 1050 },
-    { "id": "ale",   "name": "Ale",   "basePrice": 850 },
+    { "id": "food",  "name": "Food",  "basePrice": 1050, "spoilPerDayBp": 200 },
+    { "id": "ale",   "name": "Ale",   "basePrice": 850, "spoilPerDayBp": 50 },
     { "id": "fiber", "name": "Fiber", "basePrice": 250 },
     { "id": "cloth", "name": "Cloth", "basePrice": 2600 },
     { "id": "ore",   "name": "Ore",   "basePrice": 520 },
     { "id": "tools", "name": "Tools", "basePrice": 3300 },
-    { "id": "fish",  "name": "Fish",  "basePrice": 260 },
+    { "id": "fish",  "name": "Fish",  "basePrice": 260, "spoilPerDayBp": 600 },
     { "id": "fuel",  "name": "Peat",  "basePrice": 200 }
   ],
   "recipes": [
@@ -43,34 +46,37 @@
   ],
   // World defaults: every resident needs food and water; nations, towns and strata can override these lists.
   "needs": [
-    { "good": "food",  "perHeadMilli": 1000 },
+    { "good": "food",  "perHeadMilli": 1000, "substitutes": [ { "good": "fish", "unitsMilli": 4000 } ] },
     { "good": "water", "perHeadMilli": 3000 }
   ],
   "wants": [
-    { "good": "ale",   "weight": 4 },
-    { "good": "cloth", "weight": 4 },
-    { "good": "tools", "weight": 3 }
+    { "good": "ale",   "weight": 4, "luxuryBp": -3000 },
+    { "good": "cloth", "weight": 4, "luxuryBp": 6000 },
+    { "good": "tools", "weight": 3, "luxuryBp": 3000 }
   ],
   "nations": [
     {
       "id": "valley", "name": "Valley Compact",
       "treasury": 500000, "taxShareBp": 1500, "reserve": 300000,
       "tariffBp": 500, "openBorders": true,
+      // the nation's bank takes deposits and lends to firms at the policy rate plus a spread
+      "bank": { "name": "Valley Savings Bank", "cash": 800000, "policyRateBp": 500 },
       // Valley folk enjoy imported smoked fish as a treat.
-      "wants": [ { "good": "ale", "weight": 4 }, { "good": "cloth", "weight": 4 }, { "good": "tools", "weight": 3 }, { "good": "fish", "weight": 2 } ]
+      "wants": [ { "good": "ale", "weight": 4, "luxuryBp": -3000 }, { "good": "cloth", "weight": 4, "luxuryBp": 6000 }, { "good": "tools", "weight": 3, "luxuryBp": 3000 }, { "good": "fish", "weight": 2 } ]
     },
     {
       "id": "highland", "name": "Highland League",
       "treasury": 300000, "taxShareBp": 1000, "reserve": 200000,
       "tariffBp": 1000, "openBorders": true,
+      "bank": { "name": "Highland Trust", "cash": 400000, "policyRateBp": 600 },
       // Cold hills: everyone also burns peat every day.
-      "needs": [ { "good": "food", "perHeadMilli": 1000 }, { "good": "water", "perHeadMilli": 2500 }, { "good": "fuel", "perHeadMilli": 600 } ],
-      "wants": [ { "good": "ale", "weight": 5 }, { "good": "cloth", "weight": 3 }, { "good": "tools", "weight": 2 } ]
+      "needs": [ { "good": "food", "perHeadMilli": 1000, "substitutes": [ { "good": "fish", "unitsMilli": 4000 } ] }, { "good": "water", "perHeadMilli": 2500 }, { "good": "fuel", "perHeadMilli": 600 } ],
+      "wants": [ { "good": "ale", "weight": 5, "luxuryBp": -3000 }, { "good": "cloth", "weight": 3, "luxuryBp": 6000 }, { "good": "tools", "weight": 2, "luxuryBp": 3000 } ]
     }
   ],
   "towns": [
     {
-      "id": "fairfield", "name": "Fairfield", "nation": "valley",
+      "id": "fairfield", "name": "Fairfield", "nation": "valley", "canBuild": [ "forge-tools" ],
       "wage": 600, "minWage": 300, "incomeTaxBp": 1000, "salesTaxBp": 500,
       "treasury": 400000, "publicMinutesPerHead": 8,
       "market": {
@@ -116,7 +122,7 @@
       ]
     },
     {
-      "id": "crossway", "name": "Crossway", "nation": "valley",
+      "id": "crossway", "name": "Crossway", "nation": "valley", "canBuild": [ "smoke-fish", "brew-ale" ],
       "wage": 620, "minWage": 300, "incomeTaxBp": 1000, "salesTaxBp": 600,
       "treasury": 450000, "publicMinutesPerHead": 10,
       "market": {
@@ -128,7 +134,7 @@
         { "id": "artisans",    "name": "Weavers & Artisans",  "population": 120, "workforce": 65,  "cash": 1800000, "tasteBp": 11000 },
         { "id": "proprietors", "name": "Merchant Families",   "population": 40,  "workforce": 12,  "cash": 2600000, "tasteBp": 13000,
           // status goods: merchant families count fine cloth as a daily need
-          "needs": [ { "good": "food", "perHeadMilli": 1000 }, { "good": "water", "perHeadMilli": 3000 }, { "good": "cloth", "perHeadMilli": 100 } ] }
+          "needs": [ { "good": "food", "perHeadMilli": 1000, "substitutes": [ { "good": "fish", "unitsMilli": 4000 } ] }, { "good": "water", "perHeadMilli": 3000 }, { "good": "cloth", "perHeadMilli": 100 } ] }
       ],
       "firms": [
         { "id": "cw-weavers-row", "name": "Weavers' Row",  "recipe": "weave-cloth", "maxWorkers": 40, "cash": 400000, "owner": "artisans" },
@@ -142,7 +148,7 @@
     }
     ,
     {
-      "id": "saltmere", "name": "Saltmere", "nation": "highland",
+      "id": "saltmere", "name": "Saltmere", "nation": "highland", "canBuild": [ "weave-cloth", "cook-food" ],
       "wage": 580, "minWage": 300, "incomeTaxBp": 800, "salesTaxBp": 500,
       "treasury": 300000, "publicMinutesPerHead": 6,
       "market": {

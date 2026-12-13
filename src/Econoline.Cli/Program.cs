@@ -40,7 +40,7 @@ Defaults: --days 365, --seed from the world file, --out ./out, --port 5170.
                 case "validate": return ValidateCommand(args, output, error);
                 case "new": return NewCommand(args, output, error);
                 case "studio": return Studio.Command(args, output, error);
-                case "--version": output.WriteLine("econoline 0.2.0"); return 0;
+                case "--version": output.WriteLine("econoline 0.3.0"); return 0;
                 default: error.WriteLine("Unknown command '" + args[0] + "'.\n\n" + Usage); return 1;
             }
         }

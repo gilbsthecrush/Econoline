@@ -1,0 +1,12 @@
+{
+  // Lesson: interest rates and the credit cycle. The Valley central bank slashes its rate to 0.5%,
+  // then jerks it up to 15% a year later. Watch loans to firms swell while money is cheap,
+  // new firms open and expand, then the squeeze: firms rush to pay debt down instead of paying dividends, lending dries up,
+  // and any firm that cannot keep up its payments risks bankruptcy.
+  "name": "Easy money, then a squeeze",
+  "description": "Valley policy rate 0.5% from day 30, then 15% from day 240.",
+  "events": [
+    { "day": 30,  "type": "interestRate", "nation": "valley", "bp": 50,   "label": "Rate cut" },
+    { "day": 240, "type": "interestRate", "nation": "valley", "bp": 1500, "label": "Rate hike" }
+  ]
+}

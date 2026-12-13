@@ -9,7 +9,7 @@
     <PackageId>Econoline.Cli</PackageId>
     <RootNamespace>Econoline.Cli</RootNamespace>
     <Nullable>disable</Nullable>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Description>Command-line runner and local Studio (sliders, lesson scenarios, live charts) for the Econoline economy simulation.</Description>
   </PropertyGroup>
   <ItemGroup>

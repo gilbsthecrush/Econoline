@@ -52,6 +52,33 @@ Unmet input needs are recorded as lost demand at the till, so input prices and t
 
 Weekly, a firm keeps a reserve of `firmReserveDays` × its average daily cost and pays the rest to its owner. If it is below its reserve, its owner invests up to a quarter of the owner's own cash. Tills do the same with `tillReserveDays` of purchases.
 
+**Competition.** When several firms make the same good in a town, half of the demand is shared by capacity (loyal customers) and the other half goes to the cheapest producer per unit first, so better-equipped firms win market share.
+
+## Capital and technology
+
+With `capitalGood` set (the samples use tools), each firm holds an equipment pile. Output per batch is multiplied by `1 + capitalBoost × held / needed` (needed = `maxWorkers × capitalPerWorker`) and by the world technology level, which grows by `productivityGrowthPerYearBp` and jumps on `productivity` events. Equipment wears out at `depreciationPerYearBp` (the worn units are consumed). Each payday a firm short of equipment buys it from the till out of its surplus before paying dividends; when it is far enough short it borrows. Equipment is a real good, so investment is demand for the toolmakers.
+
+## Firm lifecycle
+
+Each review period:
+
+- **Grow:** a firm busy at least `expandUtilisationBp` of its capacity, profitable and with half its reserve in cash adds `expandStepBp` workers (up to a third of the town's workforce). If it lacks the cash it may borrow it. Cheap credit lowers the threshold, dear credit raises it.
+- **Shrink:** below `shrinkUtilisationBp` it sheds half a step.
+- **Exit:** a private firm that loses money while half idle (or sits almost idle) for `exitLossDays` closes. Liquidation sells its stock and equipment to the till at half the bid (only from cash the till can spare), repays the bank, writes off the rest of the debt and pays anything left to the owner.
+- **Entry:** for each recipe the town can build (its firms' recipes plus `canBuild`) whose good is short (till below `entryCoverBp` of target), whose existing firms are busy, and whose margin beats `entryMarginBp` (plus the credit tilt), the town's richest stratum founds a firm of `newFirmWorkers`. It pays `founderEquityBp` of the start-up cost (working capital plus equipment) and the bank lends the rest if the firm looks creditworthy. Without enough unemployment only a very profitable gap attracts a newcomer.
+
+## Banks and credit
+
+A nation may have a bank. Every payday each stratum keeps a few days of spending (at least its savings buffer) in its wallet and deposits part of the rest (more when the policy rate is high), up to about a month of spending. It withdraws when its wallet falls below half the buffer; if the bank lacks the cash, the refused withdrawal is news (a bank run). Loans run for `loanTermDays` at the policy rate plus `loanSpreadBp`. Interest accrues daily (fractions carried), principal falls due in equal parts, and `loanGraceDays` in arrears forces bankruptcy. Savers earn the policy rate on the share of deposits that is lent out. A bank lends only cash above `bankReserveRatioBp` of deposits, and only when the firm's smoothed daily profit covers its payments `loanCoverBp` times (more when rates are high). When money is cheaper than normal (8%), owners borrow for equipment first and keep profit as dividends; when it is dearer, they pay debt down early out of profit. The bank's profit above its capital goes to its owner. All of these are ledger transfers, so money stays conserved.
+
+## Goods: spoilage and substitution
+
+Goods with `spoilPerDayBp` rot in tills, firm stocks and trader cargo (worn and spoiled units are consumed and logged). Traders subtract expected spoilage on the way when pricing a load, and never haul more than the destination till can pay for. A need may list substitutes; households fill it from the cheapest acceptable good per unit of need (a substitute must be 10% cheaper to be chosen first) and switch when the shelf runs out. A want's `luxuryBp` tilts spending by wealth (Engel's law): positive goods take more of a rich stratum's envelope, negative ones more of a poor one's. Households budget their savings buffer at no more than twice the base price of their needs, so a price spike makes them buy less instead of hoarding for it.
+
+## News
+
+The world keeps a feed of what happened: firms opened, grown, closed or bankrupt, hunger and recovery, bank runs, and every applied event. It is in `World.News`, `news.csv`, the report's headlines and the Studio.
+
 ## Households
 
 Each stratum, each day:
@@ -111,14 +138,16 @@ Run each review period when `populationDynamics` is on. Integer people with frac
 3. public service: town hires and pays from its treasury
 4. firms plan batches; labour shared pro rata
 5. production by tier: buy inputs, consume, pay wages, produce, sell output to the till
-6. traders: arrive and sell; buy and depart (or reposition empty)
-7. households: needs (rationed if short; layered per stratum), then services, then wants
-8. markets: update sales trends and targets; firm cost EMAs
-9. every payoutDays: dividends or recapitalisation (firms, tills, traders), national grants, treasury rebates
-10. every reviewDays: wage review, price drift; births, deaths, migration, mobility
-11. conservation check; optional snapshot into History
+6. traders: arrive and sell (or carry unsold cargo to a better market); buy and depart (or reposition empty)
+7. households: needs (rationed if short; substitutes; layered per stratum), then services, then wants
+8. spoilage in tills, firm stocks and cargo
+9. markets: update sales trends and targets; firm cost and profit EMAs
+10. banks: interest and loan payments, arrears and bankruptcies; equipment wear; technology growth
+11. every payoutDays: firms invest, borrow or repay, then dividends or recapitalisation (firms, tills, traders); deposits and withdrawals; bank dividends; national grants, treasury rebates
+12. every reviewDays: wage review, price drift; hunger news; firm growth, shrinking, exit and entry; births, deaths, migration, mobility
+13. conservation check; optional snapshot into History
 ```
 
 ## Not modelled (yet)
 
-Credit and debt (planned for v0.3), firm entry and exit, capital and depreciation, housing, multiple currencies. The design leaves room for each: they only need new accounts and new logged transfers.
+Housing, land, multiple currencies and exchange rates, stock markets, household borrowing. The design leaves room for each: they only need new accounts and new logged transfers.

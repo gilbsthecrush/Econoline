@@ -69,6 +69,32 @@ A world is one JSON file. `//` and `/* */` comments and trailing commas are allo
 | `mobilityBp` | 20 | share of a stratum that rises or falls per review |
 | `mobilityThresholdBp` | 4000 | a stratum rises when its cash per head reaches this share of the stratum above |
 
+**Firms, capital and credit (v0.3).**
+
+| Field | Default | Meaning |
+|---|---|---|
+| `firmDynamics` | true | entrepreneurs open firms, firms grow, shrink and close |
+| `entryMarginBp` | 2500 | profit margin a recipe needs before a new firm opens (raised by dear credit) |
+| `entryCoverBp` | 8000 | the good must be short: till stock below this share of its target |
+| `newFirmWorkers` | 10 | size of a new firm |
+| `founderEquityBp` | 5000 | share of the start-up cost the founding stratum pays; a bank loan covers the rest |
+| `maxFirmsPerRecipe` | 4 | per town |
+| `expandUtilisationBp` / `shrinkUtilisationBp` | 9000 / 3000 | busy share (batches vs capacity over a review) at which a firm grows or shrinks |
+| `expandStepBp` | 2000 | growth per review (shrinking is half this) |
+| `exitLossDays` | 84 | days of losses (or near-idleness) before a private firm closes; town-owned firms never close voluntarily |
+| `capitalGood` | null | good used as equipment; leave out to switch capital off |
+| `capitalPerWorker` | 1 | equipment units a firm needs per worker for the full boost |
+| `capitalBoostBp` | 5000 | extra output with full equipment (+50%), scaled by how much it holds |
+| `depreciationPerYearBp` | 2000 | equipment wear per year |
+| `startingEquipmentBp` | 6000 | share of full equipment firms start with |
+| `productivityGrowthPerYearBp` | 0 | steady technology growth for all output |
+| `depositShareBp` | 3000 | share of spare cash households deposit per payday (scaled by the rate) |
+| `loanSpreadBp` | 300 | loan rate above the policy rate |
+| `loanTermDays` | 360 | loans repay in equal parts over this many days |
+| `loanGraceDays` | 30 | days in arrears before the bank forces bankruptcy |
+| `bankReserveRatioBp` | 2000 | share of deposits a bank keeps in cash |
+| `loanCoverBp` | 15000 | daily profit must cover loan payments this many times (more when rates are high) |
+
 **Population model.** Every review period each stratum has births and deaths (fractions carry over, so small towns still change). *Prospects* are income against the cost of the stratum's needs, minus a penalty for unmet needs. People move along open routes to the same stratum id in the neighbouring town when its prospects are clearly better; crossing into another nation needs both nations' borders open. They take their share of the stratum's cash with them (a ledger transfer, so money is conserved). Within a town, people rise to the next stratum (listed poorest first) when they are nearly as rich as it, and fall when the stratum above becomes poorer than theirs.
 
 ## goods[]
@@ -78,6 +104,7 @@ A world is one JSON file. `//` and `/* */` comments and trailing commas are allo
 | `id` | unique id, used everywhere else |
 | `name` | display name (defaults to id) |
 | `basePrice` | starting reference price per unit; must be positive |
+| `spoilPerDayBp` | share of every stock of this good (tills, firms, cargo) that rots per day; 0 = keeps |
 
 ## recipes[]
 
@@ -98,7 +125,9 @@ A world is one JSON file. `//` and `/* */` comments and trailing commas are allo
 | `needs[].good` | an essential good |
 | `needs[].perHeadMilli` | thousandths of a unit per resident per day (1000 = 1 unit) |
 | `wants[].good` | a discretionary good |
+| `needs[].substitutes` | optional `[{ "good", "unitsMilli" }]`: other goods that can fill the need, with thousandths of a unit per unit of need. Households switch when a substitute is at least 10% cheaper per unit of need, or when the need good runs out |
 | `wants[].weight` | relative share of the goods part of the envelope |
+| `wants[].luxuryBp` | Engel tilt: positive = a richer-than-average stratum spends more of its envelope on it, negative = a staple of the poor |
 
 Needs and wants are **layered**: a stratum uses its own `needs`/`wants` if given, else its town's, else its nation's, else the world's. A list replaces the one above it (it is not merged), so repeat the goods you want to keep.
 
@@ -114,6 +143,7 @@ Needs and wants are **layered**: a stratum uses its own `needs`/`wants` if given
 | `tariffBp` | duty on goods a trader bought in another nation and sells here, paid to the selling town's treasury (0..50000) |
 | `openBorders` | true: people may migrate in and out (both sides must be open) |
 | `needs`, `wants` | defaults for every town in this nation |
+| `bank` | optional `{ "name", "cash", "policyRateBp", "owner" }`: the nation's bank. It takes household deposits, lends to firms at the policy rate plus `loanSpreadBp`, pays savers interest and its profit to `owner` (`"town:stratum"`, default the nation treasury) |
 
 A town with no `nation` belongs to no nation (no national tax share, grants or tariffs). The v0.1 single `nation` object still works: its id is `"nation"` and every town without a `nation` field joins it.
 
@@ -133,6 +163,7 @@ A town with no `nation` belongs to no nation (no national tax share, grants or t
 | `market` | the town's merchant till, see below |
 | `households` | at least one stratum, see below |
 | `firms` | producers, see below |
+| `canBuild` | extra recipe ids entrepreneurs may open firms for here (recipes of existing firms are always allowed) |
 
 ### towns[].market
 
@@ -199,5 +230,7 @@ Applied at the start of `day`. Also usable in a separate scenario file (`{ "name
 | `population` | `town`, `bp` | multiply every stratum's population by `bp`/10000 (plague, famine, baby boom); wallets stay with the survivors |
 | `tariff` | `nation`, `bp` | set the nation's tariff |
 | `borders` | `nation`, `amount` | `0` closes the nation's borders to migration, `1` opens them |
+| `interestRate` | `nation`, `bp` | set the nation's bank policy rate (bp per year) |
+| `productivity` | `bp`, optional `recipe`, optional `town` | permanent output multiplier `bp`/10000: for one recipe, or for all production |
 
-Every event may have a `label`, shown as a marker on the report's charts.
+Every event may have a `label`, shown as a marker on the report's charts. Applied events also appear in the news feed.
