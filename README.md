@@ -7,7 +7,7 @@
 ![C# 9](https://img.shields.io/badge/C%23-9-239120.svg)
 ![Version 0.4 RLife](https://img.shields.io/badge/version-0.4%20RLife-orange.svg)
 
-> **Status:** v0.4, called **RLife**, is in development on the `rlife` branch. The engine runs, conserves money and goods exactly and passes its tests. Its results are still being checked against history, so treat them as work in progress (see [How close is it to reality?](#how-close-is-it-to-reality)). The last stable release is v0.3.0, which has a simpler stratum-based engine.
+> **Status:** this is v0.4, called **RLife**. The engine runs, conserves money and goods exactly and passes its tests. Its results are still being checked against history, so treat them as work in progress (see [How close is it to reality?](#how-close-is-it-to-reality)). The previous release, v0.3.0, had a simpler stratum-based engine.
 
 ## Contents
 
@@ -124,7 +124,6 @@ You need the [.NET 8 SDK or newer](https://dotnet.microsoft.com/download) (Windo
 ```bash
 git clone https://github.com/gilbsthecrush/Econoline.git
 cd Econoline
-git checkout rlife
 dotnet run --project src/Econoline.Cli -- studio
 ```
 

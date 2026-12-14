@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased: 0.4 (RLife, in development on the `rlife` branch)
+## 0.4.0 (RLife) - 2026-12-13
 
 An agent-based rewrite: individual people, families, firms, banks and carriers. See [docs/rlife-design.md](docs/rlife-design.md).
 
