@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Nations and towns from a population.** The Studio's new *Nations & towns* dropdown adds a town to a nation, or a whole nation of several towns, from nothing but populations. `WorldGenerator` scales the closest town in size: classes, workforce share, savings a head, firms per head, market stock, treasury and carriers; it adds roads to nearby towns, a sea lane for a port, and the nation's bank and army. Removing a town or nation also removes its routes, carriers and events, and moves an army base or bank owner that pointed there. The Studio serves it at `POST /api/edit`.
+- **Studio:** a *Number of firms* lever for each firm template.
+
 ## 0.5.0 - 2026-12-13
 
 War, built from parts that each work on their own. See [docs/war-design.md](docs/war-design.md).

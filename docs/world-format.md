@@ -199,6 +199,8 @@ Needs and wants are **layered**: a stratum uses its own `needs`/`wants` if given
 
 A town with no `nation` belongs to no nation (no national tax share, grants or tariffs). The v0.1 single `nation` object still works: its id is `"nation"` and every town without a `nation` field joins it.
 
+You rarely need to write a town by hand: the Studio's **Nations & towns** dropdown (and `WorldGenerator` in C#) adds a town or a nation from a population alone, as a scaled copy of the closest town in size, with its roads, carriers and bank, and removes one together with every route, carrier and event that refers to it.
+
 ## towns[]
 
 | Field | Meaning |

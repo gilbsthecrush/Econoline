@@ -17,5 +17,6 @@
   <ItemGroup>
     <None Include="..\..\samples\riverland\world.json" Link="riverland.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="worlds\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\samples\**\world.json" Link="samples\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -57,6 +57,7 @@ namespace Econoline.Cli
                 else if (req.HttpMethod == "GET" && path == "/api/samples") Send(res, 200, "application/json", JsonSerializer.Serialize(Samples()));
                 else if (req.HttpMethod == "GET" && path == "/api/scenarios") Send(res, 200, "application/json", JsonSerializer.Serialize(Scenarios(), WorldJson.Options));
                 else if (req.HttpMethod == "POST" && path == "/api/parse") Send(res, 200, "application/json", WorldJson.Serialize(WorldJson.Parse(Body(req))));
+                else if (req.HttpMethod == "POST" && path == "/api/edit") Send(res, 200, "application/json", WorldJson.Serialize(Edit(JsonSerializer.Deserialize<EditRequest>(Body(req), WorldJson.Options))));
                 else if (req.HttpMethod == "POST" && (path == "/api/run" || path == "/api/report"))
                 {
                     var run = JsonSerializer.Deserialize<RunRequest>(Body(req), WorldJson.Options);
@@ -81,6 +82,36 @@ namespace Econoline.Cli
             public WorldDefinition World { get; set; }
             public int Days { get; set; } = 365;
             public ulong? Seed { get; set; }
+        }
+
+        /// <summary>A change to the world's shape: add or remove a town or a nation. The generator fills in the rest.</summary>
+        public sealed class EditRequest
+        {
+            public WorldDefinition World { get; set; }
+            /// <summary>addTown, addNation, removeTown or removeNation.</summary>
+            public string Op { get; set; }
+            public string Nation { get; set; }
+            public string Town { get; set; }
+            public string Name { get; set; }
+            public int Population { get; set; }
+            public string Template { get; set; }
+            public List<WorldGenerator.TownSpec> Towns { get; set; }
+        }
+
+        public static WorldDefinition Edit(EditRequest q)
+        {
+            if (q?.World == null) throw new ArgumentException("No world given.");
+            var d = q.World;
+            switch (q.Op)
+            {
+                case "addTown": WorldGenerator.AddTown(d, q.Nation, q.Population, q.Name, q.Template); break;
+                case "addNation": WorldGenerator.AddNation(d, q.Name, q.Towns, q.Template); break;
+                case "removeTown": WorldGenerator.RemoveTown(d, q.Town); break;
+                case "removeNation": WorldGenerator.RemoveNation(d, q.Nation); break;
+                default: throw new ArgumentException("op must be addTown, addNation, removeTown or removeNation.");
+            }
+            WorldGenerator.Check(d);
+            return d;
         }
 
         static string Body(HttpListenerRequest req) { using (var r = new StreamReader(req.InputStream, Encoding.UTF8)) return r.ReadToEnd(); }

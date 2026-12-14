@@ -43,7 +43,7 @@ The goals:
 Econoline comes in four parts:
 
 - **A C# library**: no dependencies beyond `System.Text.Json`, targets `net8.0`, plain C# 9, so it also runs in Unity, Godot, MonoGame or on a server.
-- **Econoline Studio**: a page in your browser with a slider for every lever, scenarios you can add on any day, and charts that compare whole nations. It runs on your own computer and needs no internet.
+- **Econoline Studio**: a page in your browser with a slider for every lever, scenarios you can add on any day, nations and towns you can add or remove by population alone, and charts that compare whole nations. It runs on your own computer and needs no internet.
 - **A command-line tool**: runs a world and writes CSVs.
 - **A self-contained HTML report** of every run, which works offline.
 
@@ -167,9 +167,19 @@ This dropdown has a slider for every important number. Labels turn blue when a v
 | Nations | tax share, tariff, borders, bank interest rate and capital, needs and wants |
 | Towns | wage, minimum wage, taxes, benefits, pensions, public service, treasury, opening prices and stock |
 | Strata (classes) | the templates people are generated from: population, workforce, savings, skill, appetite for comforts |
-| Firms | workers and cash |
+| Firms | number of firms, workers and cash |
 | Goods, recipes | base prices and spoilage; production time, outputs, inputs, build time, deposits, seasons, randomness |
 | Needs, wants, trade | daily needs per person, substitutes, spending weights, luxury tilt, route distances, carrier capacity, speed and cash |
+
+**Nations & towns ▾**
+
+This dropdown changes how many nations and towns the world has. Each nation is listed with its towns, their population and their number of firms.
+
+- **Add town**: type a population (at least 100) and, if you like, a name. The Studio copies the nation's town closest in size and scales it: the classes keep their shares of people, workers and savings a head, and the firms, opening market stock and treasury grow with the population. Wage and policies are copied as they are. The new town gets roads to the nation's two largest towns, its own carriers and, if it copied a port, the same sea lane.
+- **Add a nation**: give a name and the towns' populations, separated by commas (`Westport=8000, 3000`). The nation copies the tax share, tariff, borders, bank rate and army of the nation chosen under **Copy policies from**. Its treasury, reserve and bank capital scale with its population. Its first town is joined by road to the largest town elsewhere.
+- **×** removes a town or a nation, with its roads, carriers and the events aimed at it. An army based there moves to its nation's first town, and a bank owned from there passes to the nation's largest town. A nation that loses its last town goes too.
+
+Everything that was filled in can then be changed under **Levers**. **Save world.json** keeps the new shape. From C#, `WorldGenerator.AddTown`, `AddNation`, `RemoveTown` and `RemoveNation` do the same.
 
 **Scenarios ▾**
 
@@ -429,7 +439,7 @@ What RLife leaves out today, and why it matters:
 ```
 src/Econoline        the library: World, Ledger, people and families, firms, trade, banks, government, war, events, Report
 src/Econoline.Cli    the econoline command and the Studio (a small local web server and page)
-tests/               xUnit tests: conservation, determinism, labour and firms, oil and transport, banks, scenarios, validation, CLI, Studio
+tests/               xUnit tests: conservation, determinism, labour and firms, oil and transport, banks, war, the world generator, scenarios, validation, CLI, Studio
 samples/             oil-shock-1973, five-nations, riverland and border-war; two-nations and three-towns (v0.3)
 docs/                the RLife and war designs, the world format reference and the v0.3 design
 ```

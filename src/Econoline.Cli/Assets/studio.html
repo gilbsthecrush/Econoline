@@ -44,6 +44,12 @@ button.on{background:var(--grid)}
 #compare table td,#compare table th{font-size:12px;padding:5px 8px}
 .up{color:var(--good)}.down{color:var(--bad)}
 .menu button{display:block;width:100%;text-align:left;margin:4px 0}
+.nat{border:1px solid var(--grid);border-radius:10px;padding:8px 10px;margin:8px 0}
+.nat .head,.nat .town{display:flex;align-items:center;gap:8px;font-size:13px;padding:2px 0}
+.nat .head b{flex:1}.nat .town span{flex:1}.nat .town .num{flex:0;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.nat button.x{padding:1px 7px;font-size:12px}
+.nat .add input{font:inherit;font-size:12px;padding:3px 6px;border:1px solid var(--grid);border-radius:6px;background:var(--surface);color:var(--text)}
+.nat .add input.name{flex:1;min-width:0}.nat .add input[type=number]{width:90px}
 </style>
 </head>
 <body>
@@ -61,6 +67,17 @@ button.on{background:var(--grid)}
       <input class="search" id="search" placeholder="Filter levers (e.g. tax, wage, grain, Saltmere)">
       <div class="row"><button id="resetAll">Reset all levers</button></div>
       <div id="leverTree"></div>
+    </div>
+  </span>
+  <span class="drop"><button id="mapBtn">Nations &amp; towns ▾</button>
+    <div class="panel left" id="map">
+      <h4>Nations &amp; towns</h4>
+      <p class="hint">Add a town or a nation from a population alone: households, firms, market stock, treasury, roads, carriers and the bank are copied from the closest town in size and scaled. Then fine-tune anything under Levers. Removing one also removes its roads, carriers, army base and events.</p>
+      <div id="mapList"></div>
+      <h4 style="margin-top:14px">Add a nation</h4>
+      <div class="row"><input class="search" id="nnName" placeholder="Name (e.g. Westreach)" style="margin:0;flex:1"></div>
+      <div class="row"><input class="search" id="nnTowns" placeholder="Town populations, comma separated: Westport=8000, 3000, 1200" style="margin:0;flex:1"></div>
+      <div class="row"><label class="hint" style="margin:0">Copy policies from <select id="nnTemplate"></select></label><button id="nnAdd">Add nation</button></div>
     </div>
   </span>
   <span class="drop"><button id="scenBtn">Scenarios ▾</button>
@@ -236,6 +253,7 @@ button.on{background:var(--grid)}
         var fg = group(g, 'Firms');
         t.firms.forEach(function (f, fi) {
           var ff = group(fg, (f.name || f.id) + ' · ' + f.recipe), fp = p.concat('firms', fi);
+          lever(ff, 'Number of firms', fp.concat('count'), 1, countMax(f.count || 1, 20), 1, '');
           lever(ff, 'Max workers', fp.concat('maxWorkers'), 1, countMax(f.maxWorkers, 50), 1, '');
           lever(ff, 'Opening cash', fp.concat('cash'), 0, moneyMax(f.cash), 1000, 'money');
         });
@@ -335,6 +353,87 @@ button.on{background:var(--grid)}
     box.appendChild(t);
   }
 
+  // ------------------------------------------------------------------ nations & towns
+  function nationsOf(w) {
+    var l = (w.nations || []).map(function (n) { return { id: n.id, name: n.name || n.id }; });
+    if (w.nation) l.push({ id: w.nation.id || 'nation', name: w.nation.name || 'Nation', legacy: true });
+    return l;
+  }
+  function nationOfTown(w, t) { return t.nation || (w.nation ? (w.nation.id || 'nation') : null); }
+  function popOf(t) { return (t.households || []).reduce(function (a, h) { return a + (h.population || 0); }, 0); }
+  function fmt(n) { return Math.round(n).toLocaleString('en-US'); }
+
+  // the edit goes to the server for the working world and, when it applies, the loaded one (so lever marks keep lining up)
+  function edit(req) {
+    function call(w) { return fetch('/api/edit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ world: w }, req)) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }); }
+    $('status').textContent = 'Building…';
+    call(def).then(function (x) {
+      if (!x.ok) { showErrors(x.j.errors || ['Edit failed']); $('status').textContent = ''; return; }
+      showErrors([]);
+      var ev = x.j.events; def = x.j;
+      return call(clone(base)).then(function (y) { if (y.ok) base = y.j; })
+        .then(function () { def.events = ev; buildMap(); buildLevers(); buildEvents(); schedule(true); });
+    }).catch(function (e) { showErrors(['Cannot reach the studio server: ' + e.message]); });
+  }
+
+  function buildMap() {
+    var box = $('mapList'); box.innerHTML = '';
+    var nats = nationsOf(def), groups = nats.slice();
+    if (def.towns.some(function (t) { return !nationOfTown(def, t); })) groups.push({ id: null, name: 'Towns without a nation' });
+    groups.forEach(function (n) {
+      var towns = def.towns.filter(function (t) { return nationOfTown(def, t) === n.id; });
+      var d = document.createElement('div'); d.className = 'nat';
+      var h = document.createElement('div'); h.className = 'head';
+      var b = document.createElement('b'); b.textContent = n.name; h.appendChild(b);
+      var s = document.createElement('span'); s.className = 'num'; s.style.color = 'var(--muted)'; s.textContent = fmt(towns.reduce(function (a, t) { return a + popOf(t); }, 0)) + ' people'; h.appendChild(s);
+      if (n.id && nats.length > 1) {
+        var x = document.createElement('button'); x.className = 'x'; x.textContent = '×'; x.title = 'Remove ' + n.name + ' and all its towns';
+        x.addEventListener('click', function () { if (confirm('Remove ' + n.name + ', its ' + towns.length + ' town(s), and every road, carrier and event that refers to them?')) edit({ op: 'removeNation', nation: n.id }); });
+        h.appendChild(x);
+      }
+      d.appendChild(h);
+      towns.forEach(function (t) {
+        var r = document.createElement('div'); r.className = 'town';
+        var nm = document.createElement('span'); nm.textContent = t.name || t.id; r.appendChild(nm);
+        var p = document.createElement('span'); p.className = 'num'; p.textContent = fmt(popOf(t)) + ' · ' + (t.firms || []).reduce(function (a, f) { return a + Math.max(1, f.count || 1); }, 0) + ' firms'; r.appendChild(p);
+        if (def.towns.length > 1) {
+          var x = document.createElement('button'); x.className = 'x'; x.textContent = '×'; x.title = 'Remove ' + (t.name || t.id);
+          x.addEventListener('click', function () { if (confirm('Remove ' + (t.name || t.id) + ' and its roads, carriers and events?' + (towns.length === 1 ? ' It is the last town of ' + n.name + ', so the nation goes too.' : ''))) edit({ op: 'removeTown', town: t.id }); });
+          r.appendChild(x);
+        }
+        d.appendChild(r);
+      });
+      if (n.id || !nats.length) {
+        var a = document.createElement('div'); a.className = 'town add';
+        var name = document.createElement('input'); name.className = 'name'; name.placeholder = 'New town name (optional)';
+        var pop = document.createElement('input'); pop.type = 'number'; pop.min = 100; pop.step = 100; pop.placeholder = 'Population';
+        var go = document.createElement('button'); go.textContent = 'Add town';
+        go.addEventListener('click', function () {
+          var v = Math.round(+pop.value);
+          if (!(v >= 100)) { showErrors(['Give the new town a population of at least 100.']); return; }
+          edit({ op: 'addTown', nation: n.id, name: name.value.trim() || null, population: v });
+        });
+        a.appendChild(name); a.appendChild(pop); a.appendChild(go); d.appendChild(a);
+      }
+      box.appendChild(d);
+    });
+    var sel = $('nnTemplate'); sel.innerHTML = '';
+    nats.forEach(function (n) { var o = document.createElement('option'); o.value = n.id; o.textContent = n.name; sel.appendChild(o); });
+    if (!nats.length) { var o = document.createElement('option'); o.value = ''; o.textContent = 'the largest town'; sel.appendChild(o); }
+  }
+
+  $('nnAdd').addEventListener('click', function () {
+    var name = $('nnName').value.trim();
+    var towns = $('nnTowns').value.split(/[,;\n]/).map(function (s) { return s.trim(); }).filter(Boolean).map(function (s) {
+      var m = s.split('='); return m.length > 1 ? { name: m[0].trim(), population: Math.round(+m[1].replace(/[^0-9.]/g, '')) } : { population: Math.round(+s.replace(/[^0-9.]/g, '')) };
+    });
+    if (!name) return showErrors(['Give the new nation a name.']);
+    if (!towns.length || towns.some(function (t) { return !(t.population >= 100); })) return showErrors(['List the new nation\'s towns as populations of at least 100, e.g. 8000, 3000 or Westport=8000.']);
+    edit({ op: 'addNation', name: name, towns: towns, template: $('nnTemplate').value || null });
+    $('nnName').value = ''; $('nnTowns').value = '';
+  });
+
   // ------------------------------------------------------------------ running
   function schedule(force) { if (!auto && !force) return; clearTimeout(timer); timer = setTimeout(run, 350); }
 
@@ -389,7 +488,7 @@ button.on{background:var(--grid)}
     base = typeof json === 'string' ? JSON.parse(json) : json;
     def = clone(base);
     if (def.seed != null) $('seed').value = def.seed;
-    buildLevers(); buildEvents(); schedule(true);
+    buildMap(); buildLevers(); buildEvents(); schedule(true);
   }
 
   function download(name, text, type) {
@@ -398,8 +497,8 @@ button.on{background:var(--grid)}
   }
 
   // dropdowns: one open at a time, close on outside click
-  ['levers', 'scenarios', 'more'].forEach(function (id) {
-    var btn = $(id === 'levers' ? 'leversBtn' : id === 'scenarios' ? 'scenBtn' : 'moreBtn');
+  ['levers', 'map', 'scenarios', 'more'].forEach(function (id) {
+    var btn = $(id === 'levers' ? 'leversBtn' : id === 'map' ? 'mapBtn' : id === 'scenarios' ? 'scenBtn' : 'moreBtn');
     btn.addEventListener('click', function (e) {
       e.stopPropagation();
       var open = !$(id).classList.contains('open');
@@ -415,7 +514,7 @@ button.on{background:var(--grid)}
   $('run').addEventListener('click', function () { run(); });
   $('auto').addEventListener('click', function () { auto = !auto; this.textContent = 'Auto-run: ' + (auto ? 'on' : 'off'); this.classList.toggle('on', auto); });
   $('search').addEventListener('input', filter);
-  $('resetAll').addEventListener('click', function () { var ev = def.events; def = clone(base); def.events = ev; buildLevers(); schedule(true); });
+  $('resetAll').addEventListener('click', function () { var ev = def.events; def = clone(base); def.events = ev; buildMap(); buildLevers(); schedule(true); });
   $('clearEv').addEventListener('click', function () { def.events = []; buildEvents(); schedule(true); });
   $('world').addEventListener('change', function () { var s = samples[this.selectedIndex]; worldId = s.id; buildScenarios(); useWorld(s.json); });
   $('pin').addEventListener('click', function () { if (last) { baseline = last; compare(); } });
@@ -442,7 +541,7 @@ button.on{background:var(--grid)}
       useWorld(samples[0].json);
       // deep links: #levers or #scenarios opens that dropdown (handy for docs and teaching handouts)
       var hash = location.hash.replace('#', '');
-      if (hash === 'levers' || hash === 'scenarios') $(hash).classList.add('open');
+      if (hash === 'levers' || hash === 'map' || hash === 'scenarios') $(hash).classList.add('open');
     })
     .catch(function (e) { showErrors(['Could not load the studio: ' + e.message]); });
 })();
