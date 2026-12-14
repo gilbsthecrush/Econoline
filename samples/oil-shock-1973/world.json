@@ -58,7 +58,7 @@
     { "id": "serve",       "outputs": { "services": 12 }, "minutes": 480 },
     // a mature oilfield, pumping flat out as US fields were from 1972: about fifteen years of reserves at the opening rate
     // (the US had about eleven in 1973), output falls as it empties, and new wells take eighteen months to drill and connect
-    { "id": "drill",       "outputs": { "oil": 25 }, "minutes": 480, "buildDays": 540, "resource": { "capacity": 21600000 } },
+    { "id": "drill",       "outputs": { "oil": 25 }, "minutes": 480, "buildDays": 540, "resource": { "capacity": 43200000 } },
     // a young giant field: cheap and plentiful, but new wells still take a year
     { "id": "pump-oil",    "outputs": { "oil": 60 }, "minutes": 480, "buildDays": 360, "resource": { "capacity": 2000000000 } }
   ],
@@ -66,8 +66,8 @@
     { "good": "food", "perHeadMilli": 1000, "substitutes": [ { "good": "fish", "unitsMilli": 1500 } ] },
     // heating and cooking: coal or wood
     { "good": "fuel", "perHeadMilli": 500 },
-    // getting to work, school and the shops: there is no substitute for petrol in a car
-    { "good": "oil",  "perHeadMilli": 150 }
+    // petrol and heating oil, about 6% of household spending as in the US in 1973: there is no substitute for petrol in a car
+    { "good": "oil",  "perHeadMilli": 350 }
   ],
   "wants": [
     { "good": "ale",      "weight": 3, "luxuryBp": -4000 },
@@ -165,7 +165,7 @@
         { "id": "redwell-bake", "name": "Redwell Bakeries", "recipe": "bake", "count": 5, "workers": 19, "cash": 2736000, "owner": "middle" },
         { "id": "redwell-serve", "name": "Redwell Services", "recipe": "serve", "count": 27, "workers": 14, "cash": 2016000, "owner": "middle" },
         { "id": "redwell-cut-wood", "name": "Redwell Woodlots", "recipe": "cut-wood", "count": 2, "workers": 15, "cash": 2160000, "owner": "working" },
-        { "id": "redwell-drill", "name": "Redwell Oilfield", "recipe": "drill", "count": 7, "workers": 20, "cash": 2880000, "owner": "rich" }
+        { "id": "redwell-drill", "name": "Redwell Oilfield", "recipe": "drill", "count": 10, "workers": 32, "cash": 2880000, "owner": "rich" }
       ]
     },
     // fishing port
@@ -231,7 +231,7 @@
         { "id": "oilcoast-serve", "name": "Oil Coast Services", "recipe": "serve", "count": 27, "workers": 14, "cash": 2016000, "owner": "middle" },
         { "id": "oilcoast-cut-wood", "name": "Oil Coast Woodlots", "recipe": "cut-wood", "count": 2, "workers": 15, "cash": 2160000, "owner": "working" },
         { "id": "oilcoast-fish", "name": "Oil Coast Fleet", "recipe": "fish", "count": 4, "workers": 15, "cash": 2160000, "owner": "working" },
-        { "id": "oilcoast-pump-oil", "name": "Oil Coast Oil Wells", "recipe": "pump-oil", "count": 5, "workers": 16, "cash": 2304000, "owner": "rich" }
+        { "id": "oilcoast-pump-oil", "name": "Oil Coast Oil Wells", "recipe": "pump-oil", "count": 9, "workers": 16, "cash": 2304000, "owner": "rich" }
       ]
     },
     // Sunreach's farming oasis

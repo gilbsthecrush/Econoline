@@ -1,6 +1,6 @@
 # RLife: Econoline v0.4 (design draft)
 
-Status: **design agreed, not yet built.** The decisions are recorded in section 13. RLife is the name of the v0.4 pivot, not a rename: the project, package and command stay **Econoline** / `econoline`.
+Status: **largely built** on the `rlife` branch (phases 1–4 and most of 5 of section 11; life stories, the realism-checks panel and the real-world toolkit of phase 6 are not built yet, apart from the 1973 sample). The decisions are recorded in section 13; the README describes what exists today. RLife is the name of the v0.4 pivot, not a rename: the project, package and command stay **Econoline** / `econoline`.
 
 **RLife** is the name of Econoline v0.4. It pivots Econoline from a rule-driven economy toy to a **natural simulation of real socioeconomics**: individual people, families and firms making their own decisions, from which prices, jobs, firms, inequality and cycles emerge. The aim is a tool people can **use and apply to real places and real questions**. Students, teachers, local councils, NGOs, small businesses, researchers and game makers would load real data, test a policy or a shock, and see a range of plausible outcomes with the reasons behind them.
 

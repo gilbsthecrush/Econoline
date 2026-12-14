@@ -3,12 +3,12 @@
   // and an allocation per person while the embargo lasts. A capped price cannot draw supply in or cut use
   // back, so the shortage shows up as queues (unmet need) instead of a higher price. Run to about day 1800.
   "name": "1973 embargo with price controls",
-  "description": "The 1973 shock plus Westland's response: an oil price ceiling from Nov 1973 and an allocation of 0.1 a person a day until the embargo ends.",
+  "description": "The 1973 shock plus Westland's response: an oil price ceiling from Nov 1973 and an allocation of 0.3 a person a day (about 15% below normal use) until the embargo ends.",
   "events": [
     { "day": 1006, "type": "exportPrice", "good": "oil", "nation": "sunreach", "amount": 180, "label": "Export price raised 70%" },
     { "day": 1007, "type": "embargo", "from": "sunreach", "to": "westland", "days": 152, "label": "Oil embargo" },
     { "day": 1036, "type": "priceCap", "good": "oil", "nation": "westland", "amount": 500, "label": "Oil price ceiling" },
-    { "day": 1036, "type": "ration", "good": "oil", "nation": "westland", "amount": 100, "label": "Oil allocation" },
+    { "day": 1036, "type": "ration", "good": "oil", "nation": "westland", "amount": 300, "label": "Oil allocation" },
     { "day": 1081, "type": "exportPrice", "good": "oil", "nation": "sunreach", "amount": 420, "label": "Export price nearly four times 1972" },
     { "day": 1159, "type": "ration", "good": "oil", "nation": "westland", "amount": 0, "label": "Allocation ends" }
   ]
