@@ -10,7 +10,7 @@ namespace Econoline.Cli
 {
     public static class Program
     {
-        const string Usage = @"Econoline 0.4 (RLife) - an agent-based economy simulator
+        const string Usage = @"Econoline 0.5 - an agent-based economy simulator
 
 Usage:
   econoline studio [world.json] [--port N]   open the Studio in your browser: sliders for every lever,
@@ -19,7 +19,7 @@ Usage:
                                              simulate and write CSVs + report.html
   econoline validate <world.json>            check a world file and list every problem
   econoline new <dir> [--sample NAME]        write a sample world with its scenarios: oil-shock-1973, five-nations,
-                                             riverland (v0.4); two-nations, three-towns (v0.3)
+                                             riverland, border-war (war, v0.5); two-nations, three-towns
 
 Defaults: --days 365, --seed from the world file, --out ./out, --port 5170.
 --scenario may be given several times; --scenario-start moves the scenario so its first event lands on DAY.";
@@ -41,7 +41,7 @@ Defaults: --days 365, --seed from the world file, --out ./out, --port 5170.
                 case "validate": return ValidateCommand(args, output, error);
                 case "new": return NewCommand(args, output, error);
                 case "studio": return Studio.Command(args, output, error);
-                case "--version": output.WriteLine("econoline 0.4.0 (RLife)"); return 0;
+                case "--version": output.WriteLine("econoline 0.5.0"); return 0;
                 default: error.WriteLine("Unknown command '" + args[0] + "'.\n\n" + Usage); return 1;
             }
         }

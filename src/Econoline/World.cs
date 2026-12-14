@@ -167,6 +167,7 @@ namespace Econoline
                 var pub = new Firm("public:" + t.Id, t.Name + " public service", t, null, FirmKind.Public, t.Treasury, GoodsLedger.Open("public:" + t.Id), goods.Count) { WageOffer = t.OpeningWage, FoundedDay = 0 };
                 t.Public = pub;
             }
+            InitWar();
             foreach (var t in towns) { OpeningHires(t); RefreshStats(t); }
             foreach (var t in towns) foreach (var f in t.firms) PrimeFirm(f);
             foreach (var t in towns) { RebuildSellers(t); foreach (var fam in t.families) PrimeFamily(fam); }
@@ -301,15 +302,19 @@ namespace Econoline
             if (RandomEventsOn) RandomEvents();
             Weather();
             Technology();
+            if (armies.Count > 0) Mobilisation();
             foreach (var t in towns) if (t.sellersDirty) RebuildSellers(t);
             foreach (var t in towns) LabourMarket(t);
             foreach (var t in towns) Production(t);
             foreach (var t in towns) Payroll(t);
+            if (armies.Count > 0) ArmyPay();
             foreach (var t in towns) Restock(t);
+            if (armies.Count > 0) ArmyProcurement();
             Trade();
             foreach (var t in towns) if (t.sellersDirty) RebuildSellers(t);
             foreach (var t in towns) Households(t);
             foreach (var t in towns) FirmDecisions(t);
+            if (armies.Count > 0 || wars.Count > 0) Campaigns();
             Spoil();
             Banking();
             if (Day % 30 == 0)
@@ -366,6 +371,9 @@ namespace Econoline
                 }
             }
             foreach (var b in banks) { sb.Append(b.PolicyRateBp); foreach (var l in b.loans) sb.Append(';').Append(l.Principal).Append('.').Append(l.ArrearsDays); }
+            foreach (var a in armies) sb.Append(a.Id).Append(a.Location.Id).Append(a.next?.Id).Append(a.Size).Append('.').Append(a.MoraleBp).Append('.').Append(a.SupplyBp).Append(a.Target?.Id);
+            foreach (var n in nations) sb.Append(n.DraftBp).Append('.').Append(n.PublicDebt).Append('.').Append(n.BondsOutstanding);
+            foreach (var t in towns) sb.Append(t.OccupiedBy?.Id).Append(t.Nation?.Id).Append(t.siegeDays).Append(t.garrison);
             foreach (var tr in traders) sb.Append(tr.Id).Append(tr.Location.Id).Append(tr.Destination?.Id).Append(tr.DaysLeft).Append(tr.askPrice);
             using (var sha = SHA256.Create())
             {

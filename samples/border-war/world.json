@@ -1,0 +1,284 @@
+{
+  // RLife war sample: two rival nations of four towns each (25,000 people) and a neutral port, Freeport.
+  // Riverland is the bundled Riverland sample; Eastmark mirrors it with half the farms and more coal, so it
+  // feeds itself only by buying grain from Freeport and Riverland. Both make arms from ore and coal. Nothing happens unless a
+  // scenario starts a war: see scenarios/ for the lessons. Money is in hundredths (100 = 1 credit).
+  "name": "Border War",
+  "seed": 1,
+  "description": "Riverland and Eastmark, two rival river nations, and the neutral grain port of Freeport. For lessons on mobilisation, paying for war, blockades, refugees, occupation and recovery.",
+  "currency": { "name": "credit", "symbol": "cr", "minorPerMajor": 100 },
+  "settings": {
+    "capitalGood": "tools",
+    "capitalBoostBp": 4000,
+    "productivityGrowthPerYearBp": 100,
+    "subsistence": { "good": "food", "perIdleAdultMilli": 800 },
+    "automaticRate": true,
+    "moneyGrowthPerYearBp": 300,
+    "war": { "equipmentGood": "arms" }
+  },
+  "goods": [
+    { "id": "grain",    "name": "Grain",    "basePrice": 100,  "spoilPerDayBp": 20 },
+    { "id": "food",     "name": "Bread",    "basePrice": 320,  "spoilPerDayBp": 300 },
+    { "id": "fish",     "name": "Fish",     "basePrice": 200,  "spoilPerDayBp": 1500 },
+    { "id": "fuel",     "name": "Fuel",     "basePrice": 160 },
+    { "id": "fiber",    "name": "Fiber",    "basePrice": 100 },
+    { "id": "cloth",    "name": "Cloth",    "basePrice": 2200 },
+    { "id": "ore",      "name": "Ore",      "basePrice": 130 },
+    { "id": "tools",    "name": "Tools",    "basePrice": 3000 },
+    { "id": "ale",      "name": "Ale",      "basePrice": 190,  "spoilPerDayBp": 50 },
+    { "id": "services", "name": "Services", "basePrice": 330,  "spoilPerDayBp": 10000 },
+    { "id": "arms",     "name": "Arms",     "basePrice": 2500 }
+  ],
+  "recipes": [
+    { "id": "grow-grain",  "outputs": { "grain": 40 }, "minutes": 480, "seasonalityBp": 3000, "peakDay": 240, "yieldVarianceBp": 2500 },
+    { "id": "bake",        "inputs": { "grain": 30, "fuel": 6 }, "outputs": { "food": 30 }, "minutes": 480 },
+    { "id": "fish",        "outputs": { "fish": 20 }, "minutes": 480, "yieldVarianceBp": 1500, "resource": { "capacity": 400000, "regrowPerDayBp": 200 } },
+    { "id": "cut-wood",    "outputs": { "fuel": 20 }, "minutes": 480, "yieldVarianceBp": 500 },
+    { "id": "mine-coal",   "outputs": { "fuel": 30 }, "minutes": 480, "resource": { "capacity": 80000000 } },
+    { "id": "grow-fiber",  "outputs": { "fiber": 40 }, "minutes": 480, "seasonalityBp": 2000, "peakDay": 180, "yieldVarianceBp": 2000 },
+    { "id": "weave",       "inputs": { "fiber": 4 }, "outputs": { "cloth": 2 }, "minutes": 480 },
+    { "id": "mine-ore",    "outputs": { "ore": 30 }, "minutes": 480, "resource": { "capacity": 40000000 } },
+    { "id": "forge-tools", "inputs": { "ore": 4, "fuel": 2 }, "outputs": { "tools": 1 }, "minutes": 240 },
+    { "id": "brew-ale",    "inputs": { "grain": 15 }, "outputs": { "ale": 30 }, "minutes": 480 },
+    { "id": "serve",       "outputs": { "services": 12 }, "minutes": 480 },
+    { "id": "make-arms",   "inputs": { "ore": 6, "fuel": 4 }, "outputs": { "arms": 1 }, "minutes": 240, "buildDays": 60 }
+  ],
+  "needs": [
+    { "good": "food", "perHeadMilli": 1000, "substitutes": [ { "good": "fish", "unitsMilli": 1500 } ] },
+    { "good": "fuel", "perHeadMilli": 500 }
+  ],
+  "wants": [
+    { "good": "ale",      "weight": 3, "luxuryBp": -4000 },
+    { "good": "cloth",    "weight": 2, "luxuryBp": 2000 },
+    { "good": "services", "weight": 4, "luxuryBp": 6000 },
+    { "good": "tools",    "weight": 1, "luxuryBp": 4000 }
+  ],
+  "nations": [
+    { "id": "riverland", "name": "Riverland", "treasury": 50000000, "taxShareBp": 2000, "reserve": 20000000,
+      "bank": { "name": "Riverland Bank", "cash": 200000000, "policyRateBp": 400, "owner": "millbrook:rich" },
+      "army": { "name": "Riverland Army", "home": "millbrook", "soldiersBp": 100 } },
+    { "id": "eastmark", "name": "Eastmark", "treasury": 50000000, "taxShareBp": 2000, "reserve": 20000000,
+      "bank": { "name": "Eastmark Bank", "cash": 200000000, "policyRateBp": 400, "owner": "stonebridge:rich" },
+      "army": { "name": "Eastmark Army", "home": "stonebridge", "soldiersBp": 100 } },
+    { "id": "freeport", "name": "Freeport", "treasury": 10000000, "taxShareBp": 2000, "reserve": 4000000,
+      "bank": { "name": "Freeport Bank", "cash": 40000000, "policyRateBp": 400, "owner": "freeport:rich" } }
+  ],
+  "towns": [
+    {
+      "id": "millbrook", "name": "Millbrook", "nation": "riverland", "wage": 400, "incomeTaxBp": 2000, "salesTaxBp": 800,
+      "treasury": 30000000, "publicMinutesPerHead": 30, "unemploymentBenefit": 800, "pension": 1000, "familySupport": 300,
+      "canBuild": ["grow-grain", "bake", "cut-wood", "grow-fiber", "weave", "forge-tools", "make-arms", "brew-ale", "serve"],
+      "market": { "cash": 10000000, "owner": "middle", "stock": { "food": 3000, "fuel": 2000, "ale": 2000, "cloth": 100, "tools": 50 } },
+      "households": [
+        { "id": "poor",    "name": "Poor",    "population": 1250, "workforce": 340, "cash": 25000000,  "skillBp": 8000,  "cashSpreadBp": 6000 },
+        { "id": "working", "name": "Working", "population": 2000, "workforce": 722, "cash": 132000000, "skillBp": 9500 },
+        { "id": "middle",  "name": "Middle",  "population": 1400, "workforce": 510, "cash": 140000000, "skillBp": 11500 },
+        { "id": "rich",    "name": "Rich",    "population": 350,  "workforce": 110, "cash": 175000000, "skillBp": 14000, "cashSpreadBp": 8000 }
+      ],
+      "firms": [
+        { "id": "mb-farm",   "name": "Millbrook Farm",   "recipe": "grow-grain", "count": 8,  "workers": 19, "cash": 2736000, "owner": "rich" },
+        { "id": "mb-bakery", "name": "Millbrook Bakery", "recipe": "bake",       "count": 10, "workers": 20, "cash": 2880000, "owner": "middle" },
+        { "id": "mb-wood",   "name": "Millbrook Woodlot","recipe": "cut-wood",   "count": 6,  "workers": 19, "cash": 2736000, "owner": "middle" },
+        { "id": "mb-brew",   "name": "Millbrook Brewery","recipe": "brew-ale",   "count": 5,  "workers": 19, "cash": 2736000, "owner": "rich" },
+        { "id": "mb-weave",  "name": "Millbrook Weavers","recipe": "weave",      "count": 4,  "workers": 15, "cash": 2160000, "owner": "middle" },
+        { "id": "mb-fiber",  "name": "Millbrook Fiber",  "recipe": "grow-fiber", "count": 3,  "workers": 13, "cash": 1872000, "owner": "middle" },
+        { "id": "mb-serve",  "name": "Millbrook Services","recipe": "serve",     "count": 60, "workers": 15, "cash": 2160000, "owner": "middle" }
+      ]
+    },
+    {
+      "id": "greenfield", "name": "Greenfield", "nation": "riverland", "wage": 380, "incomeTaxBp": 2000, "salesTaxBp": 800,
+      "treasury": 15000000, "publicMinutesPerHead": 30, "unemploymentBenefit": 800, "pension": 1000, "familySupport": 300,
+      "canBuild": ["grow-grain", "bake", "cut-wood", "grow-fiber", "brew-ale", "serve"],
+      "market": { "cash": 5000000, "owner": "middle", "stock": { "food": 1500, "fuel": 1000, "ale": 1000 } },
+      "households": [
+        { "id": "poor",    "name": "Poor",    "population": 750,  "workforce": 212, "cash": 15000000,  "skillBp": 8000, "cashSpreadBp": 6000 },
+        { "id": "working", "name": "Working", "population": 1050, "workforce": 382, "cash": 69300000,  "skillBp": 9500 },
+        { "id": "middle",  "name": "Middle",  "population": 550,  "workforce": 195, "cash": 55000000, "skillBp": 11000 },
+        { "id": "rich",    "name": "Rich",    "population": 150,  "workforce": 50,  "cash": 60000000, "skillBp": 13000, "cashSpreadBp": 8000 }
+      ],
+      "firms": [
+        { "id": "gf-farm",   "name": "Greenfield Farm",   "recipe": "grow-grain", "count": 14, "workers": 19, "cash": 2736000, "owner": "rich" },
+        { "id": "gf-fiber",  "name": "Greenfield Fiber",  "recipe": "grow-fiber", "count": 4,  "workers": 15, "cash": 2160000, "owner": "middle" },
+        { "id": "gf-brew",   "name": "Greenfield Brewery","recipe": "brew-ale",   "count": 4,  "workers": 19, "cash": 2736000, "owner": "middle" },
+        { "id": "gf-bakery", "name": "Greenfield Bakery", "recipe": "bake",       "count": 3,  "workers": 18, "cash": 2592000, "owner": "middle" },
+        { "id": "gf-wood",   "name": "Greenfield Woodlot","recipe": "cut-wood",   "count": 4,  "workers": 15, "cash": 2160000, "owner": "working" },
+        { "id": "gf-serve",  "name": "Greenfield Services","recipe": "serve",     "count": 18, "workers": 13, "cash": 1872000, "owner": "middle" }
+      ]
+    },
+    {
+      "id": "saltmouth", "name": "Saltmouth", "nation": "riverland", "wage": 380, "incomeTaxBp": 2000, "salesTaxBp": 800,
+      "treasury": 15000000, "publicMinutesPerHead": 30, "unemploymentBenefit": 800, "pension": 1000, "familySupport": 300,
+      "canBuild": ["fish", "bake", "cut-wood", "grow-fiber", "weave", "brew-ale", "serve"],
+      "market": { "cash": 5000000, "owner": "middle", "stock": { "fish": 1000, "fuel": 1000, "cloth": 100 } },
+      "households": [
+        { "id": "poor",    "name": "Poor",    "population": 800,  "workforce": 229, "cash": 16000000,  "skillBp": 8000, "cashSpreadBp": 6000 },
+        { "id": "working", "name": "Working", "population": 1050, "workforce": 382, "cash": 69300000,  "skillBp": 9500 },
+        { "id": "middle",  "name": "Middle",  "population": 520,  "workforce": 178, "cash": 52000000, "skillBp": 11000 },
+        { "id": "rich",    "name": "Rich",    "population": 130,  "workforce": 45,  "cash": 52000000, "skillBp": 13000, "cashSpreadBp": 8000 }
+      ],
+      "firms": [
+        { "id": "sm-boat",   "name": "Saltmouth Boats",   "recipe": "fish",       "count": 10, "workers": 15, "cash": 2160000, "owner": "working" },
+        { "id": "sm-weave",  "name": "Saltmouth Weavers", "recipe": "weave",      "count": 4,  "workers": 15, "cash": 2160000, "owner": "middle" },
+        { "id": "sm-fiber",  "name": "Saltmouth Fiber",   "recipe": "grow-fiber", "count": 4,  "workers": 15, "cash": 2160000, "owner": "middle" },
+        { "id": "sm-farm",   "name": "Saltmouth Farm",    "recipe": "grow-grain",  "count": 5,  "workers": 19, "cash": 2736000, "owner": "rich" },
+        { "id": "sm-bakery", "name": "Saltmouth Bakery",  "recipe": "bake",       "count": 4,  "workers": 15, "cash": 2160000, "owner": "middle" },
+        { "id": "sm-wood",   "name": "Saltmouth Woodlot", "recipe": "cut-wood",   "count": 3,  "workers": 15, "cash": 2160000, "owner": "working" },
+        { "id": "sm-brew",   "name": "Saltmouth Brewery", "recipe": "brew-ale",   "count": 1,  "workers": 13, "cash": 1872000, "owner": "rich" },
+        { "id": "sm-serve",  "name": "Saltmouth Services","recipe": "serve",      "count": 20, "workers": 13, "cash": 1872000, "owner": "middle" }
+      ]
+    },
+    {
+      "id": "ironhill", "name": "Ironhill", "nation": "riverland", "wage": 420, "incomeTaxBp": 2000, "salesTaxBp": 800,
+      "treasury": 15000000, "publicMinutesPerHead": 30, "unemploymentBenefit": 800, "pension": 1000, "familySupport": 300,
+      "canBuild": ["mine-coal", "mine-ore", "forge-tools", "make-arms", "bake", "cut-wood", "brew-ale", "serve"],
+      "market": { "cash": 5000000, "owner": "middle", "stock": { "food": 1500, "fuel": 2000, "tools": 100 } },
+      "households": [
+        { "id": "poor",    "name": "Poor",    "population": 700,  "workforce": 221, "cash": 14000000,  "skillBp": 8000, "cashSpreadBp": 6000 },
+        { "id": "working", "name": "Working", "population": 1150, "workforce": 425, "cash": 75900000,  "skillBp": 9800 },
+        { "id": "middle",  "name": "Middle",  "population": 500,  "workforce": 170, "cash": 50000000, "skillBp": 11000 },
+        { "id": "rich",    "name": "Rich",    "population": 150,  "workforce": 50,  "cash": 60000000, "skillBp": 13000, "cashSpreadBp": 8000 }
+      ],
+      "firms": [
+        { "id": "ih-coal",   "name": "Ironhill Colliery", "recipe": "mine-coal",   "count": 8,  "workers": 25, "cash": 3600000, "owner": "rich" },
+        { "id": "ih-ore",    "name": "Ironhill Ore Mine", "recipe": "mine-ore",    "count": 3,  "workers": 15, "cash": 2160000, "owner": "rich" },
+        { "id": "ih-forge",  "name": "Ironhill Forge",    "recipe": "forge-tools", "count": 10, "workers": 15, "cash": 2160000, "owner": "middle" },
+        { "id": "ih-arms",   "name": "Ironhill Armoury",     "recipe": "make-arms",   "count": 2,  "workers": 15, "cash": 2160000, "owner": "rich" },
+        { "id": "ih-farm",   "name": "Ironhill Farm",     "recipe": "grow-grain",  "count": 6,  "workers": 19, "cash": 2736000, "owner": "rich" },
+        { "id": "ih-bakery", "name": "Ironhill Bakery",   "recipe": "bake",        "count": 5,  "workers": 18, "cash": 2592000, "owner": "middle" },
+        { "id": "ih-brew",   "name": "Ironhill Brewery",  "recipe": "brew-ale",    "count": 1,  "workers": 13, "cash": 1872000, "owner": "middle" },
+        { "id": "ih-serve",  "name": "Ironhill Services", "recipe": "serve",       "count": 20, "workers": 13, "cash": 1872000, "owner": "middle" }
+      ]
+    },
+    {
+      "id": "stonebridge", "name": "Stonebridge", "nation": "eastmark", "wage": 400, "incomeTaxBp": 2000, "salesTaxBp": 800,
+      "treasury": 30000000, "publicMinutesPerHead": 30, "unemploymentBenefit": 800, "pension": 1000, "familySupport": 300,
+      "canBuild": ["grow-grain", "bake", "cut-wood", "grow-fiber", "weave", "forge-tools", "make-arms", "brew-ale", "serve"],
+      "market": { "cash": 10000000, "owner": "middle", "stock": { "food": 3000, "fuel": 2000, "ale": 2000, "cloth": 100, "tools": 50 } },
+      "households": [
+        { "id": "poor",    "name": "Poor",    "population": 1250, "workforce": 340, "cash": 25000000,  "skillBp": 8000,  "cashSpreadBp": 6000 },
+        { "id": "working", "name": "Working", "population": 2000, "workforce": 722, "cash": 132000000, "skillBp": 9500 },
+        { "id": "middle",  "name": "Middle",  "population": 1400, "workforce": 510, "cash": 140000000, "skillBp": 11500 },
+        { "id": "rich",    "name": "Rich",    "population": 350,  "workforce": 110, "cash": 175000000, "skillBp": 14000, "cashSpreadBp": 8000 }
+      ],
+      "firms": [
+        { "id": "sb-farm",   "name": "Stonebridge Farm",   "recipe": "grow-grain", "count": 4,  "workers": 19, "cash": 2736000, "owner": "rich" },
+        { "id": "sb-bakery", "name": "Stonebridge Bakery", "recipe": "bake",       "count": 10, "workers": 20, "cash": 2880000, "owner": "middle" },
+        { "id": "sb-wood",   "name": "Stonebridge Woodlot","recipe": "cut-wood",   "count": 6,  "workers": 19, "cash": 2736000, "owner": "middle" },
+        { "id": "sb-brew",   "name": "Stonebridge Brewery","recipe": "brew-ale",   "count": 5,  "workers": 19, "cash": 2736000, "owner": "rich" },
+        { "id": "sb-weave",  "name": "Stonebridge Weavers","recipe": "weave",      "count": 4,  "workers": 15, "cash": 2160000, "owner": "middle" },
+        { "id": "sb-fiber",  "name": "Stonebridge Fiber",  "recipe": "grow-fiber", "count": 3,  "workers": 13, "cash": 1872000, "owner": "middle" },
+        { "id": "sb-serve",  "name": "Stonebridge Services","recipe": "serve",     "count": 60, "workers": 15, "cash": 2160000, "owner": "middle" }
+      ]
+    },
+    {
+      "id": "barleyfold", "name": "Barleyfold", "nation": "eastmark", "wage": 380, "incomeTaxBp": 2000, "salesTaxBp": 800,
+      "treasury": 15000000, "publicMinutesPerHead": 30, "unemploymentBenefit": 800, "pension": 1000, "familySupport": 300,
+      "canBuild": ["grow-grain", "bake", "cut-wood", "grow-fiber", "brew-ale", "serve"],
+      "market": { "cash": 5000000, "owner": "middle", "stock": { "food": 1500, "fuel": 1000, "ale": 1000 } },
+      "households": [
+        { "id": "poor",    "name": "Poor",    "population": 750,  "workforce": 212, "cash": 15000000,  "skillBp": 8000, "cashSpreadBp": 6000 },
+        { "id": "working", "name": "Working", "population": 1050, "workforce": 382, "cash": 69300000,  "skillBp": 9500 },
+        { "id": "middle",  "name": "Middle",  "population": 550,  "workforce": 195, "cash": 55000000, "skillBp": 11000 },
+        { "id": "rich",    "name": "Rich",    "population": 150,  "workforce": 50,  "cash": 60000000, "skillBp": 13000, "cashSpreadBp": 8000 }
+      ],
+      "firms": [
+        { "id": "bf-farm",   "name": "Barleyfold Farm",   "recipe": "grow-grain", "count": 5, "workers": 19, "cash": 2736000, "owner": "rich" },
+        { "id": "bf-fiber",  "name": "Barleyfold Fiber",  "recipe": "grow-fiber", "count": 4,  "workers": 15, "cash": 2160000, "owner": "middle" },
+        { "id": "bf-brew",   "name": "Barleyfold Brewery","recipe": "brew-ale",   "count": 4,  "workers": 19, "cash": 2736000, "owner": "middle" },
+        { "id": "bf-bakery", "name": "Barleyfold Bakery", "recipe": "bake",       "count": 3,  "workers": 18, "cash": 2592000, "owner": "middle" },
+        { "id": "bf-wood",   "name": "Barleyfold Woodlot","recipe": "cut-wood",   "count": 4,  "workers": 15, "cash": 2160000, "owner": "working" },
+        { "id": "bf-serve",  "name": "Barleyfold Services","recipe": "serve",     "count": 18, "workers": 13, "cash": 1872000, "owner": "middle" }
+      ]
+    },
+    {
+      "id": "gullhaven", "name": "Gullhaven", "nation": "eastmark", "wage": 380, "incomeTaxBp": 2000, "salesTaxBp": 800,
+      "treasury": 15000000, "publicMinutesPerHead": 30, "unemploymentBenefit": 800, "pension": 1000, "familySupport": 300,
+      "canBuild": ["fish", "bake", "cut-wood", "grow-fiber", "weave", "brew-ale", "serve"],
+      "market": { "cash": 5000000, "owner": "middle", "stock": { "fish": 1000, "fuel": 1000, "cloth": 100 } },
+      "households": [
+        { "id": "poor",    "name": "Poor",    "population": 800,  "workforce": 229, "cash": 16000000,  "skillBp": 8000, "cashSpreadBp": 6000 },
+        { "id": "working", "name": "Working", "population": 1050, "workforce": 382, "cash": 69300000,  "skillBp": 9500 },
+        { "id": "middle",  "name": "Middle",  "population": 520,  "workforce": 178, "cash": 52000000, "skillBp": 11000 },
+        { "id": "rich",    "name": "Rich",    "population": 130,  "workforce": 45,  "cash": 52000000, "skillBp": 13000, "cashSpreadBp": 8000 }
+      ],
+      "firms": [
+        { "id": "gh-boat",   "name": "Gullhaven Boats",   "recipe": "fish",       "count": 10, "workers": 15, "cash": 2160000, "owner": "working" },
+        { "id": "gh-weave",  "name": "Gullhaven Weavers", "recipe": "weave",      "count": 4,  "workers": 15, "cash": 2160000, "owner": "middle" },
+        { "id": "gh-fiber",  "name": "Gullhaven Fiber",   "recipe": "grow-fiber", "count": 4,  "workers": 15, "cash": 2160000, "owner": "middle" },
+        { "id": "gh-farm",   "name": "Gullhaven Farm",    "recipe": "grow-grain",  "count": 3,  "workers": 19, "cash": 2736000, "owner": "rich" },
+        { "id": "gh-bakery", "name": "Gullhaven Bakery",  "recipe": "bake",       "count": 4,  "workers": 15, "cash": 2160000, "owner": "middle" },
+        { "id": "gh-wood",   "name": "Gullhaven Woodlot", "recipe": "cut-wood",   "count": 3,  "workers": 15, "cash": 2160000, "owner": "working" },
+        { "id": "gh-brew",   "name": "Gullhaven Brewery", "recipe": "brew-ale",   "count": 1,  "workers": 13, "cash": 1872000, "owner": "rich" },
+        { "id": "gh-serve",  "name": "Gullhaven Services","recipe": "serve",      "count": 20, "workers": 13, "cash": 1872000, "owner": "middle" }
+      ]
+    },
+    {
+      "id": "coalridge", "name": "Coalridge", "nation": "eastmark", "wage": 420, "incomeTaxBp": 2000, "salesTaxBp": 800,
+      "treasury": 15000000, "publicMinutesPerHead": 30, "unemploymentBenefit": 800, "pension": 1000, "familySupport": 300,
+      "canBuild": ["mine-coal", "mine-ore", "forge-tools", "make-arms", "bake", "cut-wood", "brew-ale", "serve"],
+      "market": { "cash": 5000000, "owner": "middle", "stock": { "food": 1500, "fuel": 2000, "tools": 100 } },
+      "households": [
+        { "id": "poor",    "name": "Poor",    "population": 700,  "workforce": 221, "cash": 14000000,  "skillBp": 8000, "cashSpreadBp": 6000 },
+        { "id": "working", "name": "Working", "population": 1150, "workforce": 425, "cash": 75900000,  "skillBp": 9800 },
+        { "id": "middle",  "name": "Middle",  "population": 500,  "workforce": 170, "cash": 50000000, "skillBp": 11000 },
+        { "id": "rich",    "name": "Rich",    "population": 150,  "workforce": 50,  "cash": 60000000, "skillBp": 13000, "cashSpreadBp": 8000 }
+      ],
+      "firms": [
+        { "id": "cr-coal",   "name": "Coalridge Colliery", "recipe": "mine-coal",   "count": 10,  "workers": 25, "cash": 3600000, "owner": "rich" },
+        { "id": "cr-ore",    "name": "Coalridge Ore Mine", "recipe": "mine-ore",    "count": 3,  "workers": 15, "cash": 2160000, "owner": "rich" },
+        { "id": "cr-forge",  "name": "Coalridge Forge",    "recipe": "forge-tools", "count": 10, "workers": 15, "cash": 2160000, "owner": "middle" },
+        { "id": "cr-arms",   "name": "Coalridge Armoury",     "recipe": "make-arms",   "count": 2,  "workers": 15, "cash": 2160000, "owner": "rich" },
+        { "id": "cr-farm",   "name": "Coalridge Farm",     "recipe": "grow-grain",  "count": 3,  "workers": 19, "cash": 2736000, "owner": "rich" },
+        { "id": "cr-bakery", "name": "Coalridge Bakery",   "recipe": "bake",        "count": 5,  "workers": 18, "cash": 2592000, "owner": "middle" },
+        { "id": "cr-brew",   "name": "Coalridge Brewery",  "recipe": "brew-ale",    "count": 1,  "workers": 13, "cash": 1872000, "owner": "middle" },
+        { "id": "cr-serve",  "name": "Coalridge Services", "recipe": "serve",       "count": 20, "workers": 13, "cash": 1872000, "owner": "middle" }
+      ]
+    },
+    {
+      "id": "freeport", "name": "Freeport", "nation": "freeport", "wage": 380, "incomeTaxBp": 1500, "salesTaxBp": 600,
+      "treasury": 10000000, "publicMinutesPerHead": 25, "unemploymentBenefit": 600, "pension": 800, "familySupport": 250,
+      "canBuild": ["grow-grain", "bake", "cut-wood", "brew-ale", "serve"],
+      "market": { "cash": 5000000, "owner": "middle", "stock": { "food": 800, "fuel": 500, "grain": 4000 } },
+      "households": [
+        { "id": "poor",    "name": "Poor",    "population": 600,  "workforce": 170, "cash": 12000000, "skillBp": 8000, "cashSpreadBp": 6000 },
+        { "id": "working", "name": "Working", "population": 900,  "workforce": 328, "cash": 59400000, "skillBp": 9500 },
+        { "id": "middle",  "name": "Middle",  "population": 400,  "workforce": 142, "cash": 40000000, "skillBp": 11000 },
+        { "id": "rich",    "name": "Rich",    "population": 100,  "workforce": 33,  "cash": 40000000, "skillBp": 13000, "cashSpreadBp": 8000 }
+      ],
+      "firms": [
+        { "id": "fp-farm",   "name": "Freeport Farm",    "recipe": "grow-grain", "count": 20, "workers": 19, "cash": 2736000, "owner": "rich" },
+        { "id": "fp-bakery", "name": "Freeport Bakery",  "recipe": "bake",       "count": 3,  "workers": 15, "cash": 2160000, "owner": "middle" },
+        { "id": "fp-wood",   "name": "Freeport Woodlot", "recipe": "cut-wood",   "count": 3,  "workers": 15, "cash": 2160000, "owner": "working" },
+        { "id": "fp-serve",  "name": "Freeport Services","recipe": "serve",      "count": 10, "workers": 13, "cash": 1872000, "owner": "middle" }
+      ]
+    }
+  ],
+  "routes": [
+    { "from": "millbrook",  "to": "greenfield", "distanceKm": 30 },
+    { "from": "millbrook",  "to": "saltmouth",  "distanceKm": 50 },
+    { "from": "millbrook",  "to": "ironhill",   "distanceKm": 60 },
+    { "from": "greenfield", "to": "saltmouth",  "distanceKm": 70 },
+    { "from": "greenfield", "to": "ironhill",   "distanceKm": 80 },
+    { "from": "stonebridge", "to": "barleyfold", "distanceKm": 30 },
+    { "from": "stonebridge", "to": "gullhaven",  "distanceKm": 50 },
+    { "from": "stonebridge", "to": "coalridge",  "distanceKm": 60 },
+    { "from": "barleyfold",  "to": "gullhaven",  "distanceKm": 70 },
+    { "from": "barleyfold",  "to": "coalridge",  "distanceKm": 80 },
+    { "from": "ironhill",   "to": "coalridge",  "distanceKm": 60 },
+    { "from": "greenfield", "to": "barleyfold", "distanceKm": 90 },
+    { "from": "saltmouth",  "to": "gullhaven",  "distanceKm": 110 },
+    { "from": "freeport",   "to": "saltmouth",  "distanceKm": 90 },
+    { "from": "freeport",   "to": "gullhaven",  "distanceKm": 90 }
+  ],
+  "traders": [
+    { "id": "mb-carter", "name": "Millbrook Carters", "home": "millbrook",  "count": 6, "cash": 5000000, "capacity": 3000, "speedKmPerDay": 40, "owner": "millbrook:middle" },
+    { "id": "gf-carter", "name": "Greenfield Carters","home": "greenfield", "count": 5, "cash": 5000000, "capacity": 3000, "speedKmPerDay": 40, "owner": "greenfield:middle" },
+    { "id": "sm-carter", "name": "Saltmouth Carters", "home": "saltmouth",  "count": 4, "cash": 5000000, "capacity": 3000, "speedKmPerDay": 40, "owner": "saltmouth:middle" },
+    { "id": "ih-carter", "name": "Ironhill Carters",  "home": "ironhill",   "count": 5, "cash": 5000000, "capacity": 3000, "speedKmPerDay": 40, "owner": "ironhill:middle" },
+    { "id": "sb-carter", "name": "Stonebridge Carters", "home": "stonebridge", "count": 6, "cash": 5000000, "capacity": 3000, "speedKmPerDay": 40, "owner": "stonebridge:middle" },
+    { "id": "bf-carter", "name": "Barleyfold Carters",  "home": "barleyfold",  "count": 4, "cash": 5000000, "capacity": 3000, "speedKmPerDay": 40, "owner": "barleyfold:middle" },
+    { "id": "gh-carter", "name": "Gullhaven Carters",   "home": "gullhaven",   "count": 6, "cash": 5000000, "capacity": 3000, "speedKmPerDay": 40, "owner": "gullhaven:middle" },
+    { "id": "cr-carter", "name": "Coalridge Carters",   "home": "coalridge",   "count": 5, "cash": 5000000, "capacity": 3000, "speedKmPerDay": 40, "owner": "coalridge:middle" },
+    { "id": "fp-carter", "name": "Freeport Carters",    "home": "freeport",    "count": 6, "cash": 5000000, "capacity": 3000, "speedKmPerDay": 40, "owner": "freeport:middle" }
+  ]
+}

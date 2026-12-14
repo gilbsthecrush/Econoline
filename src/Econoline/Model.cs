@@ -81,6 +81,10 @@ namespace Econoline
         public int UnemployedDays { get; internal set; }
         /// <summary>Share of needs unmet lately (bp, smoothed).</summary>
         public int HungerBp { get; internal set; }
+        internal Army army;
+        /// <summary>The army this person serves in, or null.</summary>
+        public Army Army => army;
+        public bool Soldier => army != null;
         internal Person partner;
         /// <summary>This person's partner, if any.</summary>
         public Person Partner => partner;
@@ -109,6 +113,11 @@ namespace Econoline
         /// <summary>Money held at the bank (a claim on it, not cash).</summary>
         public long Deposit { get; internal set; }
         public long Wealth => Wallet.Balance + Deposit;
+        /// <summary>War bonds the family holds: a claim on its nation, paid interest monthly and redeemed after the war (not cash).</summary>
+        public long Bonds { get; internal set; }
+        /// <summary>The family fled fighting at least once.</summary>
+        public bool Refugee { get; internal set; }
+        internal Nation bondNation;
         /// <summary>The stratum template this family was generated from.</summary>
         public string Origin { get; internal set; }
         /// <summary>Social class, from its wealth rank in the town (labels and shares come from the town's strata).</summary>
@@ -265,6 +274,20 @@ namespace Econoline
         /// <summary>Crew places at closed mines, wells and plants (by recipe) that a new owner can restaff without building.</summary>
         internal Dictionary<string, int> mothballed = new Dictionary<string, int>();
         internal int epidemicUntil, epidemicBp;
+        /// <summary>The nation holding this town by force (it takes tribute from its taxes), or null.</summary>
+        public Nation OccupiedBy { get; internal set; }
+        /// <summary>The nation that controls the town today: the occupier if there is one.</summary>
+        public Nation Controller => OccupiedBy ?? Nation;
+        /// <summary>Fighting in or around the town today (a battle or a siege).</summary>
+        public bool BattleToday { get; internal set; }
+        public bool Besieged { get; internal set; }
+        internal int siegeDays, garrison, garrisonStart, threatDay = -999;
+        public long RefugeesIn { get; internal set; }
+        public long RefugeesOut { get; internal set; }
+        public long CivilianWarDeaths { get; internal set; }
+        /// <summary>Goods destroyed by fighting, valued at base prices.</summary>
+        public long WarDamage { get; internal set; }
+        public int FirmsDestroyed { get; internal set; }
         /// <summary>Today's weather in bp (0 = normal, +/-10000 = extreme).</summary>
         public int WeatherBp { get; internal set; }
 
@@ -395,6 +418,18 @@ namespace Econoline
         public Town B { get; }
         public int DistanceKm { get; }
         public int ClosedUntilDay { get; internal set; }
+        /// <summary>The route crosses a front line between two nations at war: no trade or migration.</summary>
+        public bool Front { get; internal set; }
+        /// <summary>Cut by a siege at one end.</summary>
+        internal int cutUntilDay;
+        /// <summary>The nation blockading this route, while <see cref="BlockadeUntilDay"/> lasts.</summary>
+        public Nation BlockadedBy { get; internal set; }
+        public int BlockadeUntilDay { get; internal set; }
+        /// <summary>Chance that a carrier running the blockade loses its cargo (10000 = the route is shut).</summary>
+        public int SeizeBp { get; internal set; }
+        public bool Blockaded(int day) => BlockadedBy != null && BlockadeUntilDay >= day;
+        /// <summary>Closed to trade and migration on this day: a flood or closure order, a front line, a siege or a full blockade.</summary>
+        public bool Closed(int day) => ClosedUntilDay >= day || Front || cutUntilDay >= day || (Blockaded(day) && SeizeBp >= 10000);
         public Town Other(Town t) => t == A ? B : t == B ? A : null;
     }
 
@@ -421,6 +456,29 @@ namespace Econoline
         /// <summary>What the nation owes its bank for money borrowed to keep public services and benefits paid in lean times.</summary>
         public long PublicDebt { get; internal set; }
         internal NationDefinition def;
+        /// <summary>The nation's army (null until it has one).</summary>
+        public Army Army { get; internal set; }
+        /// <summary>Share of the workforce the nation wants under arms (bp).</summary>
+        public int DraftBp { get; internal set; }
+        internal int peaceDraftBp;
+        /// <summary>How a war budget the treasury cannot cover is paid: tax (the towns' treasuries), bonds (borrowing from the bank) or print (new money).</summary>
+        public string WarFinance { get; internal set; } = "bonds";
+        /// <summary>War bonds held by families.</summary>
+        public long BondsOutstanding { get; internal set; }
+        /// <summary>Money created to pay for war (logged issues).</summary>
+        public long MoneyPrinted { get; internal set; }
+        /// <summary>Spent on the army: pay and supplies.</summary>
+        public long WarSpending { get; internal set; }
+        public long CivilianWarDeaths { get; internal set; }
+        public long RefugeesOut { get; internal set; }
+        public long ReparationsPaid { get; internal set; }
+        public long ReparationsReceived { get; internal set; }
+        /// <summary>Times the nation has written down its debts.</summary>
+        public int Defaults { get; internal set; }
+        internal int unpaidMonths; internal bool unpaidThisMonth;
+        internal long bondDriveLeft; internal int bondDriveUntil;
+        internal readonly List<Reparation> reparations = new List<Reparation>();
+        internal readonly List<Family> bondHolders = new List<Family>();
     }
 
     /// <summary>A bank: takes deposits, prices risk, and creates money when it lends (repayments destroy it).</summary>

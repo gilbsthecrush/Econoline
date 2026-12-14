@@ -1,0 +1,10 @@
+{
+  "name": "5. Blockade",
+  "description": "Eastmark grows too little grain and buys it from Riverland and Freeport. When war cuts the border on day 150, Riverland also blockades Eastmark's trade with neutral Freeport; carriers who run the blockade lose 35% of their cargoes, so only big price gaps tempt smugglers. Watch bread prices, hunger and smuggling in Eastmark.",
+  "events": [
+    { "day": 60, "type": "mobilize", "nation": "eastmark", "bp": 1500, "label": "Eastmark mobilises" },
+    { "day": 150, "type": "war", "from": "eastmark", "to": "riverland", "town": "ironhill", "goal": "siege", "label": "Eastmark invades" },
+    { "day": 160, "type": "blockade", "from": "riverland", "to": "eastmark", "days": 540, "bp": 3500, "label": "Riverland blockades Eastmark" },
+    { "day": 720, "type": "peace", "from": "eastmark", "to": "riverland", "label": "Armistice" }
+  ]
+}

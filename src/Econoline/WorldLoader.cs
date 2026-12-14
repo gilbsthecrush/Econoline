@@ -58,6 +58,17 @@ namespace Econoline
             if (s.KnownSellers < 1 || s.KnownSellers > 20) e.Add("settings.knownSellers must be 1..20.");
             if (s.PriceStepBp < 0 || s.PriceStepBp > 5000 || s.WageStepBp < 0 || s.WageStepBp > 5000) e.Add("settings: priceStepBp and wageStepBp must be 0..5000.");
             if (s.WageIndexationBp < 0 || s.WageIndexationBp > 10000 || s.CommodityStorageDays < 0) e.Add("settings: wageIndexationBp must be 0..10000 and commodityStorageDays at least 0.");
+            var w = s.War ?? (s.War = new WarSettingsDefinition());
+            if (w.Rations != null) foreach (var r in w.Rations) if (r == null || d.Goods.Find(g => g.Id == r.Good) == null || r.PerSoldierMilli < 0) e.Add("settings.war.rations: unknown good '" + r?.Good + "' or negative perSoldierMilli.");
+            if (!string.IsNullOrEmpty(w.EquipmentGood) && d.Goods.Find(g => g.Id == w.EquipmentGood) == null) e.Add("settings.war.equipmentGood: unknown good '" + w.EquipmentGood + "'.");
+            if (w.RationBp < 0 || w.PayBp < 0 || w.EquipmentPerSoldierMilli < 0 || w.MunitionsPerBattleDayMilli < 0 || w.SupplyDays < 0 || w.FieldSupplyDays < 0 || w.SiegeDays < 1 || w.MarchKmPerDay < 1 || w.DraftMaxAge < 1)
+                e.Add("settings.war: rations, pay, equipment and supply days cannot be negative; siegeDays, marchKmPerDay and draftMaxAge must be at least 1.");
+            foreach (var (name, v) in new[] { ("mobilisePerWeekBp", w.MobilisePerWeekBp), ("demobilisePerWeekBp", w.DemobilisePerWeekBp), ("casualtyPerDayBp", w.CasualtyPerDayBp), ("killedShareBp", w.KilledShareBp), ("retreatMoraleBp", w.RetreatMoraleBp),
+                ("desertionPerDayBp", w.DesertionPerDayBp), ("garrisonBp", w.GarrisonBp), ("damagePerDayBp", w.DamagePerDayBp), ("firmLossPerDayBp", w.FirmLossPerDayBp), ("fleePerDayBp", w.FleePerDayBp), ("lootBp", w.LootBp),
+                ("tributeBp", w.TributeBp), ("defaultHaircutBp", w.DefaultHaircutBp), ("bondSavingsBp", w.BondSavingsBp), ("warDraftBp", w.WarDraftBp) })
+                if (v < 0 || v > 10000) e.Add("settings.war." + name + " must be 0..10000.");
+            if (w.DefenceBonusBp < 1000 || w.DefenceBonusBp > 100000) e.Add("settings.war.defenceBonusBp must be 1000..100000.");
+            if (w.CivilianDeathPpmPerDay < 0 || w.CivilianDeathPpmPerDay > 1000000 || w.DefaultAfterMonths < 1) e.Add("settings.war: civilianDeathPpmPerDay must be 0..1000000 and defaultAfterMonths at least 1.");
             if (s.LayoffShareBp < 0 || s.LayoffShareBp > 10000 || s.SpendSurplusBp < 0 || s.SpendSurplusBp > 10000 || s.WealthAdjustPerMonthBp < 0 || s.WealthAdjustPerMonthBp > 10000) e.Add("settings: layoffShareBp, spendSurplusBp and wealthAdjustPerMonthBp must be 0..10000.");
             if (s.ApplicationsPerDay < 0 || s.CashBufferDays < 0 || s.FirmReserveDays < 0 || s.StartupMonths < 0 || s.MerchantMarginBp < 0 || s.ShopSalesPerWorker <= 0) e.Add("settings: applicationsPerDay, cashBufferDays, firmReserveDays, startupMonths and merchantMarginBp cannot be negative; shopSalesPerWorker must be positive.");
             if (s.CapitalPerWorker < 0 || s.CapitalBoostBp < 0 || s.DepreciationPerYearBp < 0 || s.DepreciationPerYearBp > 10000 || s.StartingEquipmentBp < 0 || s.StartingEquipmentBp > 10000) e.Add("settings: capital settings must be non-negative (depreciation and starting equipment at most 10000).");
@@ -118,6 +129,11 @@ namespace Econoline
                 if (n.TaxShareBp < 0 || n.TaxShareBp > 10000 || n.Treasury < 0 || n.Reserve < 0 || n.TariffBp < 0 || n.TariffBp > 50000) e.Add(p + ": taxShareBp must be 0..10000, tariffBp 0..50000, money fields non-negative.");
                 CheckNeeds(n.Needs, n.Wants, goods, p, e);
                 if (n.Bank != null && (n.Bank.Cash < 0 || n.Bank.PolicyRateBp < 0 || n.Bank.PolicyRateBp > 10000)) e.Add(p + ".bank: cash cannot be negative and policyRateBp must be 0..10000.");
+                if (n.Army != null)
+                {
+                    if (n.Army.SoldiersBp < 0 || n.Army.SoldiersBp > 5000 || n.Army.Cash < 0) e.Add(p + ".army: soldiersBp must be 0..5000 and cash non-negative.");
+                    if (!string.IsNullOrEmpty(n.Army.Home) && (d.Towns == null || d.Towns.Find(t => t.Id == n.Army.Home && (t.Nation ?? (d.Nation?.Id ?? "nation")) == id) == null)) e.Add(p + ".army.home: '" + n.Army.Home + "' is not a town of this nation.");
+                }
             }
 
             var towns = new Dictionary<string, HashSet<string>>();
@@ -202,7 +218,7 @@ namespace Econoline
             return e;
         }
 
-        static readonly string[] EventTypes = { "yield", "tax", "stimulus", "closeRoute", "embargo", "minWage", "wage", "publicService", "benefit", "pension", "population", "tariff", "borders", "interestRate", "productivity", "priceFloor", "priceCap", "ration", "randomEvents", "discovery", "exportPrice" };
+        static readonly string[] EventTypes = { "yield", "tax", "stimulus", "closeRoute", "embargo", "minWage", "wage", "publicService", "benefit", "pension", "population", "tariff", "borders", "interestRate", "productivity", "priceFloor", "priceCap", "ration", "randomEvents", "discovery", "exportPrice", "mobilize", "demobilize", "war", "offensive", "peace", "blockade", "warFinance", "warBonds", "default" };
 
         /// <summary>Checks one event against a world definition.</summary>
         public static List<string> ValidateEvent(EventDefinition ev, WorldDefinition d, string p)
@@ -214,6 +230,8 @@ namespace Econoline
             if (Array.IndexOf(EventTypes, ev.Type) < 0) { e.Add(p + ".type must be one of: " + string.Join(", ", EventTypes) + "."); return e; }
             bool NationOk(string id, string field) { if (AllNations(d).Find(n => (string.IsNullOrEmpty(n.Id) ? "nation" : n.Id) == id) == null) { e.Add(p + "." + field + ": unknown nation '" + id + "'."); return false; } return true; }
             if (!string.IsNullOrEmpty(ev.Nation) && ev.Type != "embargo") NationOk(ev.Nation, "nation");
+            bool Need(string v, string field) { if (string.IsNullOrEmpty(v)) { e.Add(p + "." + field + " is required."); return false; } return true; }
+            string[] goals = { "raid", "siege", "conquer" };
             switch (ev.Type)
             {
                 case "embargo": NationOk(ev.From, "from"); NationOk(ev.To, "to"); break;
@@ -229,6 +247,21 @@ namespace Econoline
                     if (ev.Amount < 0) e.Add(p + ".amount cannot be negative (0 lifts it).");
                     break;
                 case "randomEvents": break;
+                case "mobilize": if (Need(ev.Nation, "nation") && (ev.Bp < 0 || ev.Bp > 5000)) e.Add(p + ".bp (share of the workforce called up) must be 0..5000."); break;
+                case "demobilize": case "default": Need(ev.Nation, "nation"); if (ev.Type == "default" && (ev.Bp <= 0 || ev.Bp > 10000)) e.Add(p + ".bp (share written off) must be 1..10000."); break;
+                case "war": case "peace": case "blockade":
+                    if (Need(ev.From, "from") && Need(ev.To, "to") && NationOk(ev.From, "from") && NationOk(ev.To, "to") && ev.From == ev.To) e.Add(p + ": from and to must be different nations.");
+                    if (ev.Type == "war" && ev.Goal != null && Array.IndexOf(goals, ev.Goal) < 0) e.Add(p + ".goal must be raid, siege or conquer.");
+                    if (ev.Type != "blockade") TownOk(false);
+                    if (ev.Type == "peace" && (ev.Amount < 0 || ev.Days < 0)) e.Add(p + ": amount (reparations) and days cannot be negative.");
+                    if (ev.Type == "blockade" && (ev.Bp <= 0 || ev.Bp > 10000)) e.Add(p + ".bp (share of running cargoes seized; 10000 = nothing gets through) must be 1..10000.");
+                    break;
+                case "offensive":
+                    Need(ev.Nation, "nation"); TownOk(true);
+                    if (ev.Goal != null && Array.IndexOf(goals, ev.Goal) < 0) e.Add(p + ".goal must be raid, siege or conquer.");
+                    break;
+                case "warFinance": Need(ev.Nation, "nation"); if (ev.Goal != "tax" && ev.Goal != "bonds" && ev.Goal != "print") e.Add(p + ".goal must be tax, bonds or print."); break;
+                case "warBonds": Need(ev.Nation, "nation"); if (ev.Amount <= 0 || ev.Days < 0) e.Add(p + ".amount (bonds to sell) must be positive and days non-negative."); break;
                 case "discovery":
                     TownOk(false);
                     var dr = d.Recipes.Find(r => r.Id == ev.Recipe);

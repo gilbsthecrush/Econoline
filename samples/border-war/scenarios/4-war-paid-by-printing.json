@@ -1,0 +1,10 @@
+{
+  "name": "4. Paying for war: printing money",
+  "description": "The same war, paid by printing money: no new taxes and no debt, but every credit the army spends is new. Watch prices climb in Eastmark while savings lose their value.",
+  "events": [
+    { "day": 60, "type": "mobilize", "nation": "eastmark", "bp": 2000, "label": "Eastmark mobilises" },
+    { "day": 60, "type": "warFinance", "nation": "eastmark", "goal": "print", "label": "Eastmark prints money" },
+    { "day": 150, "type": "war", "from": "eastmark", "to": "riverland", "town": "ironhill", "goal": "siege", "label": "Eastmark invades" },
+    { "day": 720, "type": "peace", "from": "eastmark", "to": "riverland", "label": "Armistice" }
+  ]
+}

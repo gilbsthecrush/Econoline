@@ -1,0 +1,9 @@
+{
+  "name": "8. Post-war recovery",
+  "description": "A short, sharp war: Eastmark takes Ironhill, and the peace on day 400 makes Riverland cede it and pay 2,000,000 credits in reparations over two years. Run five years to watch demobilisation, the rebuilding of destroyed firms, war debts and the long recovery.",
+  "events": [
+    { "day": 30, "type": "mobilize", "nation": "eastmark", "bp": 2500, "label": "Eastmark mobilises" },
+    { "day": 100, "type": "war", "from": "eastmark", "to": "riverland", "town": "ironhill", "goal": "conquer", "label": "Eastmark invades" },
+    { "day": 400, "type": "peace", "from": "riverland", "to": "eastmark", "amount": 200000000, "days": 720, "town": "ironhill", "label": "Treaty: Ironhill ceded, reparations" }
+  ]
+}

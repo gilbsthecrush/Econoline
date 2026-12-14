@@ -90,6 +90,7 @@ namespace Econoline
         /// <summary>Monthly: a nation hands its cash above its reserve to its towns, per head.</summary>
         void Government()
         {
+            if (armies.Count > 0 || wars.Count > 0) WarFinanceMonthly();
             foreach (var n in nations)
             {
                 long spare = n.Treasury.Balance - n.Reserve;
@@ -108,7 +109,11 @@ namespace Econoline
                 if (n.PublicDebt > 0)
                 {
                     long interest = n.PublicDebt * b.PolicyRateBp / 120000;
+                    bool warOn = armies.Count > 0 || wars.Count > 0; // the war module's debt rules; worlds without armies keep the v0.4 rules
+                    if (warOn && interest > 0 && n.Treasury.Balance > n.Reserve) { long pay = Math.Min(interest, n.Treasury.Balance - n.Reserve); Ledger.Transfer(n.Treasury, b.Cash, pay, "interest on public debt"); interest -= pay; }
                     foreach (var t in n.towns) { if (interest <= 0) break; long pay = Math.Min(interest, t.Treasury.Balance); if (pay > 0) { Ledger.Transfer(t.Treasury, b.Cash, pay, "interest on public debt"); interest -= pay; } }
+                    // interest that cannot be paid is rolled into the debt; if the bank has no spare reserves left to carry it, the nation is in arrears
+                    if (warOn && interest > 0) { n.PublicDebt += interest; b.BondsHeld += interest; if (b.Cash.Balance - b.Deposits * S.BankReserveRatioBp / 10000 < interest) n.unpaidThisMonth = true; }
                 }
                 foreach (var t in n.towns)
                 {
@@ -145,6 +150,7 @@ namespace Econoline
                 long perHead = spare / 2 / heads; if (perHead <= 0) continue;
                 foreach (var f in t.families) if (f.members.Count > 0) { PayFamily(t.Treasury, f, perHead * f.members.Count, "tax rebate"); t.rebatesTotal += perHead * f.members.Count; }
             }
+            DebtWatch();
         }
 
         /// <summary>Monthly: the central bank sets the rate from inflation and unemployment (if automatic) and adds reserves (if money grows).</summary>

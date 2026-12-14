@@ -95,7 +95,7 @@ namespace Econoline.Cli
                 res.OutputStream.Write(bytes, 0, bytes.Length);
                 res.OutputStream.Close();
             }
-            catch (HttpListenerException) { }
+            catch (Exception e) when (e is HttpListenerException || e is InvalidOperationException || e is ObjectDisposedException || e is ProtocolViolationException) { } // the client went away or the Studio is stopping
         }
 
         static string Page()
@@ -105,7 +105,7 @@ namespace Econoline.Cli
         {
             var list = new List<Dictionary<string, string>>();
             if (worldPath != null) list.Add(new Dictionary<string, string> { ["id"] = "file", ["name"] = Path.GetFileName(worldPath) + " (your file)", ["json"] = WorldJson.Serialize(WorldJson.Parse(worldJson)) });
-            foreach (var name in ResourceNames().Where(n => n.StartsWith("samples/") && n.EndsWith("/world.json")).OrderBy(n => n.Contains("/oil-shock-1973/") ? 0 : n.Contains("/five-nations/") ? 1 : n.Contains("/riverland/") ? 2 : 3))
+            foreach (var name in ResourceNames().Where(n => n.StartsWith("samples/") && n.EndsWith("/world.json")).OrderBy(n => n.Contains("/oil-shock-1973/") ? 0 : n.Contains("/five-nations/") ? 1 : n.Contains("/riverland/") ? 2 : n.Contains("/border-war/") ? 3 : 4))
             {
                 string id = name.Split('/')[1];
                 list.Add(new Dictionary<string, string> { ["id"] = id, ["name"] = id + " (sample)", ["json"] = WorldJson.Serialize(WorldJson.Parse(Resource(name))) });

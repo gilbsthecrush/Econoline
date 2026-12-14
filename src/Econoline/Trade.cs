@@ -149,7 +149,7 @@ namespace Econoline
             foreach (var r in routes)
             {
                 var dest = r.Other(here);
-                if (dest == null || r.Sea != sea || r.ClosedUntilDay >= Day || !BordersAllow(here, dest)) continue;
+                if (dest == null || r.Sea != sea || r.Closed(Day) || !BordersAllow(here, dest)) continue;
                 int days = (r.DistanceKm + speed - 1) / speed;
                 bool foreign = here.Nation != dest.Nation && dest.Nation != null;
                 for (int g = 0; g < goods.Count; g++)
@@ -160,6 +160,7 @@ namespace Econoline
                     if (foreign && here.Nation != null) buy = Math.Max(buy, here.Nation.ExportPrice(g));
                     long sell = ShortagePrice(dest, g) * 10000 / (10000 + S.MerchantMarginBp);
                     if (foreign) sell = sell * (10000 - Math.Min(9000, dest.Nation.TariffBp)) / 10000;
+                    if (r.Blockaded(Day)) sell = sell * (10000 - r.SeizeBp) / 10000; // running a blockade: expect to lose some cargoes
                     long haul = HaulPerUnit(r.DistanceKm, wageHour, capacity, speed) + FuelCostPerUnit(here, r.DistanceKm, fuelUseBp);
                     long rot = buy * Math.Min(10000, (long)goods[g].SpoilPerDayBp * days) / 10000;
                     long margin = sell - buy - haul - rot;
@@ -222,7 +223,7 @@ namespace Econoline
             foreach (var r in routes)
             {
                 var dest = r.Other(here);
-                if (dest == null || r.Sea != tr.Sea || r.ClosedUntilDay >= Day || !BordersAllow(here, dest)) continue;
+                if (dest == null || r.Sea != tr.Sea || r.Closed(Day) || !BordersAllow(here, dest)) continue;
                 int days = (r.DistanceKm + tr.SpeedKmPerDay - 1) / tr.SpeedKmPerDay;
                 bool foreign = here.Nation != dest.Nation && dest.Nation != null;
                 for (int g = 0; g < goods.Count; g++)
@@ -234,6 +235,7 @@ namespace Econoline
                     long destRetail = ShortagePrice(dest, g); // word of a shortage travels: buyers there will pay more than the last going price
                     long sell = destRetail * 10000 / (10000 + S.MerchantMarginBp);
                     if (foreign) sell = sell * (10000 - Math.Min(9000, dest.Nation.TariffBp)) / 10000;
+                    if (r.Blockaded(Day)) sell = sell * (10000 - r.SeizeBp) / 10000; // running a blockade: expect to lose some cargoes
                     long haul = HaulPerUnit(r.DistanceKm, wageHour, tr.Capacity, tr.SpeedKmPerDay) + FuelCostPerUnit(here, r.DistanceKm, tr.FuelUseBp);
                     long rot = buy * Math.Min(10000, (long)goods[g].SpoilPerDayBp * days) / 10000;
                     long margin = sell - buy - haul - rot;
@@ -259,7 +261,7 @@ namespace Econoline
                 foreach (var r in routes)
                 {
                     var src = r.Other(here);
-                    if (src == null || r.Sea != tr.Sea || r.ClosedUntilDay >= Day || !BordersAllow(here, src)) continue;
+                    if (src == null || r.Sea != tr.Sea || r.Closed(Day) || !BordersAllow(here, src)) continue;
                     int days = 2 * ((r.DistanceKm + tr.SpeedKmPerDay - 1) / tr.SpeedKmPerDay);
                     for (int g = 0; g < goods.Count; g++)
                     {
@@ -285,7 +287,7 @@ namespace Econoline
                 tr.idle++;
                 if (here != tr.Home && tr.idle > 10)
                 {
-                    var home = routes.FirstOrDefault(r => r.Other(here) == tr.Home && r.Sea == tr.Sea && r.ClosedUntilDay < Day);
+                    var home = routes.FirstOrDefault(r => r.Other(here) == tr.Home && r.Sea == tr.Sea && !r.Closed(Day));
                     if (home != null && DriveEmpty(tr, here, tr.Home, home.DistanceKm)) { tr.Destination = tr.Home; tr.DaysLeft = (home.DistanceKm + tr.SpeedKmPerDay - 1) / tr.SpeedKmPerDay; tr.idle = 0; }
                 }
                 return;
@@ -306,6 +308,7 @@ namespace Econoline
             tr.loadedIn = here; tr.Destination = to; tr.idle = 0; tr.askPrice = 0;
             tr.unitCost[bestGood] = spent / got; Array.Clear(tr.stall.Price, 0, tr.stall.Price.Length); here.sellersDirty = true;
             tr.DaysLeft = Math.Max(1, (bestRoute.DistanceKm + tr.SpeedKmPerDay - 1) / tr.SpeedKmPerDay);
+            RunBlockade(tr, bestRoute);
         }
     }
 }

@@ -1,0 +1,11 @@
+{
+  "name": "3. Paying for war: borrowing",
+  "description": "The same war, paid by borrowing: war loans from the bank and a war bond drive that soaks up families' savings. Prices stay steadier than with printing, but the debt outlives the war.",
+  "events": [
+    { "day": 60, "type": "mobilize", "nation": "eastmark", "bp": 2000, "label": "Eastmark mobilises" },
+    { "day": 60, "type": "warFinance", "nation": "eastmark", "goal": "bonds", "label": "Eastmark borrows" },
+    { "day": 60, "type": "warBonds", "nation": "eastmark", "amount": 100000000, "days": 360, "label": "Eastmark war bond drive" },
+    { "day": 150, "type": "war", "from": "eastmark", "to": "riverland", "town": "ironhill", "goal": "siege", "label": "Eastmark invades" },
+    { "day": 720, "type": "peace", "from": "eastmark", "to": "riverland", "label": "Armistice" }
+  ]
+}

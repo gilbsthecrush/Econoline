@@ -107,6 +107,42 @@ A world is one JSON file. `//` and `/* */` comments and trailing commas are allo
 | `commodityStorageDays` | 15 | a mine or well (a recipe with a `resource`, no inputs and a good that keeps) runs at capacity and keeps every built well manned until it holds this many days of full output; 0 = it produces to orders like any firm |
 | `wageIndexationBp` | 5000 | share of local inflation a firm that is not losing money adds to pay each year (halved when unemployment is over 10%) |
 
+### settings.war
+
+The war module (see [war-design.md](war-design.md)). It does nothing until a nation has an `army` or a war event runs.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `enabled` | true | false switches the module off; war events are then rejected |
+| `warDraftBp` | 1000 | share of the workforce a nation calls up when another declares war on it |
+| `rations` | needs | `[{ "good", "perSoldierMilli" }]`: what a soldier eats a day, in thousandths. Default: the world's needs at `rationBp` |
+| `rationBp` | 15000 | a soldier's ration against a civilian's (soldiers eat more) |
+| `equipmentGood` | `capitalGood` | the good armies buy as arms and munitions; leave both out for armies without equipment |
+| `equipmentPerSoldierMilli` | 500 | equipment per soldier, in thousandths |
+| `munitionsPerBattleDayMilli` | 20 | equipment used per soldier per day of battle |
+| `payBp` | 5000 | a soldier's pay against the local wage, paid to his family |
+| `supplyDays` / `fieldSupplyDays` | 30 / 10 | days of supplies held in the depot and with the field army |
+| `mobilisePerWeekBp` / `demobilisePerWeekBp` | 1250 / 500 | share of the gap to the target drafted, or sent home, per week |
+| `draftMaxAge` | 45 | oldest age called up (the youngest is the adult age) |
+| `draftWomen` | false | women are called up too |
+| `marchKmPerDay` | 20 | marching speed |
+| `defenceBonusBp` | 20000 | strength of a defender in its own town |
+| `casualtyPerDayBp` | 150 | daily casualties at even strength, scaled by the enemy's strength over one's own |
+| `killedShareBp` | 2500 | share of casualties killed; the rest are wounded and sent home |
+| `retreatMoraleBp` | 3000 | morale below which an army retreats |
+| `desertionPerDayBp` | 100 | daily desertion in a hungry, unpaid or broken army |
+| `garrisonBp` | 150 | share of a town's people who defend it against a siege |
+| `siegeDays` | 45 | days a town without an army holds out |
+| `damagePerDayBp` | 100 | share of a besieged town's stock and equipment destroyed per day |
+| `firmLossPerDayBp` | 60 | chance per day that a firm in a besieged town is destroyed |
+| `civilianDeathPpmPerDay` | 150 | civilian deaths per million people per day of siege or battle |
+| `fleePerDayBp` | 250 | share of families who flee a threatened or besieged town per day |
+| `lootBp` | 3000 | share of a market's stock a raid carries off |
+| `tributeBp` | 4000 | share of an occupied town's taxes paid to the occupier |
+| `defaultAfterMonths` | 6 | months of unpaid debt interest before a nation defaults |
+| `defaultHaircutBp` | 5000 | share of debt and bonds written off in a default |
+| `bondSavingsBp` | 1500 | share of savings above a few months' spending a family puts into war bonds each month of a bond drive |
+
 Haulage labour per unit is scaled by the vehicle's size and speed against a 3000-unit, 40-km-a-day cart, so a large lorry or a ship is far cheaper per unit-km than a cart.
 
 **Population model.** Every review period each stratum has births and deaths (fractions carry over, so small towns still change). *Prospects* are income against the cost of the stratum's needs, minus a penalty for unmet needs. People move along open routes to the same stratum id in the neighbouring town when its prospects are clearly better; crossing into another nation needs both nations' borders open. They take their share of the stratum's cash with them (a ledger transfer, so money is conserved). Within a town, people rise to the next stratum (listed poorest first) when they are nearly as rich as it, and fall when the stratum above becomes poorer than theirs.
@@ -159,6 +195,7 @@ Needs and wants are **layered**: a stratum uses its own `needs`/`wants` if given
 | `openBorders` | true: people may migrate in and out (both sides must be open) |
 | `needs`, `wants` | defaults for every town in this nation |
 | `bank` | optional `{ "name", "cash", "policyRateBp", "owner" }`: the nation's bank. It takes household deposits, lends to firms at the policy rate plus `loanSpreadBp`, pays savers interest and its profit to `owner` (`"town:stratum"`, default the nation treasury) |
+| `army` | optional `{ "name", "home", "soldiersBp", "cash" }`: a standing army raised on day 0 from `soldiersBp` of the workforce (default 100 = 1%), based at the town `home`, with `cash` taken from the treasury. A nation pays for war with war loans until a `warFinance` event says otherwise |
 
 A town with no `nation` belongs to no nation (no national tax share, grants or tariffs). The v0.1 single `nation` object still works: its id is `"nation"` and every town without a `nation` field joins it.
 
@@ -252,5 +289,14 @@ Applied at the start of `day`. Also usable in a separate scenario file (`{ "name
 | `interestRate` | `nation`, `bp` | set the nation's bank policy rate (bp per year) |
 | `productivity` | `bp`, optional `recipe`, optional `town` | permanent output multiplier `bp`/10000: for one recipe, or for all production |
 | `exportPrice` | `nation`, `good`, `amount` | merchants shipping `good` out of `nation` pay at least `amount` a unit; the state keeps the difference over the seller's price (logged as `export levy`). `0` lifts it |
+| `mobilize` | `nation`, `bp` | call up `bp` of the workforce (0..5000); raises an army if the nation has none |
+| `demobilize` | `nation` | send soldiers home down to the peacetime army |
+| `war` | `from`, `to`, optional `town`, optional `goal` | `from` declares war on `to` and marches on `town` (default: the nearest). `goal` is `raid`, `siege` (occupy, the default) or `conquer` (annex). The defender calls up `warDraftBp`; the border closes |
+| `offensive` | `nation`, `town`, optional `goal` | the nation's army marches on another objective |
+| `peace` | `from`, `to`, optional `town`, `amount`, `days` | ends the war; `town` passes to `to`; `from` pays `amount` in reparations over `days` (default 360) |
+| `blockade` | `from`, `to`, `bp`, `days` | `from` blockades every route into `to`; carriers who run it lose `bp` of their cargo (10000 = nothing gets through) |
+| `warFinance` | `nation`, `goal` | how the nation pays for war: `tax`, `bonds` or `print` |
+| `warBonds` | `nation`, `amount`, `days` | a bond drive: families buy up to `amount` of war bonds from their savings over `days` |
+| `default` | `nation`, `bp` | the nation writes off `bp` of its debts and bonds |
 
 Every event may have a `label`, shown as a marker on the report's charts. Applied events also appear in the news feed.

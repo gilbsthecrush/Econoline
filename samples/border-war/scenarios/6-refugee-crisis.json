@@ -1,0 +1,9 @@
+{
+  "name": "6. Refugee crisis",
+  "description": "Eastmark calls up a quarter of its workforce and strikes before Riverland is ready, besieging Ironhill on the border. Families flee west to Millbrook and Greenfield, whose job markets, prices and public services must absorb them.",
+  "events": [
+    { "day": 30, "type": "mobilize", "nation": "eastmark", "bp": 2500, "label": "Eastmark mobilises in secret" },
+    { "day": 100, "type": "war", "from": "eastmark", "to": "riverland", "town": "ironhill", "goal": "conquer", "label": "Surprise attack on Ironhill" },
+    { "day": 540, "type": "peace", "from": "riverland", "to": "eastmark", "town": "ironhill", "label": "Riverland cedes Ironhill" }
+  ]
+}

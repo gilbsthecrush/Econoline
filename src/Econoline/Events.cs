@@ -224,6 +224,8 @@ namespace Econoline
                     foreach (var t in TownsFor(e)) if (t.resource.ContainsKey(e.Recipe)) t.resource[e.Recipe] += e.Amount;
                     detail = e.Amount + " units of " + e.Recipe + " reserves found" + Where(e);
                     break;
+                case "mobilize": case "demobilize": case "war": case "offensive": case "peace": case "blockade": case "warFinance": case "warBonds": case "default":
+                    detail = WarEvent(e); break;
                 default: throw new WorldValidationException(new[] { "Unknown event type '" + e.Type + "'." });
             }
             Logged(e.Type, e.Label, detail, town);

@@ -29,6 +29,10 @@ namespace Econoline
         public int TechnologyBp;
         public Dictionary<string, long> Produced = new Dictionary<string, long>();
         public Dictionary<string, long> Consumed = new Dictionary<string, long>();
+        /// <summary>Goods destroyed by fighting today.</summary>
+        public Dictionary<string, long> Destroyed = new Dictionary<string, long>();
+        /// <summary>Wars going on today, as "attacker>defender".</summary>
+        public List<string> Wars = new List<string>();
     }
 
     public sealed class BankSnapshot
@@ -44,6 +48,11 @@ namespace Econoline
         public long Treasury, TariffsCollected, ExportLevies, PublicDebt;
         public int Population, TariffBp;
         public bool OpenBorders;
+        // war
+        public int Soldiers, ArmyTarget, MoraleBp, SupplyBp, DraftBp, Defaults;
+        public string ArmyLocation, ArmyGoal, AtWarWith;
+        public bool CutOff, InBattle;
+        public long ArmyCash, Killed, Wounded, Deserted, CivilianWarDeaths, RefugeesOut, Bonds, MoneyPrinted, WarSpending, ReparationsPaid, ReparationsReceived;
     }
 
     public sealed class TownSnapshot
@@ -57,6 +66,11 @@ namespace Econoline
         public int Firms, FirmsOpened, FirmsClosed, FirmsSold;
         public long Births, Deaths, BirthsToday, DeathsToday, HungerDeathsToday, MigratedIn, MigratedOut;
         public int AvgProductivityBp, MedianAge;
+        // war
+        public string OccupiedBy;
+        public bool BattleToday, Besieged;
+        public long RefugeesIn, RefugeesOut, CivilianWarDeaths, WarDamage;
+        public int FirmsDestroyed;
         public List<GoodSnapshot> Goods = new List<GoodSnapshot>();
         /// <summary>Families grouped by class (the town's strata, assigned by wealth rank).</summary>
         public List<HouseholdSnapshot> Households = new List<HouseholdSnapshot>();
@@ -117,7 +131,12 @@ namespace Econoline
             foreach (var n in nations)
             {
                 s.NationTreasury += n.Treasury.Balance;
-                s.Nations.Add(new NationSnapshot { Id = n.Id, Name = n.Name, Treasury = n.Treasury.Balance, Population = n.Population, TariffBp = n.TariffBp, OpenBorders = n.OpenBorders, TariffsCollected = n.TariffsCollected, ExportLevies = n.ExportLevies, PublicDebt = n.PublicDebt });
+                s.Nations.Add(new NationSnapshot { Id = n.Id, Name = n.Name, Treasury = n.Treasury.Balance, Population = n.Population, TariffBp = n.TariffBp, OpenBorders = n.OpenBorders, TariffsCollected = n.TariffsCollected, ExportLevies = n.ExportLevies, PublicDebt = n.PublicDebt,
+                    Soldiers = n.Army?.Size ?? 0, ArmyTarget = n.Army?.TargetSize ?? 0, MoraleBp = n.Army?.MoraleBp ?? 0, SupplyBp = n.Army?.SupplyBp ?? 0, DraftBp = n.DraftBp, Defaults = n.Defaults,
+                    ArmyLocation = n.Army?.Location.Id, ArmyGoal = n.Army == null ? null : n.Army.Retreating ? "retreat" : n.Army.Goal, CutOff = n.Army?.CutOff ?? false, InBattle = n.Army?.InBattle ?? false,
+                    AtWarWith = string.Join(" ", nations.Where(o => AtWar(n, o)).Select(o => o.Id)),
+                    ArmyCash = n.Army?.Cash.Balance ?? 0, Killed = n.Army?.Killed ?? 0, Wounded = n.Army?.Wounded ?? 0, Deserted = n.Army?.Deserted ?? 0, CivilianWarDeaths = n.CivilianWarDeaths, RefugeesOut = n.RefugeesOut,
+                    Bonds = n.BondsOutstanding, MoneyPrinted = n.MoneyPrinted, WarSpending = n.WarSpending, ReparationsPaid = n.ReparationsPaid, ReparationsReceived = n.ReparationsReceived });
             }
             foreach (var b in banks)
                 s.Banks.Add(new BankSnapshot
@@ -127,7 +146,7 @@ namespace Econoline
                 });
             foreach (var good in goods)
             {
-                s.Produced[good.Id] = producedToday[good.Index]; s.Consumed[good.Id] = consumedToday[good.Index]; s.Spoiled[good.Id] = spoiledToday[good.Index];
+                s.Produced[good.Id] = producedToday[good.Index]; s.Destroyed[good.Id] = destroyedToday == null ? 0 : destroyedToday[good.Index]; s.Consumed[good.Id] = consumedToday[good.Index]; s.Spoiled[good.Id] = spoiledToday[good.Index];
                 s.OutputValue += producedToday[good.Index] * good.BasePrice;
                 long avg = 0; int c = 0; foreach (var t in towns) if (t.avgPrice[good.Index] > 0) { avg += t.avgPrice[good.Index]; c++; }
                 s.OutputValueNominal += producedToday[good.Index] * (c > 0 ? avg / c : good.BasePrice);
@@ -145,6 +164,7 @@ namespace Econoline
                     PublicWorkers = t.Public.workers.Count, NeedUnits = t.needToday, UnmetUnits = t.unmetNeedToday, Firms = t.firms.Count, FirmsOpened = t.FirmsOpened, FirmsClosed = t.FirmsClosed, FirmsSold = t.FirmsSold,
                     Births = t.Births, Deaths = t.Deaths, BirthsToday = t.birthsToday, DeathsToday = t.deathsToday, HungerDeathsToday = t.hungerDeathsToday, MigratedIn = t.MigratedIn, MigratedOut = t.MigratedOut,
                     AvgProductivityBp = t.firms.Count == 0 ? 10000 : (int)t.firms.Average(f => (double)f.ProductivityBp),
+                    OccupiedBy = t.OccupiedBy?.Id, BattleToday = t.BattleToday, Besieged = t.Besieged, RefugeesIn = t.RefugeesIn, RefugeesOut = t.RefugeesOut, CivilianWarDeaths = t.CivilianWarDeaths, WarDamage = t.WarDamage, FirmsDestroyed = t.FirmsDestroyed,
                 };
                 long pubWant = (long)t.PublicMinutesPerHead * t.Population / Math.Max(1, S.WorkMinutesPerDay);
                 ts.PublicServiceBp = pubWant <= 0 ? 10000 : (int)Math.Min(10000, t.Public.workers.Count * 10000L / pubWant);
@@ -196,6 +216,7 @@ namespace Econoline
                 }
             }
             s.GiniBp = Gini(all);
+            foreach (var w in wars) if (w.Active) s.Wars.Add(w.Attacker.Id + ">" + w.Defender.Id);
             foreach (var tr in traders)
             {
                 long cargo = 0; for (int i = 0; i < goods.Count; i++) cargo += tr.Cargo[i];

@@ -1,0 +1,11 @@
+{
+  "name": "2. Paying for war: taxes",
+  "description": "Eastmark invades Riverland on day 150 to take Ironhill and pays as it goes: income tax rises to 35% and the army draws on the towns' treasuries, so public services shrink. Compare inflation and debt with lessons 3 and 4.",
+  "events": [
+    { "day": 60, "type": "mobilize", "nation": "eastmark", "bp": 2000, "label": "Eastmark mobilises" },
+    { "day": 60, "type": "warFinance", "nation": "eastmark", "goal": "tax", "label": "Eastmark pays by taxes" },
+    { "day": 60, "type": "tax", "nation": "eastmark", "incomeTaxBp": 3500, "label": "Eastmark war tax" },
+    { "day": 150, "type": "war", "from": "eastmark", "to": "riverland", "town": "ironhill", "goal": "siege", "label": "Eastmark invades" },
+    { "day": 720, "type": "peace", "from": "eastmark", "to": "riverland", "label": "Armistice" }
+  ]
+}

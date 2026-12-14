@@ -170,7 +170,7 @@ namespace Econoline
         /// <summary>Thousandths of an adult's consumption: children eat about 60%.</summary>
         long WeightedHeads(Family f)
         {
-            long w = 0; foreach (var p in f.members) w += p.AgeYears < S.AdultAge ? 600 : 1000; return w;
+            long w = 0; foreach (var p in f.members) if (p.army == null) w += p.AgeYears < S.AdultAge ? 600 : 1000; return w; // soldiers eat with the army
         }
 
         void FillKnown(Family f, int g)
@@ -337,6 +337,7 @@ namespace Econoline
                         if (p <= 0) { if (rng.Chance(2000)) Discover(f, g, true); f.wantCarry[g] = Math.Min(f.wantCarry[g], goods[g].BasePrice * 5); continue; }
                         long unit = p + p * t.SalesTaxBp / 10000;
                         long q = f.wantCarry[g] / Math.Max(1, unit);
+                        if (t.rationMilli[g] > 0) q = Math.Min(q, (long)f.members.Count * t.rationMilli[g] / 1000); // rationing caps every purchase
                         if (q <= 0) continue;
                         long got = FamilyBuy(f, g, q, Math.Min(f.wantCarry[g], f.Cash), out long sp);
                         f.wantCarry[g] = Math.Min(Math.Max(0, f.wantCarry[g] - sp), unit * 5);
@@ -353,7 +354,7 @@ namespace Econoline
         {
             var sub = Definition.Settings.Subsistence; if (sub == null || sub.PerIdleAdultMilli <= 0 || string.IsNullOrEmpty(sub.Good)) return;
             int g = Good(sub.Good).Index; int idle = 0;
-            foreach (var p in f.members) if (p.WantsWork && p.Employer == null) idle++;
+            foreach (var p in f.members) if (p.WantsWork && p.Employer == null && p.army == null) idle++;
             if (idle == 0 || f.Pantry[g] >= 3L * f.members.Count) return;
             f.homeCarryMilli += (long)idle * sub.PerIdleAdultMilli * (10000 + f.Town.WeatherBp / 4) / 10000; // a good or bad season moves it by up to a quarter
             long q = f.homeCarryMilli / 1000; if (q <= 0) return;
@@ -409,7 +410,7 @@ namespace Econoline
                     if (rng.ChancePpm(ppm)) { if (p.HungerBp > 3000) t.hungerDeathsToday++; Die(p); continue; }
                     if (p.Sex == Sex.Female && ay >= 18 && ay <= 45)
                     {
-                        long bp = p.partner != null ? birthPpm : birthPpm / 7;
+                        long bp = p.partner != null && p.partner.army == null ? birthPpm : birthPpm / 7; // a partner away at war counts as absent
                         bp = bp * (10000 - p.HungerBp) / 10000;
                         if (rng.ChancePpm(bp)) Birth(p);
                     }
@@ -433,6 +434,7 @@ namespace Econoline
         {
             var f = p.Family; var t = f.Town;
             p.Alive = false;
+            if (p.army != null) { p.army.soldiers.Remove(p); p.army = null; }
             if (p.Employer != null) Quit(p);
             if (p.partner != null) { p.partner.partner = null; p.partner = null; }
             f.members.Remove(p);
@@ -457,6 +459,12 @@ namespace Econoline
                 f.Deposit = 0;
             }
             f.bank?.depositors.Remove(f);
+            if (f.Bonds > 0 && f.bondNation != null)
+            {
+                if (heir != null && (heir.Bonds == 0 || heir.bondNation == f.bondNation)) { heir.Bonds += f.Bonds; heir.bondNation = f.bondNation; if (!f.bondNation.bondHolders.Contains(heir)) f.bondNation.bondHolders.Add(heir); }
+                else f.bondNation.BondsOutstanding -= f.Bonds; // no heir: the claim lapses
+                f.bondNation.bondHolders.Remove(f); f.Bonds = 0;
+            }
             for (int g = 0; g < goods.Count; g++)
             {
                 long u = f.Pantry[g]; if (u <= 0) continue;
@@ -478,7 +486,7 @@ namespace Econoline
         void Pairing(Town t)
         {
             var singles = new List<Person>();
-            foreach (var f in t.families) foreach (var p in f.members) if (p.partner == null && p.AgeYears >= S.AdultAge && p.AgeYears <= 60) singles.Add(p);
+            foreach (var f in t.families) foreach (var p in f.members) if (p.partner == null && p.army == null && p.AgeYears >= S.AdultAge && p.AgeYears <= 60) singles.Add(p);
             var men = singles.Where(p => p.Sex == Sex.Male).ToList();
             if (men.Count == 0) return;
             foreach (var w in singles)
@@ -554,7 +562,7 @@ namespace Econoline
                     Town best = null; long bestGain = 0;
                     foreach (var r in routes)
                     {
-                        var o = r.Other(t); if (o == null || r.ClosedUntilDay >= Day || !BordersAllow(t, o)) continue;
+                        var o = r.Other(t); if (o == null || r.Closed(Day) || !BordersAllow(t, o)) continue;
                         long gainPerDay = (ExpectedWorkerIncome(o) - here) * workers;
                         long cost = (long)r.DistanceKm * S.MovingCostPerKm * f.members.Count + here * 30 * workers;
                         long yearGain = gainPerDay * 360 * (10000 - f.RiskAversionBp / 2) / 10000;
@@ -609,6 +617,7 @@ namespace Econoline
             foreach (var f in t.families) foreach (var p in f.members)
                 {
                     pop++;
+                    if (p.army != null) continue; // soldiers are not in the civilian workforce
                     if (p.WantsWork && p.AgeYears >= S.AdultAge && p.AgeYears < S.RetirementAge) { wf++; if (p.Employer != null) emp++; }
                     else if (p.Employer != null) emp++;
                 }

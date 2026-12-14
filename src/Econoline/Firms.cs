@@ -73,6 +73,13 @@ namespace Econoline
         void TaxIn(Town t, long amount)
         {
             t.taxToday += amount;
+            if (t.OccupiedBy != null)
+            {
+                // an occupied town pays tribute to the occupier instead of its share to its own nation
+                long tribute = Math.Min(t.Treasury.Balance, amount * W.TributeBp / 10000);
+                if (tribute > 0) Ledger.Transfer(t.Treasury, t.OccupiedBy.Treasury, tribute, "tribute");
+                return;
+            }
             if (t.Nation != null && t.Nation.TaxShareBp > 0)
             {
                 long share = Math.Min(t.Treasury.Balance, amount * t.Nation.TaxShareBp / 10000);
@@ -141,7 +148,7 @@ namespace Econoline
         void OpeningHires(Town t)
         {
             var seekers = new List<Person>();
-            foreach (var fam in t.families) foreach (var p in fam.members) if (p.WantsWork && p.Employer == null) seekers.Add(p);
+            foreach (var fam in t.families) foreach (var p in fam.members) if (p.WantsWork && p.Employer == null && p.army == null) seekers.Add(p);
             for (int i = seekers.Count - 1; i > 0; i--) { int j = rng.Range(0, i); var x = seekers[i]; seekers[i] = seekers[j]; seekers[j] = x; }
             int k = 0;
             t.Public.Vacancies = (int)PublicTarget(t, CountPeople(t));
@@ -229,7 +236,7 @@ namespace Econoline
             {
                 foreach (var p in fam.members)
                 {
-                    if (!p.WantsWork || p.AgeYears < S.AdultAge) continue;
+                    if (!p.WantsWork || p.AgeYears < S.AdultAge || p.army != null) continue;
                     if (p.Employer == null)
                     {
                         p.UnemployedDays++;
@@ -356,7 +363,7 @@ namespace Econoline
                     {
                         long amt = 0;
                         if (pension > 0 && p.AgeYears >= S.RetirementAge) amt = pension;
-                        else if (benefit > 0 && p.WantsWork && p.Employer == null && p.AgeYears >= S.AdultAge) amt = benefit;
+                        else if (benefit > 0 && p.WantsWork && p.Employer == null && p.army == null && p.AgeYears >= S.AdultAge) amt = benefit;
                         if (amt <= 0 || t.Treasury.Balance < amt) continue;
                         PayFamily(t.Treasury, fam, amt, "benefit");
                         t.benefitsToday += amt;
@@ -784,9 +791,9 @@ namespace Econoline
         {
             var t = f.Town;
             if (!f.Open) return;
-            if (kind != "sold" && TrySell(f, why)) return;
+            if (kind != "sold" && kind != "destroyed" && TrySell(f, why)) return;
             f.ClosedDay = Day; f.ClosedReason = why;
-            if (f.Kind == FirmKind.Producer && f.Recipe != null && f.Recipe.BuildDays > 0 && !Building(f)) { t.mothballed.TryGetValue(f.Recipe.Id, out int m); t.mothballed[f.Recipe.Id] = m + Math.Max(f.builtCrew, f.workers.Count); } // the plant stays, shut in
+            if (kind != "destroyed" && f.Kind == FirmKind.Producer && f.Recipe != null && f.Recipe.BuildDays > 0 && !Building(f)) { t.mothballed.TryGetValue(f.Recipe.Id, out int m); t.mothballed[f.Recipe.Id] = m + Math.Max(f.builtCrew, f.workers.Count); } // the plant stays, shut in
             foreach (var w in f.workers.ToArray()) Quit(w);
             t.firms.Remove(f); t.sellersDirty = true;
             if (t.Market.Shop == f) t.Market.Shop = null;

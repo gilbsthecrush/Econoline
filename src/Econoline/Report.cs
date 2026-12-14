@@ -36,6 +36,9 @@ namespace Econoline
             Csv(dir, "trades.csv", "day,trader,action,town,destination,good,quantity,unit_price,total", world.TradeLog.Select(e => L(e.Day, e.Trader, e.Action, e.Town, e.Destination ?? "", e.Good, e.Quantity, e.UnitPrice, e.Total)));
             Csv(dir, "traders.csv", "day,trader,location,destination,days_left,cash,cargo_units,fuel", h.SelectMany(d => d.Traders.Select(x => L(d.Day, x.Id, x.Location, x.Destination ?? "", x.DaysLeft, x.Cash, x.CargoUnits, x.Fuel))));
             Csv(dir, "banks.csv", "day,nation,bank,cash,deposits,loans,equity,policy_rate_bp,lent_today,written_off_today,defaults,loan_count,unpaid_withdrawals", h.SelectMany(d => d.Banks.Select(b => L(d.Day, b.Nation, b.Name, b.Cash, b.Deposits, b.Loans, b.Equity, b.PolicyRateBp, b.LentToday, b.WrittenOffToday, b.Defaults, b.LoanCount, b.UnpaidWithdrawals))));
+            if (world.Armies.Count > 0 || world.Wars.Count > 0)
+                Csv(dir, "war.csv", "day,nation,soldiers,army_target,draft_bp,location,goal,morale_pct,supply_pct,cut_off,in_battle,army_cash,killed,wounded,deserted,civilian_war_deaths,refugees_out,war_bonds,public_debt,money_printed,war_spending,reparations_paid,reparations_received,defaults,at_war_with",
+                    h.SelectMany(d => d.Nations.Select(n => L(d.Day, n.Id, n.Soldiers, n.ArmyTarget, n.DraftBp, n.ArmyLocation ?? "", n.ArmyGoal ?? "", P(n.MoraleBp), P(n.SupplyBp), n.CutOff, n.InBattle, n.ArmyCash, n.Killed, n.Wounded, n.Deserted, n.CivilianWarDeaths, n.RefugeesOut, n.Bonds, n.PublicDebt, n.MoneyPrinted, n.WarSpending, n.ReparationsPaid, n.ReparationsReceived, n.Defaults, n.AtWarWith ?? ""))));
             Csv(dir, "news.csv", "day,kind,town,nation,text", world.News.Select(n => L(n.Day, n.Kind, n.Town ?? "", n.Nation ?? "", n.Text)));
             Csv(dir, "events.csv", "day,type,label,detail", world.EventLog.Select(e => L(e.Day, e.Type, e.Label ?? "", e.Detail)));
             Csv(dir, "conservation.csv", "day,total_money,money_issued,money_ok,goods_ok,output_value,error", h.Select(d => L(d.Day, d.TotalMoney, d.MoneyIssued, d.MoneyConserved, d.GoodsConserved, d.OutputValue, d.ConservationError ?? "")));
@@ -110,6 +113,7 @@ namespace Econoline
                     ["spoiled"] = h.Select(d => d.Spoiled.Sum(kv => kv.Value * world.Goods.First(g => g.Id == kv.Key).BasePrice) / major).ToArray(),
                     ["technology"] = h.Select(d => d.TechnologyBp / 100.0).ToArray(),
                 },
+                ["war"] = WarData(world, h, major),
                 ["news"] = world.News.Select(n => new Dictionary<string, object> { ["day"] = n.Day, ["kind"] = n.Kind, ["town"] = n.Town, ["nation"] = n.Nation, ["text"] = n.Text }).ToArray(),
                 ["nations"] = world.Nations.Select((n, ni) => new Dictionary<string, object>
                 {
@@ -168,17 +172,78 @@ namespace Econoline
             };
         }
 
+        /// <summary>Armies, wars, casualties, refugees and war debts (null when no nation has had an army).</summary>
+        static Dictionary<string, object> WarData(World world, IReadOnlyList<DaySnapshot> h, double major)
+        {
+            if (world.Armies.Count == 0 && world.Wars.Count == 0) return null;
+            int lastDay = h[h.Count - 1].Day;
+            return new Dictionary<string, object>
+            {
+                ["wars"] = world.Wars.Select(w => new Dictionary<string, object>
+                {
+                    ["attacker"] = w.Attacker.Name, ["defender"] = w.Defender.Name, ["start"] = w.StartDay, ["end"] = w.EndDay == 0 ? lastDay : w.EndDay, ["ongoing"] = w.Active,
+                    ["goal"] = w.Goal, ["target"] = w.Target?.Name,
+                }).ToArray(),
+                ["news"] = world.News.Where(n => n.Kind == "war" || n.Kind == "battle" || n.Kind == "captured" || n.Kind == "seized" || n.Kind == "default").Select(n => new Dictionary<string, object> { ["day"] = n.Day, ["kind"] = n.Kind, ["text"] = n.Text }).ToArray(),
+                ["nations"] = world.Nations.Select((n, ni) =>
+                {
+                    var spend = new double[h.Count]; var share = new double[h.Count];
+                    for (int i = 0; i < h.Count; i++)
+                    {
+                        var d = h[i]; var ns = d.Nations[ni];
+                        double s = (ns.WarSpending - (i == 0 ? ns.WarSpending : h[i - 1].Nations[ni].WarSpending)) / major;
+                        spend[i] = Math.Round(s, 2);
+                        var ids = new HashSet<string>(d.Towns.Where(t => t.Nation == n.Id).Select(t => t.Id));
+                        double gdp = d.FirmList.Where(f => ids.Contains(f.Town) && f.Kind == "producer").Sum(f => (double)f.Output * f.Price) / major + s;
+                        share[i] = gdp <= 0 ? 0 : Math.Round(s * 100 / gdp, 2);
+                    }
+                    return new Dictionary<string, object>
+                    {
+                        ["id"] = n.Id, ["name"] = n.Name,
+                        ["soldiers"] = h.Select(d => d.Nations[ni].Soldiers).ToArray(),
+                        ["armyTarget"] = h.Select(d => d.Nations[ni].ArmyTarget).ToArray(),
+                        ["soldiersPct"] = h.Select(d => { var ws = d.Towns.Where(t => t.Nation == n.Id).Sum(t => (double)t.Workforce) + d.Nations[ni].Soldiers; return ws <= 0 ? 0 : Math.Round(d.Nations[ni].Soldiers * 100.0 / ws, 2); }).ToArray(),
+                        ["morale"] = h.Select(d => d.Nations[ni].MoraleBp / 100.0).ToArray(),
+                        ["supply"] = h.Select(d => d.Nations[ni].SupplyBp / 100.0).ToArray(),
+                        ["killed"] = h.Select(d => d.Nations[ni].Killed).ToArray(),
+                        ["wounded"] = h.Select(d => d.Nations[ni].Wounded).ToArray(),
+                        ["deserted"] = h.Select(d => d.Nations[ni].Deserted).ToArray(),
+                        ["civilianDeaths"] = h.Select(d => d.Nations[ni].CivilianWarDeaths).ToArray(),
+                        ["refugees"] = h.Select(d => d.Nations[ni].RefugeesOut).ToArray(),
+                        ["warDebt"] = h.Select(d => (d.Nations[ni].PublicDebt + d.Nations[ni].Bonds) / major).ToArray(),
+                        ["bonds"] = h.Select(d => d.Nations[ni].Bonds / major).ToArray(),
+                        ["printed"] = h.Select(d => d.Nations[ni].MoneyPrinted / major).ToArray(),
+                        ["spending"] = spend, ["spendingShare"] = share,
+                        ["location"] = h.Select(d => d.Nations[ni].ArmyLocation).ToArray(),
+                        ["final"] = new Dictionary<string, object>
+                        {
+                            ["soldiers"] = n.Army?.Size ?? 0, ["drafted"] = n.Army?.Drafted ?? 0, ["killed"] = n.Army?.Killed ?? 0, ["wounded"] = n.Army?.Wounded ?? 0, ["deserted"] = n.Army?.Deserted ?? 0,
+                            ["civilianDeaths"] = n.CivilianWarDeaths, ["refugees"] = n.RefugeesOut, ["spent"] = n.WarSpending / major, ["printed"] = n.MoneyPrinted / major,
+                            ["bonds"] = n.BondsOutstanding / major, ["publicDebt"] = n.PublicDebt / major, ["reparationsPaid"] = n.ReparationsPaid / major, ["reparationsReceived"] = n.ReparationsReceived / major, ["defaults"] = n.Defaults,
+                            ["towns"] = n.Towns.Count, ["location"] = n.Army?.Location.Name,
+                        },
+                    };
+                }).ToArray(),
+                ["towns"] = world.Towns.Select((t, ti) => new Dictionary<string, object>
+                {
+                    ["name"] = t.Name, ["nation"] = t.Nation?.Name, ["occupiedBy"] = t.OccupiedBy?.Name, ["refugeesIn"] = t.RefugeesIn, ["refugeesOut"] = t.RefugeesOut,
+                    ["civilianDeaths"] = t.CivilianWarDeaths, ["damage"] = t.WarDamage / major, ["firmsDestroyed"] = t.FirmsDestroyed,
+                    ["battleDays"] = h.Count(d => d.Towns[ti].BattleToday),
+                }).ToArray(),
+            };
+        }
+
         /// <summary>Daily measures for one nation, aggregated over its towns, for comparing nations side by side.</summary>
         static Dictionary<string, object> NationSeries(World world, IReadOnlyList<DaySnapshot> h, string nation, double major)
         {
             var basePrice = world.Goods.ToDictionary(g => g.Id, g => g.BasePrice);
-            var ids = new HashSet<string>(world.Towns.Where(t => t.Nation?.Id == nation).Select(t => t.Id));
+            // a town counts for the nation that holds it that day (conquest moves towns between nations)
             var un = new double[h.Count]; var cpi = new double[h.Count]; var inf = new double[h.Count]; var wage = new double[h.Count]; var unmet = new double[h.Count];
             var wealth = new double[h.Count]; var output = new double[h.Count]; var firms = new double[h.Count]; var debt = new double[h.Count]; var gini = new double[h.Count];
             double cpi0 = 0;
             for (int i = 0; i < h.Count; i++)
             {
-                var d = h[i]; var ts = d.Towns.Where(t => ids.Contains(t.Id)).ToList();
+                var d = h[i]; var ts = d.Towns.Where(t => t.Nation == nation).ToList(); var ids = new HashSet<string>(ts.Select(t => t.Id));
                 double pop = Math.Max(1, ts.Sum(t => (double)t.Population)), wf = Math.Max(1, ts.Sum(t => (double)t.Workforce)), need = ts.Sum(t => (double)t.NeedUnits);
                 un[i] = Math.Round(ts.Sum(t => (double)t.Unemployed) * 100 / wf, 2);
                 double c = ts.Sum(t => (double)t.Cpi * t.Population) / pop; if (i == 0) cpi0 = Math.Max(1, c);

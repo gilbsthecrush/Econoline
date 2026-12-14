@@ -5,9 +5,9 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![.NET 8+](https://img.shields.io/badge/.NET-8%2B-512bd4.svg)
 ![C# 9](https://img.shields.io/badge/C%23-9-239120.svg)
-![Version 0.4 RLife](https://img.shields.io/badge/version-0.4%20RLife-orange.svg)
+![Version 0.5](https://img.shields.io/badge/version-0.5-orange.svg)
 
-> **Status:** this is v0.4, called **RLife**. The engine runs, conserves money and goods exactly and passes its tests. Its results are still being checked against history, so treat them as work in progress (see [How close is it to reality?](#how-close-is-it-to-reality)). The previous release, v0.3.0, had a simpler stratum-based engine.
+> **Status:** this is v0.5. It adds a war system to v0.4 **RLife**, the agent-based engine. The engine runs, conserves money and goods exactly and passes its tests. Its results are still being checked against history, so treat them as work in progress (see [How close is it to reality?](#how-close-is-it-to-reality)). Releases before v0.4 had a simpler stratum-based engine.
 
 ## Contents
 
@@ -101,6 +101,14 @@ Econoline comes in four parts:
 - Harvests vary with persistent weather and seasons; food and fish spoil.
 - Random world events (drought, fire, epidemic, discovery, flood) are on by default and repeatable from the seed; they can be switched off.
 - Scheduled events let you apply any shock or policy on any day (see [Scenarios and events](#scenarios-and-events)).
+
+**War (v0.5)**
+
+- A nation can raise an army from its own people. Soldiers leave their jobs, are paid (the pay goes to their families) and are fed and armed by an army that buys in the nation's markets like any other buyer. Mobilising empties the labour market and pushes up prices; demobilising does the reverse.
+- War is paid for by the treasury, then by taxes, war loans and bond drives, or by printing money. Each leaves a different mark: printing gives the most inflation and the least debt, and unpaid debts can end in default.
+- Armies march, fight and besiege towns. Casualties follow the balance of strength and supplies; a cut supply line starves an army; beaten or hungry armies retreat and desert.
+- Towns under siege lose stock, firms and people, and their families flee. A town can be raided, occupied (it pays tribute) or annexed. Borders between nations at war close, and a blockade makes smuggling a gamble.
+- Peace can cede towns and set reparations. The war module stays inert until it is used. Design: [docs/war-design.md](docs/war-design.md).
 
 ## How close is it to reality?
 
@@ -221,6 +229,10 @@ A scenario is a small JSON file of scheduled events, layered on top of a world. 
 | `priceCap`, `priceFloor` | caps or floors the price of a good in a nation or town |
 | `ration` | limits how much of a good each person may buy a day |
 | `randomEvents` | switches random world events on or off |
+| `mobilize`, `demobilize` | calls up a share of a nation's workforce, or sends it home |
+| `war`, `offensive`, `peace` | declares war on a nation with an objective (raid, siege or conquer), orders a new offensive, or makes peace with reparations and ceded towns |
+| `blockade` | seizes a share of the cargoes running into a nation |
+| `warFinance`, `warBonds`, `default` | how a nation pays for war, a bond drive, a debt write-off |
 
 All fields are in [docs/world-format.md](docs/world-format.md#events).
 
@@ -370,19 +382,20 @@ dotnet tool install -g Econoline.Cli --add-source nupkg
 | `traders.csv` | carrier position, cash, cargo and fuel in the tank |
 | `news.csv` | every news story: day, kind, town, nation and text |
 | `events.csv` | every event that fired and what it changed |
+| `war.csv` | worlds with armies: per nation per day, soldiers, morale, supplies, casualties, civilian deaths, refugees, war bonds, debt, money printed and war spending |
 | `conservation.csv` | total money against money issued, and goods checks |
 
 ![Econoline report: headlines, firms and inequality](docs/report-screenshot.png)
 
 ## How a day runs
 
-1. scheduled and random events; weather; technology
+1. scheduled and random events; weather; technology; the draft
 2. labour market: applications, offers, hires and quits
 3. production (firms plan from their stock and orders, buy inputs, make goods)
 4. payroll (taxes withheld)
-5. shops restock; carriers buy, travel and sell
+5. soldiers are paid; shops restock; armies buy supplies; carriers buy, travel and sell
 6. families shop: needs (or substitutes), then comforts and services
-7. firms review prices, staffing and wage offers (weekly)
+7. firms review prices, staffing and wage offers (weekly); armies march, fight and besiege towns
 8. spoilage; banks collect interest and repayments, take deposits and withdrawals
 9. monthly: new firms and own-account starts, carriers start or wind up, migration, government budgets, the policy rate
 10. demography: ageing, school, pairing, births, deaths, inheritance
@@ -392,11 +405,12 @@ The decision rules and their real-world basis are in [docs/rlife-design.md](docs
 
 ## Sample worlds
 
-**v0.4 (RLife).** See [samples/README.md](samples/README.md).
+**v0.5 and v0.4 (RLife).** See [samples/README.md](samples/README.md).
 
 - **`samples/oil-shock-1973`** (the default): the 1973 oil shock, scaled down. Westland (six towns) pumps most of its oil from a finite field and imports the rest by tanker from Sunreach at a posted price; Nordhaven is a neutral port. Oil has no substitute for driving, farm machinery, boats, lorries and tankers. Day 1 is 1 January 1971. Scenarios: the embargo, the embargo with a price cap and rationing, and the price rise alone.
 - **`samples/five-nations`**: a sandbox of five nations, 16 towns and 64,500 people, with roads and sea lanes, one oil-rich nation, and oil-shock, drought and trade-war scenarios. 1,080 days take about 6 minutes.
 - **`samples/riverland`**: a 12,500-person, one-nation world used by the tests.
+- **`samples/border-war`** (v0.5): Riverland and its mirror Eastmark share a border; Freeport is neutral and sells grain. Eight lessons: guns versus butter, a war paid by taxes, by borrowing and by printing, a blockade, a refugee crisis, a war of attrition and post-war recovery.
 
 **v0.3 samples** (`two-nations` with eight lessons, and `three-towns`) still load and run, but they were tuned for the old engine and are not maintained for RLife.
 
@@ -413,11 +427,11 @@ What RLife leaves out today, and why it matters:
 ## Project layout and contributing
 
 ```
-src/Econoline        the library: World, Ledger, people and families, firms, trade, banks, government, events, Report
+src/Econoline        the library: World, Ledger, people and families, firms, trade, banks, government, war, events, Report
 src/Econoline.Cli    the econoline command and the Studio (a small local web server and page)
 tests/               xUnit tests: conservation, determinism, labour and firms, oil and transport, banks, scenarios, validation, CLI, Studio
-samples/             oil-shock-1973, five-nations and riverland (v0.4); two-nations and three-towns (v0.3)
-docs/                the RLife design, the world format reference and the v0.3 design
+samples/             oil-shock-1973, five-nations, riverland and border-war; two-nations and three-towns (v0.3)
+docs/                the RLife and war designs, the world format reference and the v0.3 design
 ```
 
 Build and test with `dotnet build` and `dotnet test`. Issues, ideas and pull requests are welcome. Please keep the core deterministic, keep money conserved (new flows go through the `Ledger`), give any new limit a real-world basis rather than a clamp, and add a test for new behaviour.
@@ -427,7 +441,8 @@ Build and test with `dotnet build` and `dotnet test`. Issues, ideas and pull req
 - **v0.1:** the conserved-money engine, markets, firms, classes, traders, events, CLI and HTML report.
 - **v0.2:** the Studio, nations, tariffs, layered needs, population, migration and social mobility.
 - **v0.3:** firm entry and bankruptcy, capital, banks and credit, spoilage and substitutes, a news feed and inequality. See [CHANGELOG.md](CHANGELOG.md).
-- **v0.4 RLife (in development):** individual people, families and firms; transport fuel, sea lanes and construction lag; the 1973 oil-shock replication; nations compared in the Studio.
+- **v0.4 RLife:** individual people, families and firms; transport fuel, sea lanes and construction lag; the 1973 oil-shock replication; nations compared in the Studio.
+- **v0.5:** war: armies drafted from the population, war finance (taxes, bonds, printing), campaigns and sieges, occupation, blockades, refugees, reparations and default.
 - **Next:** stronger stagflation in the 1973 replication, ensembles with ranges, calibration from real data, then housing and land, household borrowing and exchange rates.
 
 ## License

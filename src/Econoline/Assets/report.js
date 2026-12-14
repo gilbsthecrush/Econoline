@@ -48,6 +48,13 @@
     }
     el('line', { x1: L, x2: W - R, y1: H - B, y2: H - B, stroke: 'var(--axis)', 'stroke-width': 1 }, svg);
     for (var k = 0; k <= 6; k++) { var i = Math.round((n - 1) * k / 6); el('text', { x: x(i), y: H - 8, 'text-anchor': k === 0 ? 'start' : k === 6 ? 'end' : 'middle' }, svg).textContent = 'day ' + days[i]; }
+    // front-line marker: each war shaded across every chart, with a solid bar along the top
+    ((D.war && D.war.wars) || []).forEach(function (w) {
+      var a = days.indexOf(w.start), b = days.indexOf(w.end); if (a < 0) a = w.start < days[0] ? 0 : -1; if (b < 0) b = n - 1; if (a < 0) return;
+      var band = el('rect', { x: x(a), y: T, width: Math.max(1, x(b) - x(a)), height: H - T - B, fill: 'var(--bad)', 'fill-opacity': 0.07 }, svg);
+      el('rect', { x: x(a), y: T - 3, width: Math.max(1, x(b) - x(a)), height: 3, fill: 'var(--bad)', 'fill-opacity': 0.55 }, svg);
+      var t = el('title', {}, band); t.textContent = 'War: ' + w.attacker + ' against ' + w.defender + ', day ' + w.start + (w.ongoing ? ' onwards' : '-' + w.end);
+    });
     var seen = {}, row = 0;
     (D.events || []).forEach(function (ev) {
       var i = days.indexOf(ev.day); if (i < 0 || seen[ev.day]) return; seen[ev.day] = 1;
@@ -172,6 +179,42 @@
     });
   }
 
+  // ---------------------------------------------------------------- war
+  function warSection(D, root) {
+    var Wd = D.war, AV = ' · 7-day average';
+    var sec = h('section', 'war', null, root); sec.id = 'war';
+    var head = h('h2', null, 'War', sec);
+    var on = Wd.wars.filter(function (w) { return w.ongoing; }).length;
+    h('small', null, Wd.wars.length ? Wd.wars.length + (Wd.wars.length === 1 ? ' war' : ' wars') + (on ? ', ' + on + ' still going' : ', all ended') + ' · shaded red on every chart' : 'armies in peacetime', head);
+    var armed = Wd.nations.map(function (n, i) { return { n: n, i: i }; }).filter(function (x) { return x.n.soldiers.some(function (v) { return v > 0; }) || x.n.final.civilianDeaths > 0 || x.n.final.refugees > 0; });
+    var tb = h('table', 'scorecard', null, sec), tr = h('tr', null, null, tb);
+    ['Nation', 'Towns', 'Soldiers now', 'Called up', 'Killed', 'Wounded', 'Deserted', 'Civilians killed', 'Refugees', 'Spent on war', 'Money printed', 'War bonds', 'Bank debt', 'Reparations', 'Army at'].forEach(function (c) { h('th', null, c, tr); });
+    armed.forEach(function (x) {
+      var f = x.n.final, row = h('tr', null, null, tb), first = h('td', null, null, row), dot = h('i', 'dot', null, first);
+      dot.style.background = slot(x.i); first.appendChild(document.createTextNode(x.n.name));
+      [String(f.towns), f.soldiers.toLocaleString('en-US'), f.drafted.toLocaleString('en-US'), f.killed.toLocaleString('en-US'), f.wounded.toLocaleString('en-US'), f.deserted.toLocaleString('en-US'),
+        f.civilianDeaths.toLocaleString('en-US'), f.refugees.toLocaleString('en-US'), money(f.spent), money(f.printed), money(f.bonds), money(f.publicDebt),
+        f.reparationsPaid > 0 ? 'paid ' + money(f.reparationsPaid) : f.reparationsReceived > 0 ? 'got ' + money(f.reparationsReceived) : '-', f.location || '-'].forEach(function (v) { h('td', null, v, row); });
+    });
+    h('p', 'note', 'Soldiers are drafted from the workforce and paid by their nation; their pay goes home to their families. Wounded soldiers go home with lower skill; the dead are lost to their families and to the labour force for good.', sec);
+    var g = h('div', 'grid compact', null, sec);
+    function lines(k, smooth) { return armed.map(function (x) { var v = x.n[k]; return { name: x.n.name, v: smooth ? ma(v) : v, c: x.i }; }); }
+    chart(g, D, 'Under arms', 'Soldiers as a share of the labour force (US 1944: about 25%)', lines('soldiersPct'), { unit: '%', zero: true });
+    chart(g, D, 'Military spending', 'Army pay and purchases as a share of output' + AV + ' (US 1944: about 40% of GDP)', lines('spendingShare', true), { unit: '%', zero: true });
+    chart(g, D, 'Army morale', 'Falls with defeats, hunger and unpaid wages; an army below 30% retreats', lines('morale'), { unit: '%', zero: true, max: 100 });
+    chart(g, D, 'Army supplies', 'Share of rations reaching the soldiers; a cut supply line starves an army', lines('supply'), { unit: '%', zero: true, max: 100 });
+    chart(g, D, 'Soldiers killed', 'Cumulative', lines('killed'), { zero: true });
+    chart(g, D, 'Civilians killed', 'Cumulative: shelling, sieges and townspeople who took up arms', lines('civilianDeaths'), { zero: true });
+    chart(g, D, 'Refugees', 'People who fled fighting, cumulative', lines('refugees'), { zero: true });
+    chart(g, D, 'War debt', 'Owed to the bank and to holders of war bonds', lines('warDebt'), { zero: true });
+    chart(g, D, 'Money printed for war', 'Cumulative new money issued to pay the army', lines('printed'), { zero: true });
+    var hit = Wd.towns.filter(function (t) { return t.battleDays > 0 || t.refugeesIn > 0 || t.refugeesOut > 0 || t.occupiedBy; });
+    if (hit.length) table(sec, ['Town', 'Held by', 'Days of fighting', 'Fled', 'Took in', 'Civilians killed', 'Firms destroyed', 'Goods destroyed'],
+      hit.map(function (t) { return [t.name, t.occupiedBy ? t.occupiedBy + ' (occupying ' + t.nation + ')' : t.nation || '-', String(t.battleDays), t.refugeesOut.toLocaleString('en-US'), t.refugeesIn.toLocaleString('en-US'), t.civilianDeaths.toLocaleString('en-US'), String(t.firmsDestroyed), money(t.damage)]; }), 'margin-top:14px');
+    if (Wd.news.length) table(sec, ['Day', 'What happened'], Wd.news.slice(0, 60).map(function (e) { return [String(e.day), e.text]; }), 'margin-top:14px').className = 'events';
+    return sec;
+  }
+
   function render(D, root) {
     root.innerHTML = '';
     var S = D.summary, AV = ' · 7-day average';
@@ -190,9 +233,10 @@
 
     if (D.nations.length > 1) {
       var nav = h('nav', 'jump', 'Jump to: ', root);
-      [['nations-compared', 'Nations compared'], ['world', 'World']].concat(D.nations.map(function (n) { return ['nation-' + n.id, n.name]; })).forEach(function (x) { var a = h('a', null, x[1], nav); a.href = '#' + x[0]; });
+      [['nations-compared', 'Nations compared']].concat(D.war ? [['war', 'War']] : []).concat([['world', 'World']]).concat(D.nations.map(function (n) { return ['nation-' + n.id, n.name]; })).forEach(function (x) { var a = h('a', null, x[1], nav); a.href = '#' + x[0]; });
       nationsCompared(D, root);
     }
+    if (D.war) warSection(D, root);
 
     h('h2', null, 'World', root).id = 'world';
     if (D.events.length) table(root, ['Day', 'Event', 'What changed'], D.events.map(function (e) { return [String(e.day), e.label || e.type, e.detail]; }), 'margin-bottom:14px').className = 'events';

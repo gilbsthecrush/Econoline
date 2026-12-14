@@ -1,0 +1,13 @@
+{
+  "name": "7. War of attrition",
+  "description": "Both nations call up a fifth of their workforce and fight for three years: Eastmark attacks Ironhill, Riverland counter-attacks Coalridge. Neither can win quickly; armies, treasuries and families are ground down until an armistice on day 1000.",
+  "events": [
+    { "day": 60, "type": "mobilize", "nation": "eastmark", "bp": 2000, "label": "Eastmark mobilises" },
+    { "day": 60, "type": "mobilize", "nation": "riverland", "bp": 2000, "label": "Riverland mobilises" },
+    { "day": 150, "type": "war", "from": "eastmark", "to": "riverland", "town": "ironhill", "goal": "siege", "label": "War begins" },
+    { "day": 400, "type": "offensive", "nation": "riverland", "town": "coalridge", "goal": "siege", "label": "Riverland counter-attacks" },
+    { "day": 400, "type": "warBonds", "nation": "riverland", "amount": 80000000, "days": 360, "label": "Riverland war bonds" },
+    { "day": 400, "type": "warFinance", "nation": "eastmark", "goal": "print", "label": "Eastmark turns to the printing press" },
+    { "day": 1000, "type": "peace", "from": "eastmark", "to": "riverland", "label": "Armistice" }
+  ]
+}

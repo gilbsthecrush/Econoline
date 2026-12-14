@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0 - 2026-12-13
+
+War, built from parts that each work on their own. See [docs/war-design.md](docs/war-design.md).
+
+- **Armies** (`nations[].army`, the `mobilize` and `demobilize` events, `World.Mobilise`). Soldiers are drafted from the nation's own people and leave the labour market. Their pay goes to their families. The army buys rations, arms and munitions in the nation's markets at market prices and keeps a depot and a field store joined by a supply line.
+- **War finance** (`warFinance`, `warBonds`, `default`). The treasury pays first, then taxes on the towns, war loans and bond drives that families buy from their savings, or new money (logged). Debt interest that cannot be paid is added to the debt; long arrears end in default.
+- **Campaigns** (`war`, `offensive`, `peace`, `World.DeclareWar`, `World.MakePeace`). Armies march, fight battles whose casualties follow the strength ratio (with a defender's advantage), besiege towns, and raid, occupy or annex them. Morale, desertion and retreat follow losses, hunger and unpaid wages.
+- **Civilians.** Sieges destroy stock, equipment and firms, kill civilians and send refugees to safer towns. Occupied towns pay tribute to the occupier.
+- **Borders and blockades.** Routes between nations at war close. A `blockade` seizes a share of the cargoes running into a nation, so carriers run it only when the price gap is worth the risk.
+- **Peace** can cede a town and set reparations paid over time. Soldiers come home over months.
+- **New sample** `border-war` with eight lessons: guns versus butter, a war paid by taxes, by borrowing and by printing, a blockade, a refugee crisis, a war of attrition and post-war recovery.
+- **Report and Studio.** A War section (soldiers, war spending, morale, supplies, casualties, refugees, war debt, money printed, town damage and war news). Every chart shades the periods of war. New `war.csv`.
+- **Settings** in `settings.war` (all optional, with real-world defaults); `enabled: false` switches the module off. The module draws no random numbers until an army exists, so worlds without war run as before.
+
 ## 0.4.0 (RLife) - 2026-12-13
 
 An agent-based rewrite: individual people, families, firms, banks and carriers. See [docs/rlife-design.md](docs/rlife-design.md).

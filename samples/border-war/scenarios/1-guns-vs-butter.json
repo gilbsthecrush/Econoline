@@ -1,0 +1,8 @@
+{
+  "name": "1. Guns versus butter",
+  "description": "No shot is fired. Riverland calls up a fifth of its workforce on day 60 (an arms race) and pays by borrowing. Watch unemployment vanish, wages and arms prices rise and civilian goods get scarcer; then the army is sent home on day 600 and the soldiers flood back into the job market.",
+  "events": [
+    { "day": 60, "type": "mobilize", "nation": "riverland", "bp": 2000, "label": "Riverland re-arms" },
+    { "day": 600, "type": "demobilize", "nation": "riverland", "label": "Riverland stands down" }
+  ]
+}

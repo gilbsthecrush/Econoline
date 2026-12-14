@@ -168,6 +168,9 @@ namespace Econoline
         public int WeatherPersistenceBp { get; set; } = 9950;
         public int WeatherVolatilityBp { get; set; } = 120;
 
+        /// <summary>Armies, battles, occupation and war finance.</summary>
+        public WarSettingsDefinition War { get; set; } = new WarSettingsDefinition();
+
         public TraitsDefinition Traits { get; set; } = new TraitsDefinition();
 
         /// <summary>Fields this version no longer uses (e.g. v0.3 rule settings); the validator names them.</summary>
@@ -279,6 +282,97 @@ namespace Econoline
         public int TaxShareBp { get; set; }
         public long Reserve { get; set; }
         public BankDefinition Bank { get; set; }
+        /// <summary>The nation's army (optional; one is raised when the nation mobilises or goes to war).</summary>
+        public ArmyDefinition Army { get; set; }
+    }
+
+
+    /// <summary>A nation's army: who commands its supplies and where it is based.</summary>
+    public sealed class ArmyDefinition
+    {
+        public string Name { get; set; }
+        /// <summary>Town the army is based in and buys its supplies around (default: the nation's first town).</summary>
+        public string Home { get; set; }
+        /// <summary>Peacetime army, as a share of the workforce (bp). Most modern nations keep 0.5-1.5% under arms.</summary>
+        public int SoldiersBp { get; set; } = 100;
+        /// <summary>Opening cash of the army (issued, logged).</summary>
+        public long Cash { get; set; }
+    }
+
+    /// <summary>A supply an army buys for every soldier each day.</summary>
+    public sealed class RationDefinition
+    {
+        public string Good { get; set; }
+        public int PerSoldierMilli { get; set; }
+    }
+
+    /// <summary>
+    /// How war works. Every figure is a physical or historical rate; see docs/war-design.md for the sources.
+    /// Armies, pay and supplies are ordinary agents and money: nothing here creates money or goods.
+    /// </summary>
+    public sealed class WarSettingsDefinition
+    {
+        /// <summary>The war module. Off: war events are refused and no army is raised.</summary>
+        public bool Enabled { get; set; } = true;
+        /// <summary>Share of the workforce both sides call up when a war starts, unless they have already mobilised more (bp). In 1944 the US had about a quarter of its labour force in uniform.</summary>
+        public int WarDraftBp { get; set; } = 1000;
+        /// <summary>What each soldier uses a day. Empty: the world's needs at <see cref="RationBp"/> of a civilian's.</summary>
+        public List<RationDefinition> Rations { get; set; }
+        /// <summary>A soldier's use of each need when rations are not listed (bp of a civilian adult's). A WWII soldier needed several times a civilian's supplies.</summary>
+        public int RationBp { get; set; } = 15000;
+        /// <summary>The good that arms the army (default: the capital good). None: equipment does not count.</summary>
+        public string EquipmentGood { get; set; }
+        /// <summary>Units of equipment each soldier needs to be fully armed (thousandths).</summary>
+        public int EquipmentPerSoldierMilli { get; set; } = 500;
+        /// <summary>Equipment used up per soldier per day of fighting (thousandths).</summary>
+        public int MunitionsPerBattleDayMilli { get; set; } = 20;
+        /// <summary>Soldier's pay as a share of a day's average wage at home (bp), sent to the family. US privates in 1943 earned about a third of a factory wage, plus keep.</summary>
+        public int PayBp { get; set; } = 5000;
+        /// <summary>Days of rations the army keeps in its depot.</summary>
+        public int SupplyDays { get; set; } = 30;
+        /// <summary>Days of rations the army carries in the field.</summary>
+        public int FieldSupplyDays { get; set; } = 10;
+        /// <summary>Most of the peacetime gap to the draft target called up per week (induction takes weeks).</summary>
+        public int MobilisePerWeekBp { get; set; } = 1250;
+        /// <summary>Share of soldiers above the peacetime army sent home per week after a war. The US took about a year to bring 12 million home after 1945.</summary>
+        public int DemobilisePerWeekBp { get; set; } = 500;
+        /// <summary>Oldest age called up.</summary>
+        public int DraftMaxAge { get; set; } = 45;
+        /// <summary>Women are called up as well as men.</summary>
+        public bool DraftWomen { get; set; }
+        public int MarchKmPerDay { get; set; } = 20;
+        /// <summary>Strength multiplier for an army defending its own (or its occupied) town. The rule of thumb is that attackers need about three to one.</summary>
+        public int DefenceBonusBp { get; set; } = 20000;
+        /// <summary>Casualties per day of battle at even strength (bp of the army). Dupuy's divisional data: 1-3% a day.</summary>
+        public int CasualtyPerDayBp { get; set; } = 150;
+        /// <summary>Share of casualties killed; the rest are wounded and sent home. About 1 in 4 in 20th-century wars.</summary>
+        public int KilledShareBp { get; set; } = 2500;
+        /// <summary>An army retreats when its morale falls below this.</summary>
+        public int RetreatMoraleBp { get; set; } = 3000;
+        /// <summary>Daily chance a soldier deserts when the army has no food or pay.</summary>
+        public int DesertionPerDayBp { get; set; } = 100;
+        /// <summary>Townspeople who take up arms when a town without an army is besieged (bp of its population).</summary>
+        public int GarrisonBp { get; set; } = 150;
+        /// <summary>Days a town can hold out against a stronger besieger.</summary>
+        public int SiegeDays { get; set; } = 45;
+        /// <summary>Stock, equipment and pantries destroyed per day of battle in a town (bp).</summary>
+        public int DamagePerDayBp { get; set; } = 100;
+        /// <summary>Daily chance a firm in a battle is destroyed outright (bp).</summary>
+        public int FirmLossPerDayBp { get; set; } = 60;
+        /// <summary>Daily chance of death for a civilian in a battle (ppm).</summary>
+        public int CivilianDeathPpmPerDay { get; set; } = 150;
+        /// <summary>Daily chance a family flees a town under fire (bp); a fifth of this when an enemy army is next door.</summary>
+        public int FleePerDayBp { get; set; } = 250;
+        /// <summary>Share of a raided town's treasury and stock carried off.</summary>
+        public int LootBp { get; set; } = 3000;
+        /// <summary>Share of an occupied town's taxes paid to the occupier.</summary>
+        public int TributeBp { get; set; } = 4000;
+        /// <summary>Share of a defaulting nation's debts written off.</summary>
+        public int DefaultHaircutBp { get; set; } = 5000;
+        /// <summary>Months of unpaid interest on public debt after which a nation defaults.</summary>
+        public int DefaultAfterMonths { get; set; } = 6;
+        /// <summary>Share of savings above a few months' spending a family puts into war bonds during a bond drive (per month).</summary>
+        public int BondSavingsBp { get; set; } = 1500;
     }
 
     public sealed class BankDefinition
@@ -393,6 +487,8 @@ namespace Econoline
         public int? IncomeTaxBp { get; set; }
         public int? SalesTaxBp { get; set; }
         public long Amount { get; set; }
+        /// <summary>War aim (war, offensive: raid, siege or conquer) or financing method (warFinance: tax, bonds or print).</summary>
+        public string Goal { get; set; }
     }
 
     public sealed class ScenarioDefinition
