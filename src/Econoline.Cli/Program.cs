@@ -10,7 +10,7 @@ namespace Econoline.Cli
 {
     public static class Program
     {
-        const string Usage = @"Econoline 0.2 - a conserved-money economy simulator
+        const string Usage = @"Econoline 0.4 (RLife) - an agent-based economy simulator
 
 Usage:
   econoline studio [world.json] [--port N]   open the Studio in your browser: sliders for every lever,
@@ -18,7 +18,8 @@ Usage:
   econoline run <world.json> [--days N] [--seed S] [--out DIR] [--scenario FILE [--scenario-start DAY]]
                                              simulate and write CSVs + report.html
   econoline validate <world.json>            check a world file and list every problem
-  econoline new <dir> [--sample NAME]        write a sample world (two-nations or three-towns) with its scenarios
+  econoline new <dir> [--sample NAME]        write a sample world with its scenarios: oil-shock-1973, five-nations,
+                                             riverland (v0.4); two-nations, three-towns (v0.3)
 
 Defaults: --days 365, --seed from the world file, --out ./out, --port 5170.
 --scenario may be given several times; --scenario-start moves the scenario so its first event lands on DAY.";
@@ -110,7 +111,7 @@ Defaults: --days 365, --seed from the world file, --out ./out, --port 5170.
         static int NewCommand(string[] args, TextWriter o, TextWriter e)
         {
             if (args.Length < 2 || args[1].StartsWith("--")) { e.WriteLine("new: missing <dir>."); return 1; }
-            string sample = Opt(args, "--sample", "two-nations");
+            string sample = Opt(args, "--sample", "oil-shock-1973");
             var files = Samples().Where(n => n.StartsWith("samples/" + sample + "/")).ToList();
             if (files.Count == 0) { e.WriteLine("Unknown sample '" + sample + "'. Try: " + string.Join(", ", Samples().Where(n => n.EndsWith("/world.json")).Select(n => n.Split('/')[1]))); return 1; }
             string path = Path.Combine(args[1], "world.json");

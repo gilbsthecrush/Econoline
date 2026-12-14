@@ -1,0 +1,15 @@
+{
+  // What happened. On 16 October 1973 the exporters raised the posted price of crude by 70%; the next day
+  // they cut output and embargoed the United States, until 18 March 1974; on 1 January 1974 the posted
+  // price reached about four times its 1972 level. Here Sunreach does the same to Westland: its oil sells
+  // abroad for at least 180 (from about 107) and then 420, and none goes to Westland for five months.
+  // Nordhaven still buys, at the new price. Run to about day 1800 (end of 1975) and compare with the
+  // world file run on its own.
+  "name": "1973 embargo and price rise",
+  "description": "Sunreach raises its oil export price 70% on 16 Oct 1973 and to nearly four times by 1 Jan 1974, and embargoes Westland until March 1974.",
+  "events": [
+    { "day": 1006, "type": "exportPrice", "good": "oil", "nation": "sunreach", "amount": 180, "label": "Export price raised 70%" },
+    { "day": 1007, "type": "embargo", "from": "sunreach", "to": "westland", "days": 152, "label": "Oil embargo" },
+    { "day": 1081, "type": "exportPrice", "good": "oil", "nation": "sunreach", "amount": 420, "label": "Export price nearly four times 1972" }
+  ]
+}

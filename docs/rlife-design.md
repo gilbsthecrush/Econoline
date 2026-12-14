@@ -259,6 +259,15 @@ Each of these is behaviour real economies show, not a cap on outcomes. Each has 
 | Where goods sit unsold, the going price is the cheapest offer; a scarcity bid never exceeds a day's pay for one unit | a bid is limited by what buyers can pay | none |
 | Mines, wells, fisheries and woodlots with a deposit stay where the deposit is; other know-how spreads across a nation | resources are local | `canBuild` |
 | Idle adults grow some staple food at home | home production as a fallback | `subsistence` |
+| Lorries and ships burn transport fuel by the km, fill up before loading and keep a reserve for the way home; with no fuel for sale they stay put | freight runs on oil, which has no short-run substitute | `transportFuel` |
+| Ships use only sea lanes, lorries only roads; haulage per unit falls with vehicle size and speed | bulk shipping is far cheaper per tonne-km than road | `routes[].sea`, `traders[].sea`, `shipCapacity` |
+| Wells, mines and plants take months to build; their crew is paid meanwhile, the construction loan is not repaid early and no dividends are paid until they produce | supply responds to high prices only after a lag (new US wells took 1–2 years) | `recipes[].buildDays` |
+| Export orders a carrier cannot fill count as missed sales for the local makers, so they expand for buyers abroad | firms see foreign demand as orders | none |
+| Merchants sell at the going price, not at a shortage price, so prices cannot ratchet on their own asks | competition among sellers | none |
+| A firm losing money because a unit now costs more to make raises its price a step a day while it is not overstocked | cost-push pricing; dearer energy and pay pass into prices | none |
+| A shop raises the price of a scarce good only while it still sells some; an empty shelf is not a signal to raise the tag | shops price against their own sales | none |
+| A carrier buys only stock beyond what the seller keeps for its own customers, and never keeps back more than the good lasts | perishables are traded fresh | none |
+| A world can open with price gaps between towns (dearer imports far from the source) | trade has already settled before the run starts | `towns[].market.prices` |
 
 ## 8. World file
 

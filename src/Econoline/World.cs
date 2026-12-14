@@ -27,7 +27,7 @@ namespace Econoline
         readonly List<Firm> closedFirms = new List<Firm>();
         readonly Rng rng;
         readonly SettingsDefinition S;
-        int nextPersonId, familyCounter, firmCounter, capitalIdx = -1;
+        int nextPersonId, familyCounter, firmCounter, capitalIdx = -1, fuelIdx = -1;
         long techPpm = 1000000;
         readonly long[] producedToday, consumedToday, spoiledToday;
 
@@ -94,6 +94,7 @@ namespace Econoline
             GoodsLedger = new GoodsLedger(goods.Count);
             producedToday = new long[goods.Count]; consumedToday = new long[goods.Count]; spoiledToday = new long[goods.Count];
             if (!string.IsNullOrEmpty(S.CapitalGood)) capitalIdx = Good(S.CapitalGood).Index;
+            if (!string.IsNullOrEmpty(S.TransportFuel)) fuelIdx = Good(S.TransportFuel).Index;
             foreach (var r in def.Recipes) recipes[r.Id] = new Recipe(r, Good);
             BuildMortality();
 
@@ -128,9 +129,10 @@ namespace Econoline
                 if (td.CanBuild != null) foreach (var r in td.CanBuild) t.canBuild.Add(r);
                 foreach (var r in recipes.Values) if (r.Resource != null) t.resource[r.Id] = r.Resource.Capacity;
                 t.Market = new Market(this, t);
+                if (td.Market?.Prices != null) foreach (var kv in td.Market.Prices) t.avgPrice[Good(kv.Key).Index] = kv.Value;
                 towns.Add(t); townById[t.Id] = t;
             }
-            foreach (var rd in def.Routes) routes.Add(new Route(Town(rd.From), Town(rd.To), rd.DistanceKm));
+            foreach (var rd in def.Routes) routes.Add(new Route(Town(rd.From), Town(rd.To), rd.DistanceKm, rd.Sea));
 
             // people and families from the strata templates
             foreach (var t in towns)
@@ -159,7 +161,7 @@ namespace Econoline
                     Ledger.Issue(shop.Cash, td.Market.Cash, "opening shop cash");
                     foreach (var kv in td.Market.Stock ?? new Dictionary<string, long>()) GoodsLedger.Seed(shop.Stock, Good(kv.Key).Index, kv.Value);
                 }
-                foreach (var g in goods) shop.Price[g.Index] = g.BasePrice;
+                foreach (var g in goods) shop.Price[g.Index] = t.avgPrice[g.Index] > 0 ? t.avgPrice[g.Index] : g.BasePrice;
                 shop.Vacancies = 1;
                 t.Market.Shop = shop;
                 var pub = new Firm("public:" + t.Id, t.Name + " public service", t, null, FirmKind.Public, t.Treasury, GoodsLedger.Open("public:" + t.Id), goods.Count) { WageOffer = t.OpeningWage, FoundedDay = 0 };
@@ -183,7 +185,7 @@ namespace Econoline
                     var home = Town(trd.Home);
                     Family owner = null;
                     if (!string.IsNullOrEmpty(trd.Owner)) { var parts = trd.Owner.Split(':'); if (parts.Length == 2 && townById.TryGetValue(parts[0], out var ot)) owner = OwnerFamily(ot, parts[1]); }
-                    var tr = new Trader(id, trd.Name, home, Ledger.Open("trader:" + id, AccountKind.Trader), GoodsLedger.Open("trader:" + id), trd.Capacity, trd.SpeedKmPerDay, owner);
+                    var tr = new Trader(id, trd.Name, home, Ledger.Open("trader:" + id, AccountKind.Trader), GoodsLedger.Open("trader:" + id), trd.Capacity, trd.SpeedKmPerDay, owner) { FuelUseBp = trd.FuelUseBp, Sea = trd.Sea };
                     tr.stall = new Firm("stall:" + id, (trd.Name ?? id) + " stall", home, null, FirmKind.Shop, tr.Cash, tr.Cargo, goods.Count) { Owner = owner }; tr.unitCost = new long[goods.Count];
                     Ledger.Issue(tr.Cash, trd.Cash, "opening trader cash");
                     tr.openingCash = trd.Cash;

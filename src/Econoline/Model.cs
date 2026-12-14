@@ -31,7 +31,7 @@ namespace Econoline
     {
         internal Recipe(RecipeDefinition d, Func<string, Good> good)
         {
-            Id = d.Id; Minutes = Math.Max(1, d.Minutes); SeasonalityBp = d.SeasonalityBp; PeakDay = d.PeakDay; YieldVarianceBp = d.YieldVarianceBp; Resource = d.Resource;
+            Id = d.Id; Minutes = Math.Max(1, d.Minutes); SeasonalityBp = d.SeasonalityBp; PeakDay = d.PeakDay; YieldVarianceBp = d.YieldVarianceBp; Resource = d.Resource; BuildDays = Math.Max(0, d.BuildDays);
             var i = new List<KeyValuePair<Good, int>>(); foreach (var kv in d.Inputs ?? new Dictionary<string, int>()) i.Add(new KeyValuePair<Good, int>(good(kv.Key), kv.Value));
             var o = new List<KeyValuePair<Good, int>>(); foreach (var kv in d.Outputs) o.Add(new KeyValuePair<Good, int>(good(kv.Key), kv.Value));
             Inputs = i; Outputs = o;
@@ -46,6 +46,8 @@ namespace Econoline
         /// <summary>Sensitivity to the weather.</summary>
         public int YieldVarianceBp { get; }
         public ResourceDefinition Resource { get; }
+        /// <summary>Days a new firm spends building before it produces.</summary>
+        public int BuildDays { get; }
         public Good MainOutput => Outputs[0].Key;
         internal int MainQty => Outputs[0].Value;
         /// <summary>Productivity from events and discoveries (bp, 10000 = normal).</summary>
@@ -343,6 +345,11 @@ namespace Econoline
         internal Town loadedIn;
         /// <summary>The trader's market stall: sells its cargo straight to families while it is in a town (shares its cash and cargo).</summary>
         internal Firm stall;
+        internal Stockpile tank;
+        /// <summary>Transport fuel burnt per unit-km, in basis points of the usual rate.</summary>
+        public int FuelUseBp { get; internal set; } = 10000;
+        /// <summary>A ship, which sails sea lanes only; otherwise a lorry, which uses roads only.</summary>
+        public bool Sea { get; internal set; }
         internal long[] unitCost;
         public bool OnRoad => DaysLeft > 0;
     }
@@ -373,7 +380,9 @@ namespace Econoline
 
     public sealed class Route
     {
-        internal Route(Town a, Town b, int km) { A = a; B = b; DistanceKm = km; }
+        internal Route(Town a, Town b, int km, bool sea) { A = a; B = b; DistanceKm = km; Sea = sea; }
+        /// <summary>A sea lane (ships only) rather than a road.</summary>
+        public bool Sea { get; }
         public Town A { get; }
         public Town B { get; }
         public int DistanceKm { get; }

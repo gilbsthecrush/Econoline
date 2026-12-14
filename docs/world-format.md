@@ -95,6 +95,18 @@ A world is one JSON file. `//` and `/* */` comments and trailing commas are allo
 | `bankReserveRatioBp` | 2000 | share of deposits a bank keeps in cash |
 | `loanCoverBp` | 15000 | daily profit must cover loan payments this many times (more when rates are high) |
 
+**Transport and construction (v0.4 RLife).**
+
+| Field | Default | Meaning |
+|---|---|---|
+| `transportFuel` | null | good that lorries and ships burn by the km (oil, diesel). Leave out and transport needs no fuel. Carriers fill up before loading, keep a reserve for the way home, and stay put when none is for sale |
+| `transportFuelPer100UnitKmMilli` | 20 | thousandths of a fuel unit burnt per 100 units of cargo per km (an empty vehicle burns a quarter of a full one) |
+| `shipCapacity` | 0 | size of a ship a port starts when sea freight pays; 0 = ports start no ships |
+| `shipSpeedKmPerDay` | 450 | speed of a started ship |
+| `shipFuelUseBp` | 1500 | a ship's fuel use per unit-km against a lorry's (10000 = the same) |
+
+Haulage labour per unit is scaled by the vehicle's size and speed against a 3000-unit, 40-km-a-day cart, so a large lorry or a ship is far cheaper per unit-km than a cart.
+
 **Population model.** Every review period each stratum has births and deaths (fractions carry over, so small towns still change). *Prospects* are income against the cost of the stratum's needs, minus a penalty for unmet needs. People move along open routes to the same stratum id in the neighbouring town when its prospects are clearly better; crossing into another nation needs both nations' borders open. They take their share of the stratum's cash with them (a ledger transfer, so money is conserved). Within a town, people rise to the next stratum (listed poorest first) when they are nearly as rich as it, and fall when the stratum above becomes poorer than theirs.
 
 ## goods[]
@@ -117,6 +129,7 @@ A world is one JSON file. `//` and `/* */` comments and trailing commas are allo
 | `seasonalityBp` | output swing over a 360-day year (0 = none). At `peakDay` output is ×(1 + swing), half a year later ×(1 − swing) |
 | `peakDay` | day of year of peak output |
 | `yieldVarianceBp` | seeded random daily yield noise, ± this much |
+| `buildDays` | days a newly founded firm of this recipe spends being built (wells, mines, plants) before it produces. It hires its crew and pays them meanwhile, and owners count the wait in the start-up cost. Opening firms are already built |
 
 ## needs[] and wants[]
 
@@ -172,6 +185,7 @@ A town with no `nation` belongs to no nation (no national tax share, grants or t
 | `cash` | opening till cash |
 | `owner` | `"town"` or a household id in this town; receives the till's surplus |
 | `stock` | `{ "good": units }` opening stock; also the opening target |
+| `prices` | `{ "good": price }` opening going prices (default: the base price). Set them to start a world with the price gaps trade has already settled into, such as dearer oil far from the wells |
 
 ### towns[].households[] (strata)
 
@@ -202,6 +216,7 @@ List strata **poorest first**: social mobility moves people between neighbouring
 |---|---|
 | `from`, `to` | town ids (routes work both ways) |
 | `distanceKm` | sets travel time and hauling cost |
+| `sea` | true for a sea lane: only ships use it, and ships use nothing else |
 
 ## traders[]
 
@@ -212,6 +227,8 @@ List strata **poorest first**: social mobility moves people between neighbouring
 | `cash` | opening cash (kept as working capital; profit above it goes to the owner weekly) |
 | `capacity` | max units per trip |
 | `speedKmPerDay` | travel speed |
+| `sea` | true for a ship (needs a sea lane from its home port) |
+| `fuelUseBp` | transport fuel burnt against the standard rate (10000 = standard) |
 | `owner` | `"townId:householdId"` or `"townId:town"` |
 
 ## events[]

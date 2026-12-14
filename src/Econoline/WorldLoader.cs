@@ -92,6 +92,8 @@ namespace Econoline
             }
 
             if (!string.IsNullOrEmpty(s.CapitalGood) && d.Goods != null && !d.Goods.Exists(g => g.Id == s.CapitalGood)) e.Add("settings.capitalGood: unknown good '" + s.CapitalGood + "'.");
+            if (!string.IsNullOrEmpty(s.TransportFuel) && d.Goods != null && !d.Goods.Exists(g => g.Id == s.TransportFuel)) e.Add("settings.transportFuel: unknown good '" + s.TransportFuel + "'.");
+            if (s.TransportFuelPer100UnitKmMilli < 0) e.Add("settings.transportFuelPer100UnitKmMilli cannot be negative.");
             CheckNeeds(d.Needs, null, goods, "world", e);
             foreach (var g in d.Goods ?? new List<GoodDefinition>()) if (g.SpoilPerDayBp < 0 || g.SpoilPerDayBp > 10000) e.Add("goods ('" + g.Id + "').spoilPerDayBp must be 0..10000.");
             for (int i = 0; i < (d.Needs?.Count ?? 0); i++)
@@ -152,6 +154,11 @@ namespace Econoline
                         if (!goods.Contains(kv.Key)) e.Add(p + ".market.stock: unknown good '" + kv.Key + "'.");
                         if (kv.Value < 0) e.Add(p + ".market.stock." + kv.Key + " cannot be negative.");
                     }
+                    foreach (var kv in m.Prices ?? new Dictionary<string, long>())
+                    {
+                        if (!goods.Contains(kv.Key)) e.Add(p + ".market.prices: unknown good '" + kv.Key + "'.");
+                        if (kv.Value <= 0) e.Add(p + ".market.prices." + kv.Key + " must be positive.");
+                    }
                     for (int j = 0; j < (t.Firms?.Count ?? 0); j++)
                     {
                         var f = t.Firms[j]; string q = p + ".firms[" + j + "]" + (f.Id != null ? " ('" + f.Id + "')" : "");
@@ -180,6 +187,8 @@ namespace Econoline
                 else if (!traderIds.Add(t.Id)) e.Add(p + ": duplicate trader id.");
                 if (!towns.ContainsKey(t.Home ?? "")) e.Add(p + ".home: unknown town '" + t.Home + "'.");
                 if (t.Capacity <= 0 || t.SpeedKmPerDay <= 0) e.Add(p + ": capacity and speedKmPerDay must be positive.");
+                if (t.FuelUseBp < 0) e.Add(p + ": fuelUseBp cannot be negative.");
+                if (t.Sea && (d.Routes == null || !d.Routes.Exists(r => r.Sea && (r.From == t.Home || r.To == t.Home)))) e.Add(p + ": a ship needs a sea lane from its home port.");
                 if (t.Cash < 0) e.Add(p + ".cash cannot be negative.");
                 var parts = (t.Owner ?? "").Split(':');
                 if (parts.Length != 2 || !towns.TryGetValue(parts[0], out var hh) || !IsLocalOwner(parts[1], hh)) e.Add(p + ".owner must be \"townId:householdId\" or \"townId:town\" (got '" + t.Owner + "').");

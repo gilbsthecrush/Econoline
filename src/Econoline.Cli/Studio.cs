@@ -27,7 +27,7 @@ namespace Econoline.Cli
         public Studio(string worldPath, int port)
         {
             this.worldPath = worldPath;
-            worldJson = worldPath != null ? File.ReadAllText(worldPath) : Resource("samples/two-nations/world.json");
+            worldJson = worldPath != null ? File.ReadAllText(worldPath) : Resource("samples/oil-shock-1973/world.json");
             WorldJson.Parse(worldJson); // fail early on a bad file
             Port = port;
             listener.Prefixes.Add(Url);
@@ -105,7 +105,7 @@ namespace Econoline.Cli
         {
             var list = new List<Dictionary<string, string>>();
             if (worldPath != null) list.Add(new Dictionary<string, string> { ["id"] = "file", ["name"] = Path.GetFileName(worldPath) + " (your file)", ["json"] = WorldJson.Serialize(WorldJson.Parse(worldJson)) });
-            foreach (var name in ResourceNames().Where(n => n.StartsWith("samples/") && n.EndsWith("/world.json")).OrderBy(n => n.Contains("/two-nations/") ? 0 : 1))
+            foreach (var name in ResourceNames().Where(n => n.StartsWith("samples/") && n.EndsWith("/world.json")).OrderBy(n => n.Contains("/oil-shock-1973/") ? 0 : n.Contains("/five-nations/") ? 1 : n.Contains("/riverland/") ? 2 : 3))
             {
                 string id = name.Split('/')[1];
                 list.Add(new Dictionary<string, string> { ["id"] = id, ["name"] = id + " (sample)", ["json"] = WorldJson.Serialize(WorldJson.Parse(Resource(name))) });

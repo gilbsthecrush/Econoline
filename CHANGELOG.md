@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased: 0.4 (RLife, in development on the `rlife` branch)
+
+An agent-based rewrite: individual people, families, firms, banks and carriers. See [docs/rlife-design.md](docs/rlife-design.md).
+
+- **New samples.** `oil-shock-1973` (the default) models the 1973 embargo on a scaled-down oil importer, with three scenarios: embargo, embargo with price controls and rationing, and the price rise alone. `five-nations` is a 16-town, 64,500-person sandbox with oil, drought and trade-war scenarios. The v0.3 samples (`two-nations`, `three-towns`) are kept as they were.
+- **Oil has no substitute in transport.** With `settings.transportFuel`, lorries and ships burn fuel by the km, fill up before loading and keep a reserve for the way home. When no fuel is for sale they stay put.
+- **Sea lanes and ships** (`routes[].sea`, `traders[].sea`, `shipCapacity`). Haulage cost per unit falls with vehicle size and speed.
+- **Construction lag** (`recipes[].buildDays`). New wells and mines take months before they produce. The crew is paid meanwhile, the construction loan is not repaid early, and no dividends are paid until they produce.
+- **Opening price gaps** (`towns[].market.prices`).
+- **Price formation.** Merchants sell at the going price. Firms losing money on dearer costs pass the rise on. Shops raise a scarce good's price only while they still sell some. Export orders that cannot be filled count as missed sales for the local makers. Carriers can export perishables.
+- **Fiscal.** Public borrowing is bounded and repaid in good times. New `exportPrice` event (an export levy).
+
 ## 0.3.0 - 2026-12-13
 
 The economy now moves: firms are born, grow and die, money is lent and lost, and food rots.

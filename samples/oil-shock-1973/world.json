@@ -1,0 +1,317 @@
+{
+  // The 1973 oil shock. Westland (cf. the United States) pumps about two thirds of the oil it burns from an
+  // old field that peaked in 1970, and imports the rest by sea from Sunreach (cf. OPEC). Nordhaven (cf. Western
+  // Europe and Japan) imports nearly all of its oil. Oil has no substitute: cars, tractors, fishing boats and
+  // every lorry and tanker in the world burn it, and new wells take a year or more to bring in.
+  // Day 1 is 1 January 1971 (12 months of 30 days); 16 October 1973 is day 1006. Scenarios: scenarios/*.json.
+  // Generated from a balanced template: firms are sized to the people they serve; everything after day 0 is the agents' own doing.
+  "name": "Oil shock 1973",
+  "seed": 1973,
+  "startYear": 1971,
+  "description": "Westland imports a third of its oil from Sunreach. In October 1973 Sunreach raises its price fourfold and embargoes Westland for five months.",
+  "currency": { "name": "credit", "symbol": "cr", "minorPerMajor": 100 },
+  "settings": {
+    "capitalGood": "tools",
+    "capitalBoostBp": 4000,
+    "productivityGrowthPerYearBp": 100,
+    "subsistence": { "good": "food", "perIdleAdultMilli": 800 },
+    "automaticRate": true,
+    "moneyGrowthPerYearBp": 300,
+    // lorries, trains and boats run on oil: carriers buy it before every trip and cannot move without it
+    "transportFuel": "oil",
+    "transportFuelPer100UnitKmMilli": 20,
+    "carrierCapacity": 4000,
+    "carrierSpeedKmPerDay": 300,
+    // ports can start shipping lines when sea freight pays: big, slow to fill, and frugal with fuel
+    "shipCapacity": 20000,
+    "shipSpeedKmPerDay": 450,
+    "shipFuelUseBp": 1500,
+    "randomEvents": { "enabled": false }
+  },
+  "goods": [
+    { "id": "grain",    "name": "Grain",        "basePrice": 100,  "spoilPerDayBp": 20 },
+    { "id": "food",     "name": "Bread",        "basePrice": 320,  "spoilPerDayBp": 300 },
+    { "id": "fish",     "name": "Fish",         "basePrice": 200,  "spoilPerDayBp": 1500 },
+    { "id": "fuel",     "name": "Coal & wood",  "basePrice": 160 },
+    { "id": "oil",      "name": "Oil products", "basePrice": 150 },
+    { "id": "fiber",    "name": "Fiber",        "basePrice": 100 },
+    { "id": "cloth",    "name": "Cloth",        "basePrice": 2200 },
+    { "id": "ore",      "name": "Ore",          "basePrice": 130 },
+    { "id": "tools",    "name": "Tools",        "basePrice": 3000 },
+    { "id": "ale",      "name": "Ale",          "basePrice": 190,  "spoilPerDayBp": 50 },
+    { "id": "services", "name": "Services",     "basePrice": 330,  "spoilPerDayBp": 10000 }
+  ],
+  "recipes": [
+    // tractors run on oil
+    { "id": "grow-grain",  "inputs": { "oil": 1 }, "outputs": { "grain": 40 }, "minutes": 480, "seasonalityBp": 3000, "peakDay": 240, "yieldVarianceBp": 2500 },
+    { "id": "bake",        "inputs": { "grain": 30, "fuel": 6 }, "outputs": { "food": 30 }, "minutes": 480 },
+    // so do fishing boats
+    { "id": "fish",        "inputs": { "oil": 1 }, "outputs": { "fish": 20 }, "minutes": 480, "yieldVarianceBp": 1500, "resource": { "capacity": 400000, "regrowPerDayBp": 200 } },
+    { "id": "cut-wood",    "outputs": { "fuel": 20 }, "minutes": 480, "yieldVarianceBp": 500 },
+    // a new pit takes a year to sink
+    { "id": "mine-coal",   "outputs": { "fuel": 30 }, "minutes": 480, "buildDays": 360, "resource": { "capacity": 200000000 } },
+    { "id": "grow-fiber",  "outputs": { "fiber": 40 }, "minutes": 480, "seasonalityBp": 2000, "peakDay": 180, "yieldVarianceBp": 2000 },
+    { "id": "weave",       "inputs": { "fiber": 4 }, "outputs": { "cloth": 2 }, "minutes": 480 },
+    { "id": "mine-ore",    "outputs": { "ore": 30 }, "minutes": 480, "buildDays": 360, "resource": { "capacity": 100000000 } },
+    { "id": "forge-tools", "inputs": { "ore": 4, "fuel": 2 }, "outputs": { "tools": 1 }, "minutes": 240 },
+    { "id": "brew-ale",    "inputs": { "grain": 15 }, "outputs": { "ale": 30 }, "minutes": 480 },
+    { "id": "serve",       "outputs": { "services": 12 }, "minutes": 480 },
+    // a mature oilfield: pumping harder lowers the pressure, and new wells take eighteen months to drill and connect
+    { "id": "drill",       "outputs": { "oil": 30 }, "minutes": 480, "buildDays": 540, "resource": { "capacity": 4271250, "regrowPerDayBp": 100 } },
+    // a young giant field: cheap and plentiful, but new wells still take a year
+    { "id": "pump-oil",    "outputs": { "oil": 60 }, "minutes": 480, "buildDays": 360, "resource": { "capacity": 2000000000 } }
+  ],
+  "needs": [
+    { "good": "food", "perHeadMilli": 1000, "substitutes": [ { "good": "fish", "unitsMilli": 1500 } ] },
+    // heating and cooking: coal or wood
+    { "good": "fuel", "perHeadMilli": 500 },
+    // getting to work, school and the shops: there is no substitute for petrol in a car
+    { "good": "oil",  "perHeadMilli": 150 }
+  ],
+  "wants": [
+    { "good": "ale",      "weight": 3, "luxuryBp": -4000 },
+    { "good": "cloth",    "weight": 2, "luxuryBp": 2000 },
+    { "good": "services", "weight": 4, "luxuryBp": 6000 },
+    { "good": "tools",    "weight": 1, "luxuryBp": 4000 }
+  ],
+  "nations": [
+    { "id": "westland", "name": "Westland", "description": "An industrial nation that imports a third of its oil.", "treasury": 102000000, "taxShareBp": 2000, "reserve": 40800000,
+      "bank": { "name": "Westland Reserve", "cash": 408000000, "policyRateBp": 450, "owner": "lakeport:rich" } },
+    { "id": "sunreach", "name": "Sunreach", "description": "An oil exporter with a young giant field.", "treasury": 20000000, "taxShareBp": 2000, "reserve": 8000000,
+      "bank": { "name": "Sunreach Bank", "cash": 80000000, "policyRateBp": 400, "owner": "oilcoast:rich" } },
+    { "id": "nordhaven", "name": "Nordhaven", "description": "An industrial importer with almost no oil of its own.", "treasury": 20000000, "taxShareBp": 2000, "reserve": 8000000,
+      "bank": { "name": "Nordhaven Bank", "cash": 80000000, "policyRateBp": 450, "owner": "northport:rich" } }
+  ],
+  "towns": [
+    // Westland's capital and sea port: offices, mills, the import terminal
+    {
+      "id": "lakeport", "name": "Lakeport", "nation": "westland", "wage": 440, "incomeTaxBp": 2000, "salesTaxBp": 800,
+      "treasury": 16800000, "publicMinutesPerHead": 30, "unemploymentBenefit": 800, "pension": 1000, "familySupport": 300,
+      "canBuild": ["bake", "brew-ale", "serve", "cut-wood", "grow-grain", "weave", "forge-tools"],
+      "market": { "cash": 5600000, "owner": "middle", "prices": { "fuel": 200, "oil": 188, "ore": 162, "fiber": 125 }, "stock": { "food": 1750, "fuel": 3500, "oil": 56000, "ale": 875, "cloth": 58, "tools": 35 } },
+      "households": [
+        { "id": "poor",    "name": "Poor",    "population": 1750, "workforce": 472, "cash": 35000000, "skillBp": 8000, "cashSpreadBp": 6000 },
+        { "id": "working", "name": "Working", "population": 2800, "workforce": 1008, "cash": 184800000, "skillBp": 9500 },
+        { "id": "middle",  "name": "Middle",  "population": 1960, "workforce": 705, "cash": 196000000, "skillBp": 11500 },
+        { "id": "rich",    "name": "Rich",    "population": 490, "workforce": 156, "cash": 245000000, "skillBp": 14000, "cashSpreadBp": 8000 }
+      ],
+      "firms": [
+        { "id": "lakeport-grow-grain", "name": "Lakeport Farms", "recipe": "grow-grain", "count": 13, "workers": 19, "cash": 2736000, "owner": "rich" },
+        { "id": "lakeport-bake", "name": "Lakeport Bakeries", "recipe": "bake", "count": 12, "workers": 19, "cash": 2736000, "owner": "middle" },
+        { "id": "lakeport-serve", "name": "Lakeport Services", "recipe": "serve", "count": 62, "workers": 14, "cash": 2016000, "owner": "middle" },
+        { "id": "lakeport-cut-wood", "name": "Lakeport Woodlots", "recipe": "cut-wood", "count": 4, "workers": 18, "cash": 2592000, "owner": "working" },
+        { "id": "lakeport-weave", "name": "Lakeport Mills", "recipe": "weave", "count": 7, "workers": 15, "cash": 2160000, "owner": "middle" },
+        { "id": "lakeport-forge-tools", "name": "Lakeport Works", "recipe": "forge-tools", "count": 6, "workers": 14, "cash": 2016000, "owner": "middle" }
+      ]
+    },
+    // the farm belt
+    {
+      "id": "harrow", "name": "Harrow", "nation": "westland", "wage": 380, "incomeTaxBp": 2000, "salesTaxBp": 800,
+      "treasury": 9600000, "publicMinutesPerHead": 30, "unemploymentBenefit": 800, "pension": 1000, "familySupport": 300,
+      "canBuild": ["bake", "brew-ale", "serve", "cut-wood", "grow-grain", "grow-fiber"],
+      "market": { "cash": 3200000, "owner": "middle", "prices": { "fuel": 200, "oil": 188, "ore": 162, "fiber": 92 }, "stock": { "food": 1000, "fuel": 2000, "oil": 32000, "ale": 500, "cloth": 33, "tools": 20 } },
+      "households": [
+        { "id": "poor",    "name": "Poor",    "population": 1000, "workforce": 270, "cash": 20000000, "skillBp": 8000, "cashSpreadBp": 6000 },
+        { "id": "working", "name": "Working", "population": 1600, "workforce": 576, "cash": 105600000, "skillBp": 9500 },
+        { "id": "middle",  "name": "Middle",  "population": 1120, "workforce": 403, "cash": 112000000, "skillBp": 11500 },
+        { "id": "rich",    "name": "Rich",    "population": 280, "workforce": 89, "cash": 140000000, "skillBp": 14000, "cashSpreadBp": 8000 }
+      ],
+      "firms": [
+        { "id": "harrow-grow-grain", "name": "Harrow Farms", "recipe": "grow-grain", "count": 19, "workers": 19, "cash": 2736000, "owner": "rich" },
+        { "id": "harrow-bake", "name": "Harrow Bakeries", "recipe": "bake", "count": 7, "workers": 18, "cash": 2592000, "owner": "middle" },
+        { "id": "harrow-brew-ale", "name": "Harrow Breweries", "recipe": "brew-ale", "count": 24, "workers": 16, "cash": 2304000, "owner": "rich" },
+        { "id": "harrow-serve", "name": "Harrow Services", "recipe": "serve", "count": 35, "workers": 14, "cash": 2016000, "owner": "middle" },
+        { "id": "harrow-cut-wood", "name": "Harrow Woodlots", "recipe": "cut-wood", "count": 2, "workers": 20, "cash": 2880000, "owner": "working" },
+        { "id": "harrow-grow-fiber", "name": "Harrow Cotton", "recipe": "grow-fiber", "count": 3, "workers": 12, "cash": 1728000, "owner": "middle" }
+      ]
+    },
+    // coal and iron country
+    {
+      "id": "coalton", "name": "Coalton", "nation": "westland", "wage": 420, "incomeTaxBp": 2000, "salesTaxBp": 800,
+      "treasury": 8400000, "publicMinutesPerHead": 30, "unemploymentBenefit": 800, "pension": 1000, "familySupport": 300,
+      "canBuild": ["bake", "brew-ale", "serve", "cut-wood", "grow-grain", "mine-coal", "mine-ore", "forge-tools"],
+      "market": { "cash": 2800000, "owner": "middle", "prices": { "fuel": 147, "oil": 188, "ore": 120, "fiber": 125 }, "stock": { "food": 875, "fuel": 1750, "oil": 28000, "ale": 437, "cloth": 29, "tools": 17 } },
+      "households": [
+        { "id": "poor",    "name": "Poor",    "population": 875, "workforce": 236, "cash": 17500000, "skillBp": 8000, "cashSpreadBp": 6000 },
+        { "id": "working", "name": "Working", "population": 1400, "workforce": 504, "cash": 92400000, "skillBp": 9500 },
+        { "id": "middle",  "name": "Middle",  "population": 980, "workforce": 352, "cash": 98000000, "skillBp": 11500 },
+        { "id": "rich",    "name": "Rich",    "population": 245, "workforce": 78, "cash": 122500000, "skillBp": 14000, "cashSpreadBp": 8000 }
+      ],
+      "firms": [
+        { "id": "coalton-grow-grain", "name": "Coalton Farms", "recipe": "grow-grain", "count": 7, "workers": 20, "cash": 2880000, "owner": "rich" },
+        { "id": "coalton-bake", "name": "Coalton Bakeries", "recipe": "bake", "count": 6, "workers": 19, "cash": 2736000, "owner": "middle" },
+        { "id": "coalton-serve", "name": "Coalton Services", "recipe": "serve", "count": 31, "workers": 14, "cash": 2016000, "owner": "middle" },
+        { "id": "coalton-cut-wood", "name": "Coalton Woodlots", "recipe": "cut-wood", "count": 2, "workers": 18, "cash": 2592000, "owner": "working" },
+        { "id": "coalton-mine-coal", "name": "Coalton Collieries", "recipe": "mine-coal", "count": 17, "workers": 24, "cash": 3456000, "owner": "rich" },
+        { "id": "coalton-mine-ore", "name": "Coalton Ore Mines", "recipe": "mine-ore", "count": 6, "workers": 15, "cash": 2160000, "owner": "rich" },
+        { "id": "coalton-forge-tools", "name": "Coalton Works", "recipe": "forge-tools", "count": 7, "workers": 15, "cash": 2160000, "owner": "middle" }
+      ]
+    },
+    // Westland's oilfield, past its peak
+    {
+      "id": "redwell", "name": "Redwell", "nation": "westland", "wage": 420, "incomeTaxBp": 2000, "salesTaxBp": 800,
+      "treasury": 7200000, "publicMinutesPerHead": 30, "unemploymentBenefit": 800, "pension": 1000, "familySupport": 300,
+      "canBuild": ["bake", "brew-ale", "serve", "cut-wood", "grow-grain", "drill"],
+      "market": { "cash": 2400000, "owner": "middle", "prices": { "grain": 92, "fuel": 200, "oil": 138, "ore": 162, "fiber": 125 }, "stock": { "food": 750, "fuel": 1500, "oil": 24000, "ale": 375, "cloth": 25, "tools": 15 } },
+      "households": [
+        { "id": "poor",    "name": "Poor",    "population": 750, "workforce": 202, "cash": 15000000, "skillBp": 8000, "cashSpreadBp": 6000 },
+        { "id": "working", "name": "Working", "population": 1200, "workforce": 432, "cash": 79200000, "skillBp": 9500 },
+        { "id": "middle",  "name": "Middle",  "population": 840, "workforce": 302, "cash": 84000000, "skillBp": 11500 },
+        { "id": "rich",    "name": "Rich",    "population": 210, "workforce": 67, "cash": 105000000, "skillBp": 14000, "cashSpreadBp": 8000 }
+      ],
+      "firms": [
+        { "id": "redwell-grow-grain", "name": "Redwell Farms", "recipe": "grow-grain", "count": 9, "workers": 18, "cash": 2592000, "owner": "rich" },
+        { "id": "redwell-bake", "name": "Redwell Bakeries", "recipe": "bake", "count": 5, "workers": 19, "cash": 2736000, "owner": "middle" },
+        { "id": "redwell-serve", "name": "Redwell Services", "recipe": "serve", "count": 27, "workers": 14, "cash": 2016000, "owner": "middle" },
+        { "id": "redwell-cut-wood", "name": "Redwell Woodlots", "recipe": "cut-wood", "count": 2, "workers": 15, "cash": 2160000, "owner": "working" },
+        { "id": "redwell-drill", "name": "Redwell Oilfield", "recipe": "drill", "count": 7, "workers": 20, "cash": 2880000, "owner": "rich" }
+      ]
+    },
+    // fishing port
+    {
+      "id": "bayside", "name": "Bayside", "nation": "westland", "wage": 380, "incomeTaxBp": 2000, "salesTaxBp": 800,
+      "treasury": 7200000, "publicMinutesPerHead": 30, "unemploymentBenefit": 800, "pension": 1000, "familySupport": 300,
+      "canBuild": ["bake", "brew-ale", "serve", "cut-wood", "grow-grain", "fish", "weave", "grow-fiber"],
+      "market": { "cash": 2400000, "owner": "middle", "prices": { "fuel": 200, "oil": 188, "ore": 162, "fiber": 92 }, "stock": { "food": 750, "fuel": 1500, "oil": 24000, "ale": 375, "cloth": 25, "tools": 15 } },
+      "households": [
+        { "id": "poor",    "name": "Poor",    "population": 750, "workforce": 202, "cash": 15000000, "skillBp": 8000, "cashSpreadBp": 6000 },
+        { "id": "working", "name": "Working", "population": 1200, "workforce": 432, "cash": 79200000, "skillBp": 9500 },
+        { "id": "middle",  "name": "Middle",  "population": 840, "workforce": 302, "cash": 84000000, "skillBp": 11500 },
+        { "id": "rich",    "name": "Rich",    "population": 210, "workforce": 67, "cash": 105000000, "skillBp": 14000, "cashSpreadBp": 8000 }
+      ],
+      "firms": [
+        { "id": "bayside-grow-grain", "name": "Bayside Farms", "recipe": "grow-grain", "count": 7, "workers": 18, "cash": 2592000, "owner": "rich" },
+        { "id": "bayside-bake", "name": "Bayside Bakeries", "recipe": "bake", "count": 5, "workers": 19, "cash": 2736000, "owner": "middle" },
+        { "id": "bayside-serve", "name": "Bayside Services", "recipe": "serve", "count": 27, "workers": 14, "cash": 2016000, "owner": "middle" },
+        { "id": "bayside-cut-wood", "name": "Bayside Woodlots", "recipe": "cut-wood", "count": 2, "workers": 15, "cash": 2160000, "owner": "working" },
+        { "id": "bayside-grow-fiber", "name": "Bayside Cotton", "recipe": "grow-fiber", "count": 1, "workers": 14, "cash": 2016000, "owner": "middle" },
+        { "id": "bayside-weave", "name": "Bayside Mills", "recipe": "weave", "count": 3, "workers": 15, "cash": 2160000, "owner": "middle" },
+        { "id": "bayside-fish", "name": "Bayside Fleet", "recipe": "fish", "count": 20, "workers": 15, "cash": 2160000, "owner": "working" }
+      ]
+    },
+    // factory town
+    {
+      "id": "eastford", "name": "Eastford", "nation": "westland", "wage": 430, "incomeTaxBp": 2000, "salesTaxBp": 800,
+      "treasury": 12000000, "publicMinutesPerHead": 30, "unemploymentBenefit": 800, "pension": 1000, "familySupport": 300,
+      "canBuild": ["bake", "brew-ale", "serve", "cut-wood", "grow-grain", "forge-tools", "weave", "mine-coal"],
+      "market": { "cash": 4000000, "owner": "middle", "prices": { "oil": 188, "ore": 162, "fiber": 125 }, "stock": { "food": 1250, "fuel": 2500, "oil": 40000, "ale": 625, "cloth": 41, "tools": 25 } },
+      "households": [
+        { "id": "poor",    "name": "Poor",    "population": 1250, "workforce": 337, "cash": 25000000, "skillBp": 8000, "cashSpreadBp": 6000 },
+        { "id": "working", "name": "Working", "population": 2000, "workforce": 720, "cash": 132000000, "skillBp": 9500 },
+        { "id": "middle",  "name": "Middle",  "population": 1400, "workforce": 504, "cash": 140000000, "skillBp": 11500 },
+        { "id": "rich",    "name": "Rich",    "population": 350, "workforce": 112, "cash": 175000000, "skillBp": 14000, "cashSpreadBp": 8000 }
+      ],
+      "firms": [
+        { "id": "eastford-grow-grain", "name": "Eastford Farms", "recipe": "grow-grain", "count": 12, "workers": 19, "cash": 2736000, "owner": "rich" },
+        { "id": "eastford-bake", "name": "Eastford Bakeries", "recipe": "bake", "count": 9, "workers": 18, "cash": 2592000, "owner": "middle" },
+        { "id": "eastford-serve", "name": "Eastford Services", "recipe": "serve", "count": 44, "workers": 14, "cash": 2016000, "owner": "middle" },
+        { "id": "eastford-cut-wood", "name": "Eastford Woodlots", "recipe": "cut-wood", "count": 3, "workers": 17, "cash": 2448000, "owner": "working" },
+        { "id": "eastford-mine-coal", "name": "Eastford Collieries", "recipe": "mine-coal", "count": 5, "workers": 24, "cash": 3456000, "owner": "rich" },
+        { "id": "eastford-weave", "name": "Eastford Mills", "recipe": "weave", "count": 6, "workers": 15, "cash": 2160000, "owner": "middle" },
+        { "id": "eastford-forge-tools", "name": "Eastford Works", "recipe": "forge-tools", "count": 8, "workers": 15, "cash": 2160000, "owner": "middle" }
+      ]
+    },
+    // Sunreach's oil port: a young giant field, cheap to pump
+    {
+      "id": "oilcoast", "name": "Oil Coast", "nation": "sunreach", "wage": 380, "incomeTaxBp": 2000, "salesTaxBp": 800,
+      "treasury": 7200000, "publicMinutesPerHead": 30, "unemploymentBenefit": 800, "pension": 1000, "familySupport": 300,
+      "canBuild": ["bake", "brew-ale", "serve", "cut-wood", "grow-grain", "pump-oil", "fish"],
+      "market": { "cash": 2400000, "owner": "middle", "prices": { "fuel": 200, "oil": 138, "ore": 162, "fiber": 125 }, "stock": { "food": 750, "fuel": 1500, "oil": 24000, "ale": 375, "cloth": 25, "tools": 15 } },
+      "households": [
+        { "id": "poor",    "name": "Poor",    "population": 750, "workforce": 202, "cash": 15000000, "skillBp": 8000, "cashSpreadBp": 6000 },
+        { "id": "working", "name": "Working", "population": 1200, "workforce": 432, "cash": 79200000, "skillBp": 9500 },
+        { "id": "middle",  "name": "Middle",  "population": 840, "workforce": 302, "cash": 84000000, "skillBp": 11500 },
+        { "id": "rich",    "name": "Rich",    "population": 210, "workforce": 67, "cash": 105000000, "skillBp": 14000, "cashSpreadBp": 8000 }
+      ],
+      "firms": [
+        { "id": "oilcoast-grow-grain", "name": "Oil Coast Farms", "recipe": "grow-grain", "count": 6, "workers": 20, "cash": 2880000, "owner": "rich" },
+        { "id": "oilcoast-bake", "name": "Oil Coast Bakeries", "recipe": "bake", "count": 5, "workers": 19, "cash": 2736000, "owner": "middle" },
+        { "id": "oilcoast-brew-ale", "name": "Oil Coast Breweries", "recipe": "brew-ale", "count": 3, "workers": 15, "cash": 2160000, "owner": "rich" },
+        { "id": "oilcoast-serve", "name": "Oil Coast Services", "recipe": "serve", "count": 27, "workers": 14, "cash": 2016000, "owner": "middle" },
+        { "id": "oilcoast-cut-wood", "name": "Oil Coast Woodlots", "recipe": "cut-wood", "count": 2, "workers": 15, "cash": 2160000, "owner": "working" },
+        { "id": "oilcoast-fish", "name": "Oil Coast Fleet", "recipe": "fish", "count": 4, "workers": 15, "cash": 2160000, "owner": "working" },
+        { "id": "oilcoast-pump-oil", "name": "Oil Coast Oil Wells", "recipe": "pump-oil", "count": 6, "workers": 16, "cash": 2304000, "owner": "rich" }
+      ]
+    },
+    // Sunreach's farming oasis
+    {
+      "id": "dunmere", "name": "Dunmere", "nation": "sunreach", "wage": 360, "incomeTaxBp": 2000, "salesTaxBp": 800,
+      "treasury": 4800000, "publicMinutesPerHead": 30, "unemploymentBenefit": 800, "pension": 1000, "familySupport": 300,
+      "canBuild": ["bake", "brew-ale", "serve", "cut-wood", "grow-grain", "grow-fiber", "weave", "mine-coal", "mine-ore", "forge-tools"],
+      "market": { "cash": 1600000, "owner": "middle", "prices": { "grain": 92, "fuel": 147, "oil": 188 }, "stock": { "food": 500, "fuel": 1000, "oil": 16000, "ale": 250, "cloth": 16, "tools": 10 } },
+      "households": [
+        { "id": "poor",    "name": "Poor",    "population": 500, "workforce": 135, "cash": 10000000, "skillBp": 8000, "cashSpreadBp": 6000 },
+        { "id": "working", "name": "Working", "population": 800, "workforce": 288, "cash": 52800000, "skillBp": 9500 },
+        { "id": "middle",  "name": "Middle",  "population": 560, "workforce": 201, "cash": 56000000, "skillBp": 11500 },
+        { "id": "rich",    "name": "Rich",    "population": 140, "workforce": 44, "cash": 70000000, "skillBp": 14000, "cashSpreadBp": 8000 }
+      ],
+      "firms": [
+        { "id": "dunmere-grow-grain", "name": "Dunmere Farms", "recipe": "grow-grain", "count": 7, "workers": 18, "cash": 2592000, "owner": "rich" },
+        { "id": "dunmere-bake", "name": "Dunmere Bakeries", "recipe": "bake", "count": 4, "workers": 16, "cash": 2304000, "owner": "middle" },
+        { "id": "dunmere-brew-ale", "name": "Dunmere Breweries", "recipe": "brew-ale", "count": 2, "workers": 15, "cash": 2160000, "owner": "rich" },
+        { "id": "dunmere-serve", "name": "Dunmere Services", "recipe": "serve", "count": 18, "workers": 14, "cash": 2016000, "owner": "middle" },
+        { "id": "dunmere-cut-wood", "name": "Dunmere Woodlots", "recipe": "cut-wood", "count": 1, "workers": 20, "cash": 2880000, "owner": "working" },
+        { "id": "dunmere-mine-coal", "name": "Dunmere Collieries", "recipe": "mine-coal", "count": 4, "workers": 26, "cash": 3744000, "owner": "rich" },
+        { "id": "dunmere-grow-fiber", "name": "Dunmere Cotton", "recipe": "grow-fiber", "count": 1, "workers": 10, "cash": 1440000, "owner": "middle" },
+        { "id": "dunmere-weave", "name": "Dunmere Mills", "recipe": "weave", "count": 3, "workers": 16, "cash": 2304000, "owner": "middle" },
+        { "id": "dunmere-mine-ore", "name": "Dunmere Ore Mines", "recipe": "mine-ore", "count": 1, "workers": 18, "cash": 2592000, "owner": "rich" },
+        { "id": "dunmere-forge-tools", "name": "Dunmere Works", "recipe": "forge-tools", "count": 4, "workers": 15, "cash": 2160000, "owner": "middle" }
+      ]
+    },
+    // Nordhaven's industrial port, with almost no oil of its own
+    {
+      "id": "northport", "name": "Northport", "nation": "nordhaven", "wage": 430, "incomeTaxBp": 2000, "salesTaxBp": 800,
+      "treasury": 12000000, "publicMinutesPerHead": 30, "unemploymentBenefit": 800, "pension": 1000, "familySupport": 300,
+      "canBuild": ["bake", "brew-ale", "serve", "cut-wood", "grow-grain", "fish", "mine-coal", "mine-ore", "forge-tools", "grow-fiber", "weave"],
+      "market": { "cash": 4000000, "owner": "middle", "prices": { "oil": 188 }, "stock": { "food": 1250, "fuel": 2500, "oil": 40000, "ale": 625, "cloth": 41, "tools": 25 } },
+      "households": [
+        { "id": "poor",    "name": "Poor",    "population": 1250, "workforce": 337, "cash": 25000000, "skillBp": 8000, "cashSpreadBp": 6000 },
+        { "id": "working", "name": "Working", "population": 2000, "workforce": 720, "cash": 132000000, "skillBp": 9500 },
+        { "id": "middle",  "name": "Middle",  "population": 1400, "workforce": 504, "cash": 140000000, "skillBp": 11500 },
+        { "id": "rich",    "name": "Rich",    "population": 350, "workforce": 112, "cash": 175000000, "skillBp": 14000, "cashSpreadBp": 8000 }
+      ],
+      "firms": [
+        { "id": "northport-grow-grain", "name": "Northport Farms", "recipe": "grow-grain", "count": 13, "workers": 19, "cash": 2736000, "owner": "rich" },
+        { "id": "northport-bake", "name": "Northport Bakeries", "recipe": "bake", "count": 9, "workers": 18, "cash": 2592000, "owner": "middle" },
+        { "id": "northport-brew-ale", "name": "Northport Breweries", "recipe": "brew-ale", "count": 5, "workers": 15, "cash": 2160000, "owner": "rich" },
+        { "id": "northport-serve", "name": "Northport Services", "recipe": "serve", "count": 44, "workers": 14, "cash": 2016000, "owner": "middle" },
+        { "id": "northport-cut-wood", "name": "Northport Woodlots", "recipe": "cut-wood", "count": 3, "workers": 17, "cash": 2448000, "owner": "working" },
+        { "id": "northport-mine-coal", "name": "Northport Collieries", "recipe": "mine-coal", "count": 4, "workers": 26, "cash": 3744000, "owner": "rich" },
+        { "id": "northport-grow-fiber", "name": "Northport Cotton", "recipe": "grow-fiber", "count": 1, "workers": 10, "cash": 1440000, "owner": "middle" },
+        { "id": "northport-weave", "name": "Northport Mills", "recipe": "weave", "count": 3, "workers": 16, "cash": 2304000, "owner": "middle" },
+        { "id": "northport-fish", "name": "Northport Fleet", "recipe": "fish", "count": 4, "workers": 15, "cash": 2160000, "owner": "working" },
+        { "id": "northport-mine-ore", "name": "Northport Ore Mines", "recipe": "mine-ore", "count": 1, "workers": 18, "cash": 2592000, "owner": "rich" },
+        { "id": "northport-forge-tools", "name": "Northport Works", "recipe": "forge-tools", "count": 4, "workers": 15, "cash": 2160000, "owner": "middle" }
+      ]
+    }
+  ],
+  "routes": [
+    { "from": "lakeport", "to": "harrow", "distanceKm": 80 },
+    { "from": "lakeport", "to": "bayside", "distanceKm": 60 },
+    { "from": "lakeport", "to": "eastford", "distanceKm": 120 },
+    { "from": "harrow", "to": "eastford", "distanceKm": 100 },
+    { "from": "harrow", "to": "redwell", "distanceKm": 150 },
+    { "from": "eastford", "to": "coalton", "distanceKm": 90 },
+    { "from": "redwell", "to": "coalton", "distanceKm": 180 },
+    { "from": "lakeport", "to": "redwell", "distanceKm": 220 },
+    { "from": "bayside", "to": "harrow", "distanceKm": 110 },
+    { "from": "oilcoast", "to": "dunmere", "distanceKm": 120 },
+    { "from": "oilcoast", "to": "lakeport", "distanceKm": 900, "sea": true },
+    { "from": "oilcoast", "to": "northport", "distanceKm": 1000, "sea": true },
+    { "from": "northport", "to": "lakeport", "distanceKm": 500, "sea": true }
+  ],
+  "traders": [
+    { "id": "lakeport-lorries", "name": "Lakeport Haulage", "home": "lakeport", "count": 4, "cash": 5000000, "capacity": 4000, "speedKmPerDay": 300, "owner": "lakeport:middle" },
+    { "id": "harrow-lorries", "name": "Harrow Haulage", "home": "harrow", "count": 2, "cash": 5000000, "capacity": 4000, "speedKmPerDay": 300, "owner": "harrow:middle" },
+    { "id": "coalton-lorries", "name": "Coalton Haulage", "home": "coalton", "count": 2, "cash": 5000000, "capacity": 4000, "speedKmPerDay": 300, "owner": "coalton:middle" },
+    { "id": "redwell-lorries", "name": "Redwell Haulage", "home": "redwell", "count": 2, "cash": 5000000, "capacity": 4000, "speedKmPerDay": 300, "owner": "redwell:middle" },
+    { "id": "bayside-lorries", "name": "Bayside Haulage", "home": "bayside", "count": 2, "cash": 5000000, "capacity": 4000, "speedKmPerDay": 300, "owner": "bayside:middle" },
+    { "id": "eastford-lorries", "name": "Eastford Haulage", "home": "eastford", "count": 3, "cash": 5000000, "capacity": 4000, "speedKmPerDay": 300, "owner": "eastford:middle" },
+    { "id": "oilcoast-lorries", "name": "Oil Coast Haulage", "home": "oilcoast", "count": 2, "cash": 5000000, "capacity": 4000, "speedKmPerDay": 300, "owner": "oilcoast:middle" },
+    { "id": "dunmere-lorries", "name": "Dunmere Haulage", "home": "dunmere", "count": 2, "cash": 5000000, "capacity": 4000, "speedKmPerDay": 300, "owner": "dunmere:middle" },
+    { "id": "northport-lorries", "name": "Northport Haulage", "home": "northport", "count": 3, "cash": 5000000, "capacity": 4000, "speedKmPerDay": 300, "owner": "northport:middle" },
+    { "id": "sr-tankers", "name": "Sunreach Tankers", "home": "oilcoast", "count": 4, "cash": 20000000, "capacity": 20000, "speedKmPerDay": 450, "fuelUseBp": 1500, "sea": true, "owner": "oilcoast:rich" },
+    { "id": "nh-ships", "name": "Nordhaven Shipping", "home": "northport", "count": 2, "cash": 10000000, "capacity": 15000, "speedKmPerDay": 450, "fuelUseBp": 1500, "sea": true, "owner": "northport:rich" },
+    { "id": "wl-ships", "name": "Lakeport Shipping", "home": "lakeport", "count": 1, "cash": 10000000, "capacity": 15000, "speedKmPerDay": 450, "fuelUseBp": 1500, "sea": true, "owner": "lakeport:rich" }
+  ]
+}

@@ -626,11 +626,11 @@ namespace Econoline
                 else
                 {
                     // goods on offer but nothing sold: the going price is the cheapest offer, not the average asking price
-                    long cheapest = long.MaxValue; int n = 0, open = 0; foreach (var f in t.sellers[g]) if (f.Open) { open++; if (f.Stock[g] > 0) { cheapest = Math.Min(cheapest, f.Price[g]); n++; } }
+                    long cheapest = long.MaxValue; int n = 0; foreach (var f in t.sellers[g]) if (f.Open) { if (f.Stock[g] > 0) { cheapest = Math.Min(cheapest, f.Price[g]); n++; } }
                     if (n > 0) t.avgPrice[g] = t.avgPrice[g] <= 0 ? cheapest : Ema(t.avgPrice[g], cheapest, 1000);
                     // no one sells it here at all and people go without: what they would offer climbs, which is the signal traders and new firms act on.
                     // A bid is limited by what people can pay: no more than a day's pay for one unit.
-                    else if (open == 0)
+                    else // shelves are empty everywhere (an open shop with nothing to sell is not a seller)
                     {
                         bidOnly = true;
                         long b = t.avgPrice[g] > 0 ? t.avgPrice[g] : goods[g].BasePrice;

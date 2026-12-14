@@ -1,0 +1,10 @@
+{
+  // The price rise without the embargo: Westland can still buy, but at the new price. Separates the
+  // effect of dearer oil from the effect of the five months without imports.
+  "name": "1973 price rise, no embargo",
+  "description": "Sunreach raises its oil export price as in 1973, but keeps selling to Westland.",
+  "events": [
+    { "day": 1006, "type": "exportPrice", "good": "oil", "nation": "sunreach", "amount": 180, "label": "Export price raised 70%" },
+    { "day": 1081, "type": "exportPrice", "good": "oil", "nation": "sunreach", "amount": 420, "label": "Export price nearly four times 1972" }
+  ]
+}

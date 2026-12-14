@@ -1,0 +1,15 @@
+{
+  // Aldmark puts a 30% tariff on all imports in January 1981; Verdania and Meridia retaliate a month
+  // later. All three lift them two years on. Who pays: consumers, exporters, or the treasuries that
+  // collect the tariffs?
+  "name": "Trade war",
+  "description": "Aldmark sets a 30% tariff in 1981, Verdania and Meridia retaliate, and all lift them in 1983.",
+  "events": [
+    { "day": 361, "type": "tariff", "nation": "aldmark", "bp": 3000, "label": "Aldmark tariff" },
+    { "day": 391, "type": "tariff", "nation": "verdania", "bp": 3000, "label": "Retaliation" },
+    { "day": 391, "type": "tariff", "nation": "meridia", "bp": 3000 },
+    { "day": 1081, "type": "tariff", "nation": "aldmark", "bp": 0, "label": "Tariffs lifted" },
+    { "day": 1081, "type": "tariff", "nation": "verdania", "bp": 0 },
+    { "day": 1081, "type": "tariff", "nation": "meridia", "bp": 0 }
+  ]
+}

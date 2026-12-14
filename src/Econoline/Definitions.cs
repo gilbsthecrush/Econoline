@@ -70,6 +70,15 @@ namespace Econoline
         /// <summary>Daily sales value one shop worker can handle.</summary>
         public long ShopSalesPerWorker { get; set; } = 80000;
         public int HaulMinutesPer100UnitKm { get; set; } = 2;
+        /// <summary>The good that trucks, trains and boats burn (none if empty). Carriers buy it before each trip; without it they cannot move.</summary>
+        public string TransportFuel { get; set; }
+        /// <summary>Thousandths of a unit of transport fuel burnt per 100 units of cargo per km (an empty vehicle burns as for a quarter load).</summary>
+        public int TransportFuelPer100UnitKmMilli { get; set; } = 20;
+        /// <summary>Capacity of a new ship when a family starts a shipping line in a port (0: no new shipping lines).</summary>
+        public int ShipCapacity { get; set; }
+        public int ShipSpeedKmPerDay { get; set; } = 450;
+        /// <summary>Fuel a ship burns per unit-km, in basis points of a lorry's.</summary>
+        public int ShipFuelUseBp { get; set; } = 1500;
 
         // ---- labour (institutions)
         /// <summary>Most a firm moves its wage offer in one week (scaled by a random draw).</summary>
@@ -216,6 +225,8 @@ namespace Econoline
         /// <summary>Sensitivity to the weather (bp of the weather swing; farming and fishing high, workshops 0).</summary>
         public int YieldVarianceBp { get; set; }
         public ResourceDefinition Resource { get; set; }
+        /// <summary>Days a new firm of this recipe spends building (a well, a mine, a mill) before it produces anything. Firms in the world file at day 0 are already built.</summary>
+        public int BuildDays { get; set; }
     }
 
     public sealed class ResourceDefinition
@@ -305,6 +316,8 @@ namespace Econoline
         public long Cash { get; set; }
         public string Owner { get; set; } = "town";
         public Dictionary<string, long> Stock { get; set; } = new Dictionary<string, long>();
+        /// <summary>Opening going prices in this town, where they differ from the goods' base prices (an importing town pays the cost of bringing goods in).</summary>
+        public Dictionary<string, long> Prices { get; set; }
     }
 
     public sealed class HouseholdDefinition
@@ -339,6 +352,8 @@ namespace Econoline
         public string From { get; set; }
         public string To { get; set; }
         public int DistanceKm { get; set; }
+        /// <summary>A sea lane: only ships use it (and lorries only use roads). People can travel either way.</summary>
+        public bool Sea { get; set; }
     }
 
     public sealed class TraderDefinition
@@ -350,6 +365,10 @@ namespace Econoline
         public int Capacity { get; set; }
         public int SpeedKmPerDay { get; set; } = 40;
         public string Owner { get; set; }
+        /// <summary>Transport fuel burnt, in basis points of the usual rate per unit-km (a tanker ship burns far less than a lorry: about 1500).</summary>
+        public int FuelUseBp { get; set; } = 10000;
+        /// <summary>A ship: it sails sea lanes only.</summary>
+        public bool Sea { get; set; }
         public int Count { get; set; } = 1;
     }
 

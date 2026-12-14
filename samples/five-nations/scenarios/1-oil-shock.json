@@ -1,0 +1,11 @@
+{
+  // Qasira, the only big oil exporter, triples its export price on 1 January 1981 and stops selling to
+  // Aldmark for six months. Watch Aldmark's prices and jobs, the farm exporters that run on oil, and
+  // Highcrest, which has oil of its own. Run to about day 1440.
+  "name": "Oil shock",
+  "description": "Qasira triples its oil export price in January 1981 and embargoes Aldmark for six months.",
+  "events": [
+    { "day": 361, "type": "exportPrice", "good": "oil", "nation": "qasira", "amount": 330, "label": "Oil export price tripled" },
+    { "day": 361, "type": "embargo", "from": "qasira", "to": "aldmark", "days": 180, "label": "Embargo on Aldmark" }
+  ]
+}

@@ -76,7 +76,7 @@ cd Econoline
 dotnet run --project src/Econoline.Cli -- studio
 ```
 
-Your browser opens Econoline Studio at `http://localhost:5170` with the two-nations sample loaded. Keep the terminal open while you use it; press Enter there to stop it.
+Your browser opens Econoline Studio at `http://localhost:5170` with the 1973 oil-shock sample loaded. Keep the terminal open while you use it; press Enter there to stop it.
 
 ## Using the Studio
 
@@ -193,8 +193,8 @@ All fields are in [docs/world-format.md](docs/world-format.md#events).
 A world is one JSON file (comments allowed). Start from a sample:
 
 ```bash
-dotnet run --project src/Econoline.Cli -- new my-world                 # two-nations plus its scenarios
-dotnet run --project src/Econoline.Cli -- new my-world --sample three-towns
+dotnet run --project src/Econoline.Cli -- new my-world                 # the 1973 oil shock plus its scenarios
+dotnet run --project src/Econoline.Cli -- new my-world --sample five-nations
 dotnet run --project src/Econoline.Cli -- studio my-world/world.json
 ```
 
@@ -291,7 +291,7 @@ Tips:
 econoline studio [world.json] [--port N] [--no-open]     open the Studio
 econoline run <world.json> [--days N] [--seed S] [--out DIR] [--scenario FILE [--scenario-start DAY]]
 econoline validate <world.json>                           list every problem in a world file
-econoline new <dir> [--sample two-nations|three-towns]    write a sample world and its scenarios
+econoline new <dir> [--sample NAME]                       write a sample world and its scenarios (default oil-shock-1973; also five-nations, riverland, two-nations, three-towns)
 ```
 
 `--scenario` may be given several times. From a clone, use `dotnet run --project src/Econoline.Cli -- <command>`. To install the command globally:
@@ -358,7 +358,14 @@ The details and formulas are in [docs/design.md](docs/design.md).
 
 ## Sample worlds
 
-**`samples/two-nations`** (the default):
+**v0.4 (RLife, in development).** See [samples/README.md](samples/README.md).
+
+- **`samples/oil-shock-1973`** (the default): the 1973 embargo on a scaled-down oil importer (Westland, 25,500 people, two thirds of its oil home-grown). Oil has no substitute for driving, farm machinery, boats, lorries and tankers. Scenarios: embargo, embargo with price controls and rationing, and price rise only. In the embargo run the oil price rises from about 120 to 300 within a year, and unemployment rises by about 5 points while the embargo lasts. The inflation response is still too weak, and the baseline has its own slump in 1975, so these are work-in-progress results, not a replication.
+- **`samples/five-nations`**: a 16-town, 64,500-person sandbox with roads and sea lanes, one oil-rich nation, and oil-shock, drought and trade-war scenarios. 1080 days take about 6 minutes.
+
+**v0.3 samples**, kept as they were:
+
+**`samples/two-nations`**:
 
 - The **Valley Compact** has a farming town (Fairfield), a mining and smithing town (Ironridge) and a weaving trade hub (Crossway).
 - The **Highland League** has a fishing port (Saltmere) and a peat-and-wool town (Stonegate). Its people also need peat to keep warm.
@@ -384,7 +391,7 @@ Stonegate      employment  70.9%   wage 6.89/h   cash/head 79.93   unmet needs 0
 src/Econoline        the library: World, Ledger, markets, firms, households, traders, population, banks, events, Report
 src/Econoline.Cli    the econoline command and the Studio (a small local web server and page)
 tests/               xUnit tests: conservation, determinism, nations, population, firms, banks, spoilage, scenarios, validation, CLI, Studio
-samples/             two-nations and three-towns, with their scenarios
+samples/             oil-shock-1973 and five-nations (v0.4), riverland, two-nations and three-towns (v0.3), with their scenarios
 docs/                design notes and the world format reference
 ```
 

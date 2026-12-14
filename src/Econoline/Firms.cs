@@ -55,7 +55,7 @@ namespace Econoline
             var list = t.sellers[g];
             if (list.Count == 0) { t.unmetToday[g] += qty; return 0; }
             // keepDays > 0 (a trader buying to export): sellers only let go of stock beyond what their own customers need for that many days
-            long Spare(Firm s) => s.Stock[g] - (keepDays > 0 ? s.salesEmaMilli[g] * keepDays / 1000 : 0);
+            long Spare(Firm s) => s.Stock[g] - (keepDays > 0 ? s.salesEmaMilli[g] * Math.Min(keepDays, InvDays(s, g)) / 1000 : 0); // never more than the good keeps
             for (int round = 0; round < list.Count && got < qty; round++)
             {
                 Firm best = null;
@@ -106,8 +106,12 @@ namespace Econoline
         }
 
         /// <summary>Output multiplier for a recipe in a town today, in ppm (1,000,000 = normal).</summary>
+        /// <summary>A new well, mine or mill still under construction: it pays its crew but produces nothing yet.</summary>
+        bool Building(Firm f) => f.Recipe != null && f.Recipe.BuildDays > 0 && f.FoundedDay > 0 && Day - f.FoundedDay < f.Recipe.BuildDays;
+
         long Multiplier(Town t, Recipe r, Firm f)
         {
+            if (f != null && Building(f)) return 0;
             long m = techPpm * r.ProductivityBp / 10000;
             if (r.SeasonalityBp != 0) m = m * (10000 + (long)r.SeasonalityBp * Season(Day, r.PeakDay) / 10000) / 10000;
             if (r.YieldVarianceBp != 0) m = m * (10000 + (long)r.YieldVarianceBp * t.WeatherBp / 10000) / 10000;
@@ -487,9 +491,12 @@ namespace Econoline
             long normal = NormalUnitCost(f, g);
             long ceiling = normal <= 0 ? long.MaxValue : normal * (10000 + f.MarkupCeilingBp) / 10000;
             // a real shortage (buyers turned away, shelves short) lets the price run past the ceiling: scarcity is priced, not hidden
-            bool shortage = f.missedToday[g] > 0 && stock < target;
+            // (a shop re-selling a good raises its price only while it still sells some at that price: nobody bidding means no rise)
+            bool shortage = f.missedToday[g] > 0 && stock < target && (f.Kind != FirmKind.Shop || f.soldToday[g] > 0);
             if (canMake && shortage) p += step * (1 + Math.Min(3, f.missedToday[g] / Math.Max(1, f.soldToday[g])));
             else if (canMake && p < ceiling && stock * 2 < target) p = Math.Min(ceiling, p + step);
+            // cost push: a firm losing money because a unit now costs more to make (dearer pay or inputs) passes the rise on, unless it is overstocked
+            else if (canMake && f.profitEma < 0 && normal > 0 && p < normal * (10000 + f.MarkupFloorBp) / 10000 && stock <= target * 3 / 2) p = Math.Min(ceiling, p + step);
             else if (p > ceiling * 11 / 10) p -= step;
             else if (f.unpaidDays > 0 && stock > target / 2) p = Math.Max(Math.Max(1, cost / 2), p - 2 * step);
             else if (stock > target * 3 / 2 || (f.Kind == FirmKind.Producer && f.UtilisationBp < 8500 && stock >= target / 2) || (t.avgPrice[g] > 0 && p > t.avgPrice[g] * 11 / 10 && stock >= target / 2))
@@ -519,6 +526,7 @@ namespace Econoline
 
         void Staffing(Firm f)
         {
+            if (Building(f)) return; // while it is built, the firm hires its planned crew and lays nobody off
             var t = f.Town;
             int n = f.workers.Count;
             long avgSkill = 10000; if (n > 0) { long s = 0; foreach (var w in f.workers) s += w.SkillBp; avgSkill = s / n; }
@@ -616,7 +624,7 @@ namespace Econoline
                 }
             }
             // pay down the loan early when cash is plentiful
-            if (f.Loan != null && f.Cash.Balance > reserve * 2 + due)
+            if (f.Loan != null && !Building(f) && f.Cash.Balance > reserve * 2 + due) // (construction money is for the construction)
             {
                 long pay = Math.Min(f.Loan.Principal, (f.Cash.Balance - reserve * 2 - due) / 2);
                 if (pay > 0) { Ledger.Retire(f.Cash, pay, "loan repaid"); f.Loan.Principal -= pay; if (f.Loan.Principal <= 0) EndLoan(f.Loan); }
@@ -632,13 +640,14 @@ namespace Econoline
                     f.dividendsPaid += div;
                 }
             }
+            if (Building(f)) { f.lossDays = 0; f.idleDays = 0; return; } // owners expected to lose money while it is built
             // owners close a business that keeps losing money once its cushion is gone, or that has no customers
             if (f.profitEma < 0) f.lossDays += 30; else f.lossDays = 0;
             if (f.lossDays >= 180 && f.Cash.Balance < reserve) { CloseFirm(f, "closed", "losses"); return; }
             // a business with nobody working for three months and no money to hire anyone is given up
             if (f.Kind == FirmKind.Producer && f.workers.Count == 0 && f.Cash.Balance < DailyWage(f.WageOffer) * 30) f.idleDays += 30; else f.idleDays = 0;
             if (f.idleDays >= 90) { CloseFirm(f, "closed", "no staff"); return; }
-            if (f.revenueEma == 0 && Day - f.FoundedDay > 90 && f.Stock.Owner != null)
+            if (f.revenueEma == 0 && Day - f.FoundedDay > 90 + (f.Recipe?.BuildDays ?? 0) && f.Stock.Owner != null)
             {
                 bool any = false; for (int g = 0; g < goods.Count; g++) if (f.Stock[g] > 0) any = true;
                 if (!any || f.workers.Count == 0) CloseFirm(f, "closed", "no customers");
@@ -816,6 +825,8 @@ namespace Econoline
             long free = t.Unemployed; foreach (var x in t.firms) if (x.Open) free -= x.Vacancies;
             free = Math.Max(free, t.Workforce / 50); // a few can always be tempted away from other jobs
             var claimed = new long[goods.Count];
+            // wells and mines already being built will soon supply part of the shortage
+            foreach (var x in t.firms) if (x.Open && x.Recipe != null && Building(x)) claimed[x.Recipe.MainOutput.Index] += (long)x.workers.Count * OutputPerWorkerMilli(t, x.Recipe, null);
             foreach (var fam in t.families.ToArray())
             {
                 if (fam.members.Count == 0 || !rng.Chance(fam.EntrepreneurshipBp)) continue;
@@ -853,7 +864,7 @@ namespace Econoline
                 long workers = Clamp(Math.Min(demandMilli / opw, free), 0, S.StartupMaxWorkers);
                 if (workers <= 0) continue;
                 long equipPrice = capitalIdx >= 0 ? t.Market.Price(goods[capitalIdx], PriceKind.Retail) : 0;
-                long perWorker = S.StartupMonths * 30L * dailyWage + equipPrice * S.CapitalPerWorker + inputPerUnit * opw / 1000 * 7;
+                long perWorker = (S.StartupMonths * 30L + r.BuildDays) * dailyWage + equipPrice * S.CapitalPerWorker + inputPerUnit * opw / 1000 * 7;
                 // most businesses start small: as many jobs as the founder can put 30% down on
                 long canStake = fam.Wealth * (10000 - fam.RiskAversionBp / 2) / 20000;
                 workers = Math.Min(workers, canStake * 10 / 3 / Math.Max(1, perWorker));

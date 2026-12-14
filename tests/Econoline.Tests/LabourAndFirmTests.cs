@@ -10,11 +10,13 @@ namespace Econoline.Tests
         [Fact]
         public void Pay_is_higher_where_hands_are_scarce()
         {
-            var tight = TestWorlds.Build(d => d.ScaleLabour(100, 75)); tight.Run(180);
-            var slack = TestWorlds.Build(d => d.ScaleLabour(150, 150)); slack.Run(180);
+            // unemployment in a 1,500-person town jumps about from day to day: compare the averages over the run
+            long tightU = 0, slackU = 0;
+            var tight = TestWorlds.Build(d => d.ScaleLabour(100, 75)); tight.Run(180, x => { if (x.Day >= 30) tightU += x.TownById("hub").UnemploymentBp; });
+            var slack = TestWorlds.Build(d => d.ScaleLabour(150, 150)); slack.Run(180, x => { if (x.Day >= 30) slackU += x.TownById("hub").UnemploymentBp; });
             Assert.True(tight.TownById("hub").Wage > slack.TownById("hub").Wage,
                 $"tight {tight.TownById("hub").Wage} vs slack {slack.TownById("hub").Wage}");
-            Assert.True(slack.TownById("hub").UnemploymentBp > tight.TownById("hub").UnemploymentBp);
+            Assert.True(slackU > tightU, $"average unemployment: slack {slackU / 150} vs tight {tightU / 150}");
         }
 
         [Fact]

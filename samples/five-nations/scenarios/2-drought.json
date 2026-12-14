@@ -1,0 +1,11 @@
+{
+  // A drought cuts Verdania's grain harvest by 60% for six months from June 1980. Verdania feeds its
+  // neighbours: watch bread prices travel along the roads into Aldmark and Meridia, and people move.
+  "name": "Drought in Verdania",
+  "description": "Verdania's grain yield falls to 40% for six months from June 1980.",
+  "events": [
+    { "day": 150, "type": "yield", "recipe": "grow-grain", "bp": 4000, "days": 180, "town": "greenmoor", "label": "Drought" },
+    { "day": 150, "type": "yield", "recipe": "grow-grain", "bp": 4000, "days": 180, "town": "riverbend" },
+    { "day": 150, "type": "yield", "recipe": "grow-grain", "bp": 4000, "days": 180, "town": "cottonvale" }
+  ]
+}
