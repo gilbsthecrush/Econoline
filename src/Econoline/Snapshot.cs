@@ -91,6 +91,8 @@ namespace Econoline
         public string Id, Location, Destination;
         public int DaysLeft;
         public long Cash, CargoUnits;
+        /// <summary>Transport fuel in the tank (0 when the world has no transport fuel).</summary>
+        public long Fuel;
     }
 
     public sealed partial class World
@@ -197,7 +199,7 @@ namespace Econoline
             foreach (var tr in traders)
             {
                 long cargo = 0; for (int i = 0; i < goods.Count; i++) cargo += tr.Cargo[i];
-                s.Traders.Add(new TraderSnapshot { Id = tr.Id, Location = tr.Location.Id, Destination = tr.Destination?.Id, DaysLeft = tr.DaysLeft, Cash = tr.Cash.Balance, CargoUnits = cargo });
+                s.Traders.Add(new TraderSnapshot { Id = tr.Id, Location = tr.Location.Id, Destination = tr.Destination?.Id, DaysLeft = tr.DaysLeft, Cash = tr.Cash.Balance, CargoUnits = cargo, Fuel = fuelIdx >= 0 && tr.tank != null ? tr.tank[fuelIdx] : 0 });
             }
             return s;
         }

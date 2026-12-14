@@ -56,7 +56,7 @@
     { "id": "brew-ale",    "inputs": { "grain": 15 }, "outputs": { "ale": 30 }, "minutes": 480 },
     { "id": "serve",       "outputs": { "services": 12 }, "minutes": 480 },
     // a mature oilfield: pumping harder lowers the pressure, and new wells take eighteen months to drill and connect
-    { "id": "drill",       "outputs": { "oil": 30 }, "minutes": 480, "buildDays": 540, "resource": { "capacity": 2250000, "regrowPerDayBp": 100 } },
+    { "id": "drill",       "outputs": { "oil": 30 }, "minutes": 480, "buildDays": 540, "resource": { "capacity": 8000000 } },
     // a young giant field: cheap and plentiful, but new wells still take a year
     { "id": "pump-oil",    "outputs": { "oil": 60 }, "minutes": 480, "buildDays": 360, "resource": { "capacity": 2000000000 } }
   ],

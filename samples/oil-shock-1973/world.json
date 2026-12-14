@@ -56,8 +56,9 @@
     { "id": "forge-tools", "inputs": { "ore": 4, "fuel": 2 }, "outputs": { "tools": 1 }, "minutes": 240 },
     { "id": "brew-ale",    "inputs": { "grain": 15 }, "outputs": { "ale": 30 }, "minutes": 480 },
     { "id": "serve",       "outputs": { "services": 12 }, "minutes": 480 },
-    // a mature oilfield: pumping harder lowers the pressure, and new wells take eighteen months to drill and connect
-    { "id": "drill",       "outputs": { "oil": 30 }, "minutes": 480, "buildDays": 540, "resource": { "capacity": 4271250, "regrowPerDayBp": 100 } },
+    // a mature oilfield, pumping flat out as US fields were from 1972: about fifteen years of reserves at the opening rate
+    // (the US had about eleven in 1973), output falls as it empties, and new wells take eighteen months to drill and connect
+    { "id": "drill",       "outputs": { "oil": 25 }, "minutes": 480, "buildDays": 540, "resource": { "capacity": 21600000 } },
     // a young giant field: cheap and plentiful, but new wells still take a year
     { "id": "pump-oil",    "outputs": { "oil": 60 }, "minutes": 480, "buildDays": 360, "resource": { "capacity": 2000000000 } }
   ],
@@ -230,7 +231,7 @@
         { "id": "oilcoast-serve", "name": "Oil Coast Services", "recipe": "serve", "count": 27, "workers": 14, "cash": 2016000, "owner": "middle" },
         { "id": "oilcoast-cut-wood", "name": "Oil Coast Woodlots", "recipe": "cut-wood", "count": 2, "workers": 15, "cash": 2160000, "owner": "working" },
         { "id": "oilcoast-fish", "name": "Oil Coast Fleet", "recipe": "fish", "count": 4, "workers": 15, "cash": 2160000, "owner": "working" },
-        { "id": "oilcoast-pump-oil", "name": "Oil Coast Oil Wells", "recipe": "pump-oil", "count": 6, "workers": 16, "cash": 2304000, "owner": "rich" }
+        { "id": "oilcoast-pump-oil", "name": "Oil Coast Oil Wells", "recipe": "pump-oil", "count": 5, "workers": 16, "cash": 2304000, "owner": "rich" }
       ]
     },
     // Sunreach's farming oasis
@@ -313,5 +314,10 @@
     { "id": "sr-tankers", "name": "Sunreach Tankers", "home": "oilcoast", "count": 4, "cash": 20000000, "capacity": 20000, "speedKmPerDay": 450, "fuelUseBp": 1500, "sea": true, "owner": "oilcoast:rich" },
     { "id": "nh-ships", "name": "Nordhaven Shipping", "home": "northport", "count": 2, "cash": 10000000, "capacity": 15000, "speedKmPerDay": 450, "fuelUseBp": 1500, "sea": true, "owner": "northport:rich" },
     { "id": "wl-ships", "name": "Lakeport Shipping", "home": "lakeport", "count": 1, "cash": 10000000, "capacity": 15000, "speedKmPerDay": 450, "fuelUseBp": 1500, "sea": true, "owner": "lakeport:rich" }
+  ],
+  // Before the shock: under the 1971 Tehran agreement the exporting states set a posted price for their crude and taxed
+  // the gap over the cost of pumping it, so oil left Sunreach at about 107 however cheap it was to produce.
+  "events": [
+    { "day": 1, "type": "exportPrice", "good": "oil", "nation": "sunreach", "amount": 107, "label": "Posted price (Tehran agreement)" }
   ]
 }

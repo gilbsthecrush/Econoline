@@ -199,6 +199,12 @@ namespace Econoline
 
         internal long batchCarryMilli, depCarry, profitEma, capacityMilli, wageBillToday, inputCostToday, interestToday, revenueEma, wageBillEma;
         internal int hiresWeek, lossDays, unpaidDays, idleDays, lastVacancies, slot;
+        /// <summary>The largest crew the firm has had the plant for (shut-in capacity can be restaffed quickly; more must be built).</summary>
+        internal int builtCrew;
+        /// <summary>Capacity under construction: [ready day, crew places].</summary>
+        internal readonly System.Collections.Generic.Queue<int[]> newCapacity = new System.Collections.Generic.Queue<int[]>();
+        /// <summary>Opened in a mothballed plant: no construction wait.</summary>
+        internal bool prebuilt;
         internal long inputUseToday, outputEmaMilli, inputCostEma;
         internal long dividendsPaid, investedTotal;
         public long BatchesToday { get; internal set; }
@@ -256,6 +262,8 @@ namespace Econoline
         internal List<WantDefinition> wantDefs;
         internal HashSet<string> canBuild = new HashSet<string>();
         internal Dictionary<string, long> resource = new Dictionary<string, long>();
+        /// <summary>Crew places at closed mines, wells and plants (by recipe) that a new owner can restaff without building.</summary>
+        internal Dictionary<string, int> mothballed = new Dictionary<string, int>();
         internal int epidemicUntil, epidemicBp;
         /// <summary>Today's weather in bp (0 = normal, +/-10000 = extreme).</summary>
         public int WeatherBp { get; internal set; }

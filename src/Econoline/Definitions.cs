@@ -85,6 +85,10 @@ namespace Econoline
         public int WageStepBp { get; set; } = 150;
         /// <summary>Share of surplus staff a healthy firm lets go per week. Hiring and firing costs make real firms adjust slowly (labour hoarding); a firm short of cash cuts at 50% a week.</summary>
         public int LayoffShareBp { get; set; } = 1200;
+        /// <summary>Share of local inflation a firm that can afford it adds to its pay each year (cost-of-living clauses and wage expectations); halved when local unemployment is above 10%.</summary>
+        public int WageIndexationBp { get; set; } = 5000;
+        /// <summary>Days of full output a mine or well (a resource recipe whose good keeps) can store before it cuts production.</summary>
+        public int CommodityStorageDays { get; set; } = 15;
         /// <summary>A worker changes job only for an offer this much above their current pay.</summary>
         public int SwitchCostBp { get; set; } = 1000;
         /// <summary>Employers an unemployed person can apply to per day.</summary>

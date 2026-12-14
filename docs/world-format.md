@@ -95,7 +95,7 @@ A world is one JSON file. `//` and `/* */` comments and trailing commas are allo
 | `bankReserveRatioBp` | 2000 | share of deposits a bank keeps in cash |
 | `loanCoverBp` | 15000 | daily profit must cover loan payments this many times (more when rates are high) |
 
-**Transport and construction (v0.4 RLife).**
+**Transport, construction, commodities and pay (v0.4 RLife).**
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -104,6 +104,8 @@ A world is one JSON file. `//` and `/* */` comments and trailing commas are allo
 | `shipCapacity` | 0 | size of a ship a port starts when sea freight pays; 0 = ports start no ships |
 | `shipSpeedKmPerDay` | 450 | speed of a started ship |
 | `shipFuelUseBp` | 1500 | a ship's fuel use per unit-km against a lorry's (10000 = the same) |
+| `commodityStorageDays` | 15 | a mine or well (a recipe with a `resource`, no inputs and a good that keeps) runs at capacity and keeps every built well manned until it holds this many days of full output; 0 = it produces to orders like any firm |
+| `wageIndexationBp` | 5000 | share of local inflation a firm that is not losing money adds to pay each year (halved when unemployment is over 10%) |
 
 Haulage labour per unit is scaled by the vehicle's size and speed against a 3000-unit, 40-km-a-day cart, so a large lorry or a ship is far cheaper per unit-km than a cart.
 

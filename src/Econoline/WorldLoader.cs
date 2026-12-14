@@ -57,6 +57,7 @@ namespace Econoline
             if (s.WorkMinutesPerDay <= 0 || s.WorkMinutesPerDay > 1440) e.Add("settings.workMinutesPerDay must be 1..1440.");
             if (s.KnownSellers < 1 || s.KnownSellers > 20) e.Add("settings.knownSellers must be 1..20.");
             if (s.PriceStepBp < 0 || s.PriceStepBp > 5000 || s.WageStepBp < 0 || s.WageStepBp > 5000) e.Add("settings: priceStepBp and wageStepBp must be 0..5000.");
+            if (s.WageIndexationBp < 0 || s.WageIndexationBp > 10000 || s.CommodityStorageDays < 0) e.Add("settings: wageIndexationBp must be 0..10000 and commodityStorageDays at least 0.");
             if (s.LayoffShareBp < 0 || s.LayoffShareBp > 10000 || s.SpendSurplusBp < 0 || s.SpendSurplusBp > 10000 || s.WealthAdjustPerMonthBp < 0 || s.WealthAdjustPerMonthBp > 10000) e.Add("settings: layoffShareBp, spendSurplusBp and wealthAdjustPerMonthBp must be 0..10000.");
             if (s.ApplicationsPerDay < 0 || s.CashBufferDays < 0 || s.FirmReserveDays < 0 || s.StartupMonths < 0 || s.MerchantMarginBp < 0 || s.ShopSalesPerWorker <= 0) e.Add("settings: applicationsPerDay, cashBufferDays, firmReserveDays, startupMonths and merchantMarginBp cannot be negative; shopSalesPerWorker must be positive.");
             if (s.CapitalPerWorker < 0 || s.CapitalBoostBp < 0 || s.DepreciationPerYearBp < 0 || s.DepreciationPerYearBp > 10000 || s.StartingEquipmentBp < 0 || s.StartingEquipmentBp > 10000) e.Add("settings: capital settings must be non-negative (depreciation and starting equipment at most 10000).");

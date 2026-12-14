@@ -47,12 +47,16 @@ namespace Econoline.Tests
                 d.Ban("cut-wood"); foreach (var t in d.Towns) t.CanBuild?.Add("cut-wood");
                 d.NoOpeningStock("fuel");
             });
-            int fuel = w.GoodById("fuel").Index;
-            w.Run(150);
-            Assert.Contains(w.Towns.SelectMany(t => t.Firms), f => f.Recipe?.Id == "cut-wood" && f.FoundedDay > 0);
-            Assert.Equal(0, w.GoodsLedger.ProducedTotal(fuel));
-            w.Run(300);
-            Assert.True(w.GoodsLedger.ProducedTotal(fuel) > 0, "the woodlots should produce once built");
+            int fuel = w.GoodById("fuel").Index, founded = 0, firstFuel = 0;
+            for (int d = 0; d < 900 && firstFuel == 0; d++)
+            {
+                w.StepDay();
+                if (founded == 0) foreach (var f in w.Towns.SelectMany(t => t.Firms)) if (f.Recipe?.Id == "cut-wood" && f.FoundedDay > 0) { founded = f.FoundedDay; break; }
+                if (w.GoodsLedger.ProducedTotal(fuel) > 0) firstFuel = w.Day;
+            }
+            Assert.True(founded > 0, "a woodlot should be started where fuel is missing");
+            Assert.True(firstFuel > 0, "the woodlots should produce once built");
+            Assert.True(firstFuel >= founded + 200, $"fuel on day {firstFuel}, but the first woodlot was only started on day {founded}");
         }
 
         [Fact]

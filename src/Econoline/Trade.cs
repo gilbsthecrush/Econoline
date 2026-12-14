@@ -54,8 +54,11 @@ namespace Econoline
                     long bid = b.Kind == FirmKind.Shop ? MerchantBid(b, goods[g]) : resell ? Math.Max(1, b.Price[g] * 10000 / (10000 + S.MerchantMarginBp)) : (b.costEma[g] > 0 ? b.costEma[g] * 11 / 10 : retail);
                     if (bid < tr.askPrice && tr.stuckDays < 30) continue;
                     long price = tr.stuckDays < 30 ? tr.askPrice : Math.Min(tr.askPrice, bid);
-                    long room = Math.Max(10, b.salesEmaMilli[g] * b.InventoryDays * 2 / 1000 - b.Stock[g]);
-                    if (!resell) room = Math.Max(10, b.outputEmaMilli * b.InventoryDays / 1000);
+                    // a buyer stocks up on a good that keeps when a cargo is offered well below the usual import price (wholesale inventory investment)
+                    long usualAsk = Math.Max(1, retail * 10000 / (10000 + S.MerchantMarginBp)), deal = price * 10000 / usualAsk;
+                    long bulk = goods[g].SpoilPerDayBp >= 300 ? 1 : deal <= 7000 ? 4 : deal <= 8500 ? 2 : 1;
+                    long room = Math.Max(10, b.salesEmaMilli[g] * b.InventoryDays * 2 * bulk / 1000 - b.Stock[g]);
+                    if (!resell) room = Math.Max(10, b.outputEmaMilli * b.InventoryDays / 1000 * bulk);
                     long n = Math.Min(Math.Min(have, room), Math.Max(0, b.Cash.Balance - b.wageBillEma * 3) / Math.Max(1, price));
                     if (n <= 0) continue;
                     Ledger.Transfer(b.Cash, tr.Cash, n * price, "import");
@@ -93,23 +96,34 @@ namespace Econoline
         /// <summary>Crew wages per unit carried: a bigger, faster vehicle moves more unit-km a day for the same crew (the setting is for a 3,000-unit cart at 40 km a day).</summary>
         long HaulPerUnit(int km, long wageHour, long capacity, int speed) => (long)S.HaulMinutesPer100UnitKm * km * wageHour * 120000 / (6000L * Math.Max(1, capacity * speed));
         /// <summary>Fills the tank for a trip (and the way back, if it can) and returns the most cargo the fuel aboard can carry.</summary>
-        long Refuel(Trader tr, Town here, int km, long qty, bool roundTrip)
+        long Refuel(Trader tr, Town here, Town dest, int km, long qty, bool roundTrip)
         {
             if (fuelIdx < 0) return qty;
             if (tr.tank == null) tr.tank = GoodsLedger.Open(tr.Id + ":tank");
             // hauliers keep enough in the tank to get back and to reach the next depot (about 500 km fully loaded), so one dry town does not strand them
-            long need = FuelUnits(tr, qty, km) + Math.Max(roundTrip ? FuelUnits(tr, 0, km) : 0, FuelUnits(tr, tr.Capacity, 500)) - tr.tank[fuelIdx];
+            // nobody sets out for a town with no fuel on sale without enough in the tank to come back from it
+            long back = DryBack(tr, dest, km);
+            long need = FuelUnits(tr, qty, km) + Math.Max(Math.Max(roundTrip ? FuelUnits(tr, 0, km) : 0, back), FuelUnits(tr, tr.Capacity, 500)) - tr.tank[fuelIdx];
             if (need > 0) BusinessBuy(null, tr.Cash, tr.tank, here, fuelIdx, need, tr.Cash.Balance / 3, out _);
             long have = tr.tank[fuelIdx];
-            if (have >= FuelUnits(tr, qty, km)) return qty;
-            long most = have * 100000 / Math.Max(1, (long)km * S.TransportFuelPer100UnitKmMilli * tr.FuelUseBp / 10000) - tr.Capacity / 4;
+            if (have >= FuelUnits(tr, qty, km) + back) return qty;
+            if (have <= back) return 0;
+            long most = (have - back) * 100000 / Math.Max(1, (long)km * S.TransportFuelPer100UnitKmMilli * tr.FuelUseBp / 10000) - tr.Capacity / 4;
             return Math.Max(0, Math.Min(qty, most));
         }
-        bool DriveEmpty(Trader tr, Town here, int km)
+        /// <summary>A merchant puts at most half its cash into one load and keeps the rest as working capital (fuel, pay, the next load), so one slow sale does not ruin it.</summary>
+        long CargoBudget(Trader tr) => tr.Cash.Balance / 2;
+        long DryBack(Trader tr, Town dest, int km)
+        {
+            if (dest == null) return 0;
+            foreach (var s in dest.sellers[fuelIdx]) if (s.Open && s.Stock[fuelIdx] > 0) return 0;
+            return FuelUnits(tr, 0, km);
+        }
+        bool DriveEmpty(Trader tr, Town here, Town dest, int km)
         {
             if (fuelIdx < 0) return true;
-            Refuel(tr, here, km, 0, false);
-            if (tr.tank[fuelIdx] < FuelUnits(tr, 0, km)) return false;
+            Refuel(tr, here, dest, km, 0, false);
+            if (tr.tank[fuelIdx] < FuelUnits(tr, 0, km) + DryBack(tr, dest, km)) return false;
             Burn(tr, 0, km); return true;
         }
         /// <summary>An order from out of town that could not be filled counts as a missed sale for the local makers of the good: their sales signal includes export demand.</summary>
@@ -225,11 +239,14 @@ namespace Econoline
                     long margin = sell - buy - haul - rot;
                     if (margin <= 0 || margin * 10000 / Math.Max(1, buy) < S.MerchantMarginBp / 2) continue;
                     long demand = (dest.salesEmaMilli[g] + dest.unmetEmaMilli[g]) * 10 / 1000;
-                    long coming = 0; foreach (var o in traders) if (o != tr && (o.Destination == dest || o.Location == dest)) coming += o.Cargo[g];
+                    // selling well below the going price there wins more custom than the last few days' sales show: expect up to four times as much
+                    long ourRetail = Math.Max(1, (buy + haul) * (10000 + S.MerchantMarginBp) / 10000);
+                    if (destRetail > ourRetail) demand = demand * Math.Min(40000, destRetail * 10000 / ourRetail) / 10000;
+                    long coming = 0; foreach (var o in traders) if (o != tr && (o.Destination == dest || (o.Location == dest && o.Destination == null))) coming += o.Cargo[g]; // cargo on its way out of dest is not supply for it
                     demand -= coming;
                     if (demand <= 0) continue;
-                    long want = Math.Min(Math.Min(tr.Capacity, Math.Max(5, demand)), tr.Cash.Balance / Math.Max(1, buy));
-                    long qty = Math.Min(Math.Min(tr.Capacity, avail / 2), tr.Cash.Balance / Math.Max(1, buy));
+                    long want = Math.Min(Math.Min(tr.Capacity, Math.Max(5, demand)), CargoBudget(tr) / Math.Max(1, buy));
+                    long qty = Math.Min(Math.Min(tr.Capacity, avail / 2), CargoBudget(tr) / Math.Max(1, buy));
                     qty = Math.Min(qty, Math.Max(5, demand));
                     long profit = margin * qty;
                     if (qty > 0 && profit > bestProfit) { bestProfit = profit; bestRoute = r; bestGood = g; bestQty = qty; bestWant = want; }
@@ -248,29 +265,34 @@ namespace Econoline
                     {
                         long buy = long.MaxValue, avail = 0;
                         foreach (var s in src.sellers[g]) { long spare = s.Stock[g] - s.salesEmaMilli[g] * Math.Min(3, InvDays(s, g)) / 1000; if (s.Open && spare > 0) { buy = Math.Min(buy, s.Price[g]); avail += spare; } }
+                        // nothing in stock there: price the trip at what the makers ask, and if it would pay, place an order with them instead
+                        bool none = buy == long.MaxValue;
+                        if (none) foreach (var s in src.sellers[g]) if (s.Open && s.Kind == FirmKind.Producer && s.Recipe.MainOutput.Index == g && s.Price[g] > 0) buy = Math.Min(buy, s.Price[g]);
                         if (buy == long.MaxValue) continue;
+                        if (src.Nation != null && here.Nation != src.Nation) buy = Math.Max(buy, src.Nation.ExportPrice(g));
                         long sell = ShortagePrice(here, g) * 10000 / (10000 + S.MerchantMarginBp);
                         long haul = 2 * (HaulPerUnit(r.DistanceKm, wageHour, tr.Capacity, tr.SpeedKmPerDay) + FuelCostPerUnit(here, r.DistanceKm, tr.FuelUseBp));
                         long rot = buy * Math.Min(10000, (long)goods[g].SpoilPerDayBp * days / 2) / 10000;
                         long margin = sell - buy - haul - rot;
                         if (margin <= 0 || margin * 10000 / Math.Max(1, buy) < S.MerchantMarginBp) continue;
-                        long qty = Math.Min(Math.Min(tr.Capacity, avail / 2), tr.Cash.Balance / Math.Max(1, buy));
+                        if (none) { Missed(src, g, Math.Min(tr.Capacity, Math.Max(5, (here.salesEmaMilli[g] + here.unmetEmaMilli[g]) * 10 / 1000))); continue; }
+                        long qty = Math.Min(Math.Min(tr.Capacity, avail / 2), CargoBudget(tr) / Math.Max(1, buy));
                         qty = Math.Min(qty, Math.Max(5, (here.salesEmaMilli[g] + here.unmetEmaMilli[g]) * 10 / 1000));
                         if (qty * margin / days > emptyBest) { emptyBest = qty * margin / days; empty = r; }
                     }
                 }
-                if (empty != null && DriveEmpty(tr, here, empty.DistanceKm)) { tr.Destination = empty.Other(here); tr.DaysLeft = Math.Max(1, (empty.DistanceKm + tr.SpeedKmPerDay - 1) / tr.SpeedKmPerDay); tr.idle = 0; return; }
+                if (empty != null && DriveEmpty(tr, here, empty.Other(here), empty.DistanceKm)) { tr.Destination = empty.Other(here); tr.DaysLeft = Math.Max(1, (empty.DistanceKm + tr.SpeedKmPerDay - 1) / tr.SpeedKmPerDay); tr.idle = 0; return; }
                 tr.idle++;
                 if (here != tr.Home && tr.idle > 10)
                 {
                     var home = routes.FirstOrDefault(r => r.Other(here) == tr.Home && r.Sea == tr.Sea && r.ClosedUntilDay < Day);
-                    if (home != null && DriveEmpty(tr, here, home.DistanceKm)) { tr.Destination = tr.Home; tr.DaysLeft = (home.DistanceKm + tr.SpeedKmPerDay - 1) / tr.SpeedKmPerDay; tr.idle = 0; }
+                    if (home != null && DriveEmpty(tr, here, tr.Home, home.DistanceKm)) { tr.Destination = tr.Home; tr.DaysLeft = (home.DistanceKm + tr.SpeedKmPerDay - 1) / tr.SpeedKmPerDay; tr.idle = 0; }
                 }
                 return;
             }
-            bestQty = Refuel(tr, here, bestRoute.DistanceKm, bestQty, true); // no fuel, no trip
+            bestQty = Refuel(tr, here, bestRoute.Other(here), bestRoute.DistanceKm, bestQty, true); // no fuel, no trip
             if (bestQty <= 0) { tr.idle++; return; }
-            long got = BusinessBuy(null, tr.Cash, tr.Cargo, here, bestGood, bestQty, tr.Cash.Balance, out long spent, 3);
+            long got = BusinessBuy(null, tr.Cash, tr.Cargo, here, bestGood, bestQty, CargoBudget(tr), out long spent, 3);
             if (got <= 0) return;
             Burn(tr, got, bestRoute.DistanceKm);
             if (bestWant > got) Missed(here, bestGood, bestWant - got); // the makers hear that buyers from elsewhere wanted more

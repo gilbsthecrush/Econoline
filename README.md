@@ -318,7 +318,7 @@ dotnet tool install -g Econoline.Cli --add-source nupkg
 | `banks.csv` | each bank's cash, deposits, loans, equity, interest rate, new lending, write-offs and defaults |
 | `news.csv` | every news story: day, kind, town, nation and text |
 | `trades.csv` | every trader purchase, sale and move |
-| `traders.csv` | trader position, cash and cargo per day |
+| `traders.csv` | trader position, cash, cargo and transport fuel in the tank per day |
 | `events.csv` | every event that fired and what it changed |
 | `conservation.csv` | total money against money issued, and goods checks, per day |
 
@@ -362,7 +362,7 @@ The details and formulas are in [docs/design.md](docs/design.md).
 
 **v0.4 (RLife, in development).** See [samples/README.md](samples/README.md).
 
-- **`samples/oil-shock-1973`** (the default): the 1973 embargo on a scaled-down oil importer (Westland, 25,500 people, two thirds of its oil home-grown). Oil has no substitute for driving, farm machinery, boats, lorries and tankers. Scenarios: embargo, embargo with price controls and rationing, and price rise only. In the embargo run the oil price rises from about 120 to 300 within a year, and unemployment rises by about 5 points while the embargo lasts. The inflation response is still too weak, and the baseline has its own slump in 1975, so these are work-in-progress results, not a replication.
+- **`samples/oil-shock-1973`** (the default): the 1973 embargo on a scaled-down oil importer (Westland, 25,500 people, most of its oil home-grown from a finite reserve, the rest shipped from Sunreach at a posted price). Oil has no substitute for driving, farm machinery, boats, lorries and tankers. Scenarios: embargo, embargo with price controls and rationing, and price rise only. Averaged over six seeds, the baseline holds steady (oil about 140–160, CPI within about 5% of its start) and the embargo raises the oil price about 1.4 times by early 1974, 2.7 times by the end of 1974 and 3.5 times by the end of 1975, as domestic wells take 18 months to add capacity and the posted price stays high. Unemployment rises by under a point. The CPI effect is about 3%: oil is a small share of the basket, so it is lost in seed-to-seed noise. That is weaker than 1974 (about 11%), so treat these as work-in-progress results, not a replication.
 - **`samples/five-nations`**: a 16-town, 64,500-person sandbox with roads and sea lanes, one oil-rich nation, and oil-shock, drought and trade-war scenarios. 1080 days take about 6 minutes.
 
 **v0.3 samples**, kept as they were:

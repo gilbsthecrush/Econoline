@@ -107,7 +107,10 @@ namespace Econoline
 
         /// <summary>Output multiplier for a recipe in a town today, in ppm (1,000,000 = normal).</summary>
         /// <summary>A new well, mine or mill still under construction: it pays its crew but produces nothing yet.</summary>
-        bool Building(Firm f) => f.Recipe != null && f.Recipe.BuildDays > 0 && f.FoundedDay > 0 && Day - f.FoundedDay < f.Recipe.BuildDays;
+        /// <summary>A mine or well whose good keeps and that needs no inputs: it works at capacity while its stock fits in storage and lets the price clear the market, as extractive industries do (high fixed costs, low marginal cost).</summary>
+        bool Commodity(Firm f) => f.Kind == FirmKind.Producer && f.Recipe?.Resource != null && f.Recipe.Inputs.Count == 0 && S.CommodityStorageDays > 0 && f.Recipe.MainOutput.SpoilPerDayBp < 300;
+
+        bool Building(Firm f) => !f.prebuilt && f.Recipe != null && f.Recipe.BuildDays > 0 && f.FoundedDay > 0 && Day - f.FoundedDay < f.Recipe.BuildDays;
 
         long Multiplier(Town t, Recipe r, Firm f)
         {
@@ -269,6 +272,7 @@ namespace Econoline
                 long wantUnitsMilli = demand + (target - stockMilli) / invDays;
                 if (f.Stock[g.Index] == 0 && demand == 0) wantUnitsMilli = capMilli * r.MainQty / 2;
                 long planMilli = Math.Min(capMilli, Math.Max(0, wantUnitsMilli / Math.Max(1, r.MainQty)));
+                if (Commodity(f) && f.Stock[g.Index] * 1000 < capMilli * r.MainQty * S.CommodityStorageDays) planMilli = capMilli;
                 // utilisation measures slack from weak demand only; a shortage of inputs is not a reason to cut prices
                 f.UtilisationBp = (int)Ema(f.UtilisationBp, capMilli <= 0 ? 0 : Math.Min(10000, planMilli * 10000 / capMilli), 1000);
                 if (r.Inputs.Count > 0)
@@ -477,10 +481,12 @@ namespace Econoline
 
         void Reprice(Firm f, int g)
         {
+            if (Building(f)) return; // nothing to sell yet
             var t = f.Town;
             long demandMilli = f.salesEmaMilli[g];
             long target = Math.Max(1000, demandMilli * InvDays(f, g));
             long stock = f.Stock[g] * 1000;
+            if (Commodity(f) && f.Recipe.MainOutput.Index == g) target = Math.Max(target, f.capacityMilli * f.Recipe.MainQty * S.CommodityStorageDays / 2); // a commodity price clears stocks against storage, not against one seller's sales
             long p = f.Price[g];
             bool weekly = goods[g].SpoilPerDayBp < 2000 && f.unpaidDays == 0;
             long step = Math.Max(1, p * S.PriceStepBp * (weekly ? 3 : 1) / 10000 * (rng.Bp() + 1) / 10000);
@@ -494,6 +500,8 @@ namespace Econoline
             // (a shop re-selling a good raises its price only while it still sells some at that price: nobody bidding means no rise)
             bool shortage = f.missedToday[g] > 0 && stock < target && (f.Kind != FirmKind.Shop || f.soldToday[g] > 0);
             if (canMake && shortage) p += step * (1 + Math.Min(3, f.missedToday[g] / Math.Max(1, f.soldToday[g])));
+            // a maker with no staff that is asked for its good quotes up to its normal cost plus its top markup: enough to make hiring pay
+            else if (f.Kind == FirmKind.Producer && shortage && p < ceiling) p = Math.Min(ceiling, p + step);
             else if (canMake && p < ceiling && stock * 2 < target) p = Math.Min(ceiling, p + step);
             // cost push: a firm losing money because a unit now costs more to make (dearer pay or inputs) passes the rise on, unless it is overstocked
             else if (canMake && f.profitEma < 0 && normal > 0 && p < normal * (10000 + f.MarkupFloorBp) / 10000 && stock <= target * 3 / 2) p = Math.Min(ceiling, p + step);
@@ -543,6 +551,9 @@ namespace Econoline
                 long gap = (demand * invDays - f.Stock[g.Index] * 1000) / Math.Max(invDays, 30);
                 long wantOut = Math.Max(0, demand + gap);
                 desired = (wantOut + opw - 1) / opw;
+                long storeMilli = opw * Math.Max(1, n) * S.CommodityStorageDays;
+                bool commodity = Commodity(f);
+                if (commodity) desired = f.Stock[g.Index] * 1000 < storeMilli ? Math.Max(n, Math.Max(1, f.builtCrew)) : n - Math.Max(1, n / 20); // keep every built well manned
                 long inputPerUnit = 0;
                 foreach (var inp in r.Inputs) inputPerUnit += (long)inp.Value * (f.costEma[inp.Key.Index] > 0 ? f.costEma[inp.Key.Index] : t.avgPrice[inp.Key.Index] > 0 ? t.avgPrice[inp.Key.Index] : inp.Key.BasePrice);
                 inputPerUnit /= Math.Max(1, r.MainQty);
@@ -550,12 +561,27 @@ namespace Econoline
                 mrpDaily = mrp;
                 if (mrp < wage) desired = Math.Min(desired, n - Math.Max(1, n / 20));
                 // a fat margin on the last worker is a reason to grow: more output, then a lower price to sell it
-                else if (mrp > wage * 13 / 10 && f.UtilisationBp > 9000 && f.Stock[g.Index] * 1000 < demand * invDays) desired = Math.Max(desired, n + Math.Max(1, n / 10));
+                else if (mrp > wage * 13 / 10 && f.UtilisationBp > 9000 && f.Stock[g.Index] * 1000 < (commodity ? opw * Math.Max(1, n) * 7 : demand * invDays)) desired = Math.Max(desired, n + Math.Max(1, n / 10));
             }
             else
             {
                 desired = Math.Max(1, (f.revenueEma + S.ShopSalesPerWorker - 1) / Math.Max(1, S.ShopSalesPerWorker));
                 if (f.profitEma < 0) desired = Math.Min(desired, Math.Max(1, n - 1));
+            }
+            // a mine, well or plant can restaff the capacity it already has quickly, but more capacity must be built first: new wells
+            // ordered now produce only after the build time, and a firm can have at most its own size again under construction.
+            // Unused capacity falls into disrepair over a year or two.
+            if (f.Kind == FirmKind.Producer && f.Recipe.BuildDays > 0 && !Building(f))
+            {
+                if (f.builtCrew == 0) f.builtCrew = Math.Max(1, n);
+                while (f.newCapacity.Count > 0 && f.newCapacity.Peek()[0] <= Day) f.builtCrew += f.newCapacity.Dequeue()[1];
+                if (n < f.builtCrew && (Day / 7) % 4 == 0) f.builtCrew -= (f.builtCrew - n) / 8; // idle plant decays (a few leavers are just vacancies)
+                // shut-in wells in town (from firms that closed) are bought and reopened first: no drilling needed
+                if (desired > f.builtCrew && t.mothballed.TryGetValue(f.Recipe.Id, out int shutIn) && shutIn > 0) { int take = (int)Math.Min(shutIn, desired - f.builtCrew); f.builtCrew += take; t.mothballed[f.Recipe.Id] = shutIn - take; }
+                int ordered = 0; foreach (var c in f.newCapacity) ordered += c[1];
+                if (desired > f.builtCrew + ordered && ordered < f.builtCrew && f.profitEma > 0)
+                    f.newCapacity.Enqueue(new[] { Day + f.Recipe.BuildDays, (int)Math.Min(desired - f.builtCrew - ordered, Math.Max(1, f.builtCrew * 7 / f.Recipe.BuildDays)) });
+                desired = Math.Min(desired, Math.Max(n, f.builtCrew));
             }
             desired = Math.Max(0, desired);
             int prevVac = f.lastVacancies, hires = f.hiresWeek;
@@ -578,12 +604,15 @@ namespace Econoline
             // a firm bids more for staff only while another worker still earns it more than they cost (a shop: while it makes a profit)
             bool worthIt = f.Kind == FirmKind.Producer ? mrpDaily > DailyWage(f.WageOffer) * avgSkill / 10000 * (10000 + stepBp * 3) / 10000 : f.profitEma > 0;
             if (prevVac > 0 && hires < prevVac && worthIt) f.WageOffer += Math.Max(1, f.WageOffer * stepBp * (1 + 2L * (prevVac - hires) / prevVac) / 10000);
-            else if (f.Vacancies == 0 && f.profitEma < 0 && t.UnemploymentBp > 800) f.WageOffer -= f.WageOffer * stepBp / 20000;
-            // cost of living: a firm that can afford it keeps its pay in step with local prices (weekly share of yearly inflation)
-            if (t.InflationBp > 0 && f.profitEma >= 0 && t.UnemploymentBp < 1000) f.WageOffer += f.WageOffer * Math.Min(t.InflationBp, 5000) / 2 / 52 / 10000; // half indexed
+            // a loss-making firm trims pay in a slack market, or when it is running out of money
+            else if (f.Vacancies == 0 && f.profitEma < 0 && (t.UnemploymentBp > 800 || f.unpaidDays > 0 || f.Cash.Balance < f.wageBillEma * 14)) f.WageOffer -= f.WageOffer * stepBp / 20000;
+            // cost of living: a firm that can afford it keeps its pay in step with local prices (weekly share of yearly inflation);
+            // workers bargain less hard when jobs are scarce
+            if (t.InflationBp > 0 && f.profitEma >= 0) f.WageOffer += f.WageOffer * Math.Min(t.InflationBp, 5000) * S.WageIndexationBp / (t.UnemploymentBp > 1000 ? 2 : 1) / 52 / 100000000;
             // rent sharing: very profitable firms pay more to keep and attract staff
             else if (f.profitEma > f.wageBillEma / 4 && f.wageBillEma > 0 && t.UnemploymentBp < 1500) f.WageOffer += Math.Max(1, f.WageOffer * stepBp / 20000);
-            // slack labour market: with many applicants, pay offers drift down (faster the more unemployment)
+            // slack labour market: with many applicants and no pay rise needed, the offer to new staff drifts down (new hires' pay is
+            // far more cyclical than incumbents'), faster the more unemployment
             if (t.UnemploymentBp > 1000 && (prevVac == 0 || hires >= prevVac)) f.WageOffer -= f.WageOffer * stepBp * Math.Min(4, t.UnemploymentBp / 1000) / 40000;
             f.WageOffer = Math.Max(Math.Max(1, t.MinWage), f.WageOffer);
             f.lastVacancies = f.Vacancies; f.hiresWeek = 0;
@@ -757,6 +786,7 @@ namespace Econoline
             if (!f.Open) return;
             if (kind != "sold" && TrySell(f, why)) return;
             f.ClosedDay = Day; f.ClosedReason = why;
+            if (f.Kind == FirmKind.Producer && f.Recipe != null && f.Recipe.BuildDays > 0 && !Building(f)) { t.mothballed.TryGetValue(f.Recipe.Id, out int m); t.mothballed[f.Recipe.Id] = m + Math.Max(f.builtCrew, f.workers.Count); } // the plant stays, shut in
             foreach (var w in f.workers.ToArray()) Quit(w);
             t.firms.Remove(f); t.sellersDirty = true;
             if (t.Market.Shop == f) t.Market.Shop = null;
@@ -878,6 +908,7 @@ namespace Econoline
                 if (equity < startup * 3 / 10) continue;
                 var f = NewFirm("f" + (firmCounter + 1) + "-" + r.Id, null, t, r, FirmKind.Producer, fam);
                 PrimeNewFirm(f, price, demandMilli, (int)workers);
+                if (r.BuildDays > 0 && t.mothballed.TryGetValue(r.Id, out int shut) && shut > 0) { f.prebuilt = true; f.builtCrew = shut; t.mothballed[r.Id] = Math.Max(0, shut - (int)workers); } // reopening a shut plant needs no building
                 long paid = TakeFromFamily(fam, f.Cash, equity, "founding equity");
                 if (startup - paid > 0 && !Lend(f, startup - paid, marginPerWorker * workers))
                 {
@@ -915,6 +946,8 @@ namespace Econoline
                     {
                         var c = look == 0 ? Noticed(t, cands) : cands[rng.Range(0, cands.Count - 1)];
                         long opw = OutputPerWorkerMilli(t, c, null) * p.SkillBp / 10000; if (opw <= 0) continue;
+                        // one person on their own account cannot sink a well or a mine: that takes a construction crew and a loan
+                        if (c.BuildDays > 0 && c.Resource != null && !(t.mothballed.TryGetValue(c.Id, out int shutIn) && shutIn > 0)) continue;
                         var g = c.MainOutput;
                         long demand = t.unmetEmaMilli[g.Index] + t.salesEmaMilli[g.Index] / (t.sellers[g.Index].Count + 1) - claimed[g.Index];
                         if (demand < opw) continue;
@@ -931,6 +964,7 @@ namespace Econoline
                     if (fam.Wealth / 2 < startup) continue;
                     var f = NewFirm("f" + (firmCounter + 1) + "-" + r.Id, null, t, r, FirmKind.Producer, fam);
                     PrimeNewFirm(f, bestPrice, bestOpw, 1);
+                    if (r.BuildDays > 0 && t.mothballed.TryGetValue(r.Id, out int shut1) && shut1 > 0) { f.prebuilt = true; f.builtCrew = shut1; t.mothballed[r.Id] = shut1 - 1; } // takes over a shut-in plant
                     f.WageOffer = Math.Max(1, t.MinWage); // the owner pays themself the least and keeps the rest as profit
                     TakeFromFamily(fam, f.Cash, startup, "own-account start");
                     Hire(f, p);

@@ -11,6 +11,9 @@ An agent-based rewrite: individual people, families, firms, banks and carriers. 
 - **Opening price gaps** (`towns[].market.prices`).
 - **Price formation.** Merchants sell at the going price. Firms losing money on dearer costs pass the rise on. Shops raise a scarce good's price only while they still sell some. Export orders that cannot be filled count as missed sales for the local makers. Carriers can export perishables.
 - **Fiscal.** Public borrowing is bounded and repaid in good times. New `exportPrice` event (an export levy).
+- **Commodities and capacity.** Mines and wells run at capacity and store up to `commodityStorageDays` (15) of output. More capacity is ordered and produces only after `buildDays`. Shut-in wells of closed firms are reopened first, and one person cannot sink a well on their own. Oil is a finite reserve in both oil samples, and Sunreach opens with a posted export price.
+- **Pay.** Firms that can afford it index pay to local inflation (`wageIndexationBp`, 5000; halved when unemployment is over 10%).
+- **Trade.** Shops buy discounted cargo in bulk. Carriers put at most half their cash into a load and never sail into a dry port without fuel for the way back. They count only cargo heading to a town as its supply, expect more sales when they undercut a high going price, and place orders with makers that have no stock. `traders.csv` gains a `fuel` column.
 
 ## 0.3.0 - 2026-12-13
 

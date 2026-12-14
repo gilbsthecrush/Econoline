@@ -268,6 +268,16 @@ Each of these is behaviour real economies show, not a cap on outcomes. Each has 
 | A shop raises the price of a scarce good only while it still sells some; an empty shelf is not a signal to raise the tag | shops price against their own sales | none |
 | A carrier buys only stock beyond what the seller keeps for its own customers, and never keeps back more than the good lasts | perishables are traded fresh | none |
 | A world can open with price gaps between towns (dearer imports far from the source) | trade has already settled before the run starts | `towns[].market.prices` |
+| Mines and wells run flat out and store their output; they cut back only when storage is full | extraction is capital-heavy and runs near capacity (US fields from 1972) | `commodityStorageDays` |
+| A plant can restaff the capacity it has at once, take over shut-in wells in town, or order more, which produces only after the build time; idle capacity decays over a year or two | new capacity needs drilling; shut-in wells reopen quickly | `recipes[].buildDays` |
+| One person on their own account cannot sink a well or open a mine | extraction needs a crew and a loan | none |
+| A closed mine or well stays as shut-in capacity that the next firm reopens without building | shut-in production returns when prices recover | none |
+| Pay follows local inflation at firms that can afford it; the offer to new staff drifts down in a slack market | cost-of-living rises; new hires' pay is more cyclical than incumbents' | `wageIndexationBp` |
+| Shops take discounted cargo in bulk (up to four times their usual stock) | buyers stock up on a deal | none |
+| A carrier puts at most half its cash into one load | merchants keep working capital | none |
+| No ship or lorry sets out for a town with no fuel on sale without enough fuel to come back | carriers avoid dry ports | none |
+| A carrier counts only cargo heading to a town as supply for it, and expects to sell up to four times the recent volume when it can undercut the going price there | arbitrage grows volume where the price gap is wide | none |
+| With nothing in stock at a source, a carrier places an order with its makers; a maker with no staff that gets orders quotes up to its normal cost plus its top markup | orders signal demand to idle producers | none |
 
 ## 8. World file
 
