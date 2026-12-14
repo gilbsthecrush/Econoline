@@ -7,6 +7,7 @@
 <style>
 /*REPORT_CSS*/
 .bar{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:1px solid var(--grid);box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.jump{top:var(--barh,0px)!important}[id]{scroll-margin-top:calc(var(--barh,0px) + 48px)!important}
 .bar-in{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
 .brand{font-weight:700;font-size:16px;margin-right:6px}
 .bar label{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
@@ -39,7 +40,7 @@ button.on{background:var(--grid)}
 .ev button{padding:1px 7px;font-size:12px}
 #status{font-size:12px;color:var(--muted);min-width:120px}
 #errors{max-width:1180px;margin:10px auto 0;padding:0 20px;color:var(--bad);font-size:13px}
-#compare{max-width:1180px;margin:10px auto 0;padding:0 20px;display:none}
+#compare{max-width:1180px;margin:10px auto 0;padding:0 20px;display:none;max-height:340px;overflow:auto}
 #compare table td,#compare table th{font-size:12px;padding:5px 8px}
 .up{color:var(--good)}.down{color:var(--bad)}
 .menu button{display:block;width:100%;text-align:left;margin:4px 0}
@@ -93,6 +94,9 @@ button.on{background:var(--grid)}
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
+  // the report's jump bar sticks just below this toolbar, whose height changes as it wraps
+  function barHeight() { var b = document.querySelector('.bar'); if (b) document.documentElement.style.setProperty('--barh', b.offsetHeight + 'px'); }
+  window.addEventListener('resize', barHeight); setTimeout(barHeight, 0);
   var base = null, def = null, samples = [], scenarios = [], last = null, baseline = null, timer = null, auto = true, busy = false, again = false;
 
   // ------------------------------------------------------------------ lever specs
@@ -365,6 +369,16 @@ button.on{background:var(--grid)}
       var a = baseline.summary[r[1]], b = last.summary[r[1]], d = b - a;
       var f = function (v) { return Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-US') : (+v).toFixed(1); };
       html += '<tr><td>' + r[0] + '</td><td>' + f(a) + '</td><td>' + f(b) + '</td><td class="' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + (d > 0 ? '+' : '') + f(d) + '</td></tr>';
+    });
+    // the same nation in both runs: compare their final-day measures (7-day average where noisy)
+    (last.nations || []).forEach(function (n) {
+      var b0 = (baseline.nations || []).filter(function (x) { return x.id === n.id; })[0]; if (!b0 || !n.series || !b0.series) return;
+      [['unemployment (%)', 'unemployment', 1], ['inflation (%)', 'inflation', 0], ['output per head', 'outputPerHead', 1], ['public debt', 'publicDebt', 0]].forEach(function (m) {
+        var end = function (s) { var v = s[m[1]], k = m[2] ? Math.min(7, v.length) : 1, t = 0; for (var i = v.length - k; i < v.length; i++) t += v[i]; return t / k; };
+        var a = end(b0.series), b = end(n.series), d = b - a;
+        var f = function (v) { return Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-US') : (+v).toFixed(1); };
+        html += '<tr><td>' + esc(n.name) + ': ' + m[0] + '</td><td>' + f(a) + '</td><td>' + f(b) + '</td><td class="' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + (d > 0 ? '+' : '') + f(d) + '</td></tr>';
+      });
     });
     box.innerHTML = html + '</table>'; box.style.display = 'block';
   }

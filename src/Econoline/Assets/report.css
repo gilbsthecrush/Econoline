@@ -22,3 +22,16 @@ h2.nation{font-size:22px;margin-top:44px;padding-bottom:6px;border-bottom:1px so
 h2.nation small{font-size:13px;font-weight:400;color:var(--muted);margin-left:8px}
 .events td,.events th{text-align:left}.events td:first-child{width:60px}
 code{font-size:12px}
+.jump{position:sticky;top:0;z-index:3;background:var(--bg);padding:8px 0;margin:14px 0 0;font-size:13px;color:var(--muted);border-bottom:1px solid var(--grid)}.jump a{margin-right:14px;color:var(--text);text-decoration:none}.jump a:hover{text-decoration:underline}
+.compare-nations h2 small{font-size:12px;font-weight:400;color:var(--muted);margin-left:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.chip{font:inherit;font-size:13px;border:1px solid var(--grid);background:var(--surface);color:var(--text);border-radius:999px;padding:3px 12px 3px 9px;cursor:pointer}
+.chip i,.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:baseline}.chip.off{opacity:.45;text-decoration:line-through}
+.scorecard-wrap,.compare-nations{overflow-x:auto}table.scorecard td,table.scorecard th{vertical-align:top;white-space:nowrap}table.scorecard th{font-size:12px}
+table.scorecard td b{display:block;font-size:14px}table.scorecard td .chg{display:block;font-size:11px;color:var(--muted)}table.scorecard td .chg.bad{color:var(--bad)}table.scorecard td .chg.ok{color:var(--good)}
+table.scorecard b.best{color:var(--good)}table.scorecard b.worst{color:var(--bad)}.spark{display:block;margin-top:2px}
+table.scorecard a,table.towns a{color:var(--text);font-weight:600;text-decoration:none}table.scorecard a:hover,table.towns a:hover{text-decoration:underline}
+.note{color:var(--muted);font-size:12px;margin:6px 0 12px}.grid.compact{grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr))}
+table.towns{margin:0 0 10px}table.towns td.bad{color:var(--bad);font-weight:600}
+details.town{background:var(--surface);border-radius:10px;padding:10px 14px;margin:8px 0;box-shadow:0 1px 2px rgba(0,0,0,.06)}details.town>summary{font-size:15px;color:var(--text)}details.town>summary span{color:var(--muted);font-size:12px;margin-left:10px}
+details.town[open]>summary{margin-bottom:10px}details.town .card{box-shadow:none;border:1px solid var(--grid)}
+[id]{scroll-margin-top:48px}

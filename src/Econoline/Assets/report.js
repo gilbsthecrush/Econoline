@@ -89,6 +89,89 @@
     return tb;
   }
 
+  // ---------------------------------------------------------------- nations compared
+  // Remembered across re-renders (the Studio re-runs on every change).
+  var hidden = {}, openTowns = {};
+  var MEASURES = [
+    { k: 'unemployment', name: 'Unemployment', unit: '%', sub: 'Share of the workforce without a job', smooth: true, worse: 1, zero: true },
+    { k: 'inflation', name: 'Inflation', unit: '%', sub: 'Consumer prices against a year earlier; best is closest to 2%', target: 2 },
+    { k: 'cpi', name: 'Consumer prices', unit: '', sub: 'Population-weighted price index, start = 100', worse: 1 },
+    { k: 'wage', name: 'Wage per hour', unit: '', sub: 'Average pay, weighted by workforce', worse: -1, zero: true },
+    { k: 'outputPerHead', name: 'Output per head', unit: '', sub: 'Daily production per person at base prices (real output)', smooth: true, worse: -1, zero: true },
+    { k: 'wealthPerHead', name: 'Savings per head', unit: '', sub: 'Household cash and bank deposits per person', worse: -1, zero: true },
+    { k: 'unmet', name: 'Unmet essential needs', unit: '%', sub: 'Share of essential demand that went unbought', smooth: true, worse: 1, zero: true },
+    { k: 'publicDebt', name: 'Public debt', unit: '', sub: 'Owed by the nation and its towns to the bank', worse: 1, zero: true },
+    { k: 'firms', name: 'Firms in business', unit: '', sub: 'Entry, growth, closure and bankruptcy', worse: -1, zero: true },
+    { k: 'gini', name: 'Wealth inequality (Gini)', unit: '', sub: '0 = equal, 1 = one group holds everything', worse: 1, zero: true },
+  ];
+  function spark(host, v, c) {
+    var w = 72, hh = 20, lo = Math.min.apply(null, v), hi = Math.max.apply(null, v); if (hi === lo) { hi += 1; lo -= 1; }
+    var svg = el('svg', { viewBox: '0 0 ' + w + ' ' + hh, width: w, height: hh, class: 'spark', 'aria-hidden': 'true' }, host);
+    var step = Math.max(1, Math.floor(v.length / 120)), d = '';
+    for (var i = 0; i < v.length; i += step) d += (i ? 'L' : 'M') + (i * (w - 2) / Math.max(1, v.length - 1) + 1).toFixed(1) + ' ' + (hh - 2 - (v[i] - lo) / (hi - lo) * (hh - 4)).toFixed(1);
+    el('path', { d: d, fill: 'none', stroke: slot(c), 'stroke-width': 1.5, 'stroke-linejoin': 'round' }, svg);
+  }
+  function num(v, unit) { return (Math.abs(v) >= 1000 ? fmt(v) : (+v).toFixed(Math.abs(v) < 10 ? 2 : 1)) + (unit || ''); }
+
+  function nationsCompared(D, root) {
+    var sec = h('section', 'compare-nations', null, root); sec.id = 'nations-compared';
+    var head = h('h2', null, 'Nations compared', sec);
+    h('small', null, 'click a nation to hide or show it everywhere in this section', head);
+    var chips = h('div', 'chips', null, sec);
+    D.nations.forEach(function (n, i) {
+      var b = h('button', 'chip' + (hidden[n.id] ? ' off' : ''), null, chips), dot = h('i', null, null, b);
+      dot.style.background = slot(i); b.appendChild(document.createTextNode(n.name));
+      b.addEventListener('click', function () { hidden[n.id] = !hidden[n.id]; var y = window.scrollY; var at = sec.nextSibling; sec.remove(); var fresh = nationsCompared(D, root); root.insertBefore(fresh, at); window.scrollTo(0, y); });
+    });
+    var shown = D.nations.map(function (n, i) { return { n: n, i: i }; }).filter(function (x) { return !hidden[x.n.id]; });
+    // scorecard: final value, change since day 1, and the path in between
+    var last = D.days.length - 1;
+    var tb = h('table', 'scorecard', null, sec), tr = h('tr', null, null, tb);
+    h('th', null, 'Final day ' + D.days[last], tr); h('th', null, 'People', tr);
+    MEASURES.forEach(function (m) { h('th', null, m.name, tr); });
+    shown.forEach(function (x) {
+      var row = h('tr', null, null, tb), first = h('td', null, null, row), dot = h('i', 'dot', null, first);
+      dot.style.background = slot(x.i); var a = h('a', null, x.n.name, first); a.href = '#nation-' + x.n.id;
+      h('td', null, x.n.population[last].toLocaleString('en-US'), row);
+      MEASURES.forEach(function (m) {
+        var v = x.n.series[m.k], td = h('td', null, null, row);
+        var end = m.smooth ? ma(v)[last] : v[last], start = v[0], dv = end - start;
+        // lower "badness" is better: distance from a target (inflation), else the value signed by which way is worse
+        var bad = function (z) { return m.target != null ? Math.abs(z - m.target) : z * m.worse; };
+        var vals = shown.map(function (y) { var s = y.n.series[m.k]; return bad(m.smooth ? ma(s)[last] : s[last]); });
+        var best = Math.min.apply(null, vals), worst = Math.max.apply(null, vals), me = bad(end);
+        var b = h('b', shown.length > 1 && me === best && best !== worst ? 'best' : shown.length > 1 && me === worst && best !== worst ? 'worst' : null, num(end, m.unit), td);
+        var ch = h('span', 'chg ' + (Math.abs(dv) < 1e-9 || bad(end) === bad(start) ? '' : bad(end) > bad(start) ? 'bad' : 'ok'), (dv > 0 ? '▲ ' : dv < 0 ? '▼ ' : '') + num(Math.abs(dv), m.unit === '%' ? ' pt' : ''), td);
+        ch.title = 'Change since day ' + D.days[0];
+        spark(td, m.smooth ? ma(v) : v, x.i);
+      });
+    });
+    h('p', 'note', 'Bold green = best of the nations shown, red = worst. Arrows give the change since day ' + D.days[0] + ', coloured by whether it is good or bad news.', sec);
+    // one chart per measure, one line per nation, same colour for a nation everywhere
+    var g = h('div', 'grid compact', null, sec);
+    MEASURES.forEach(function (m) {
+      chart(g, D, m.name, m.sub + (m.smooth ? ' · 7-day average' : ''), shown.map(function (x) { var v = x.n.series[m.k]; return { name: x.n.name, v: m.smooth ? ma(v) : v, c: x.i }; }), { unit: m.unit, zero: m.zero });
+    });
+    return sec;
+  }
+
+  function townTable(D, towns, host) {
+    var last = D.days.length - 1, tb = h('table', 'towns', null, host), tr = h('tr', null, null, tb);
+    ['Town', 'People', 'Unemployment', 'Inflation', 'Wage / h', 'Unmet needs', 'Firms', ''].forEach(function (c) { h('th', null, c, tr); });
+    towns.forEach(function (t) {
+      var row = h('tr', null, null, tb), a = h('a', null, t.name, h('td', null, null, row)); a.href = '#' + t.id;
+      a.addEventListener('click', function () { openTowns[t.id] = true; var d = document.getElementById(t.id); if (d) d.open = true; });
+      h('td', null, t.population.toLocaleString('en-US'), row);
+      var u = t.unemploymentRate ? ma(t.unemploymentRate)[last] : 100 - t.employment[last];
+      h('td', u >= 15 ? 'bad' : null, u.toFixed(1) + '%', row);
+      var inf = t.inflation ? t.inflation[last] : 0; h('td', Math.abs(inf) >= 10 ? 'bad' : null, inf.toFixed(1) + '%', row);
+      h('td', null, t.wage[last].toFixed(2), row);
+      var un = ma(t.unmet)[last]; h('td', un >= 5 ? 'bad' : null, un.toFixed(1) + '%', row);
+      h('td', null, String(t.firms), row);
+      var sp = h('td', null, null, row); spark(sp, ma(t.unemploymentRate || t.employment), 0); sp.title = 'Unemployment over the run';
+    });
+  }
+
   function render(D, root) {
     root.innerHTML = '';
     var S = D.summary, AV = ' · 7-day average';
@@ -105,7 +188,13 @@
     if (S.firms != null) tile(tiles, String(S.firms), 'Firms in business (' + S.firmsOpened + ' opened, ' + S.firmsClosed + ' closed)');
     if (S.gini != null) tile(tiles, S.gini.toFixed(2), 'Wealth inequality, Gini (start ' + S.startGini.toFixed(2) + ')');
 
-    h('h2', null, 'World', root);
+    if (D.nations.length > 1) {
+      var nav = h('nav', 'jump', 'Jump to: ', root);
+      [['nations-compared', 'Nations compared'], ['world', 'World']].concat(D.nations.map(function (n) { return ['nation-' + n.id, n.name]; })).forEach(function (x) { var a = h('a', null, x[1], nav); a.href = '#' + x[0]; });
+      nationsCompared(D, root);
+    }
+
+    h('h2', null, 'World', root).id = 'world';
     if (D.events.length) table(root, ['Day', 'Event', 'What changed'], D.events.map(function (e) { return [String(e.day), e.label || e.type, e.detail]; }), 'margin-bottom:14px').className = 'events';
     if (D.news && D.news.length) news(root, D);
     var w = h('div', 'grid', null, root);
@@ -127,7 +216,7 @@
     if (loose.length) groups.push({ nation: null, towns: loose });
     groups.forEach(function (g) {
       if (g.nation) {
-        var hn = h('h2', 'nation', g.nation.name, root);
+        var hn = h('h2', 'nation', g.nation.name, root); hn.id = 'nation-' + g.nation.id;
         h('small', null, 'tariff ' + (g.nation.tariffBp / 100) + '% · borders ' + (g.nation.openBorders ? 'open' : 'closed') + ' · tariffs collected ' + money(g.nation.tariffsCollected), hn);
         var bk = g.nation.bank;
         if (bk) {
@@ -136,6 +225,7 @@
           chart(gb, D, 'Policy interest rate', 'Loans cost this plus a spread; savers earn up to this', [{ name: 'Rate', v: bk.rate, c: 2 }], { unit: '%', zero: true });
         }
       }
+      if (g.towns.length) townTable(D, g.towns, root);
       g.towns.forEach(function (t) { renderTown(D, t, root); });
     });
     var f = h('footer', null, 'Generated by Econoline · deterministic integer simulation · state hash ', root);
@@ -154,12 +244,16 @@
     det.style.marginBottom = '14px';
   }
 
-  function renderTown(D, t, root) {
+  function renderTown(D, t, outer) {
     var AV = ' · 7-day average';
-    h('h2', null, t.name, root).id = t.id;
-    h('p', 'sub', 'Population ' + t.population + ' · workforce ' + t.workforce + ' · ' + t.firms + ' firms · needs: ' + t.needs.join(', '), root);
+    var root = h('details', 'town', null, outer); root.id = t.id;
+    root.open = openTowns[t.id] != null ? openTowns[t.id] : D.towns.length <= 3;
+    root.addEventListener('toggle', function () { openTowns[t.id] = root.open; });
+    var sm = h('summary', null, null, root); h('b', null, t.name, sm);
+    h('span', null, 'Population ' + t.population + ' · workforce ' + t.workforce + ' · ' + t.firms + ' firms · needs: ' + t.needs.join(', '), sm);
     var g = h('div', 'grid', null, root);
     chart(g, D, 'Retail price index', '100 = base price' + AV, t.priceIndex.map(function (p) { return { name: D.goods[p.g], v: ma(p.v), c: p.g, dash: p.g >= 8 }; }), {});
+    if (t.unemploymentRate) chart(g, D, 'Unemployment and inflation', 'Unemployment (7-day average) and consumer prices against a year earlier', [{ name: 'Unemployment', v: ma(t.unemploymentRate), c: 0 }, { name: 'Inflation', v: t.inflation, c: 1 }], { unit: '%' });
     chart(g, D, 'Employment', 'Share of workforce minutes employed' + AV, [{ name: 'Employment', v: ma(t.employment), c: 0 }, { name: 'Public service staffed', v: ma(t.publicService), c: 1 }], { unit: '%', zero: true, max: 100 });
     chart(g, D, 'Wage per hour', 'Set weekly from vacancies vs unemployment', [{ name: 'Wage', v: t.wage, c: 0 }], { zero: true });
     chart(g, D, 'Household cash per head', 'By stratum' + AV, t.strata.map(function (s, i) { return { name: s, v: ma(t.cashPerHead[i]), c: i }; }), { zero: true });

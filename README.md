@@ -115,7 +115,7 @@ You can stack several lessons, and remove any event with **×** under *Active ev
 
 **More ▾**
 
-- **Pin this run as baseline**: later runs show a comparison table against it. For example, pin a normal year, then add *Famine*.
+- **Pin this run as baseline**: later runs show a comparison table against it. With several nations, it also compares each nation's unemployment, inflation, output per head and public debt. For example, pin a normal year, then add *Famine*.
 - **Save world.json**: keeps your slider changes as a file.
 - **Load a world file**: opens a world you saved earlier.
 - **Download report.html**: a standalone report you can share.
@@ -123,10 +123,12 @@ You can stack several lessons, and remove any event with **×** under *Active ev
 **Reading the page**
 
 - **Tiles** at the top: whether money and goods were conserved, total money, output, population, trader trips, employment, the share of essential needs met, firms in business (opened and closed) and wealth inequality (Gini).
+- **Jump to** (with two or more nations): a bar that stays at the top as you scroll, with links to each section and each nation.
+- **Nations compared** (with two or more nations): a scorecard with one row per nation. For each measure it shows the final-day value, the change since day 1 and a small trend line. The measures are unemployment, inflation, consumer prices, wage, output per head, savings per head, unmet needs, public debt, firms and inequality. The best nation on each measure is in green and the worst in red; for inflation, best means closest to 2%. Below it, one chart per measure has one line per nation, and each nation keeps its colour everywhere. Click a nation's button to hide or show it.
 - **Headlines**: the latest news (new firms, closures, bankruptcies, hunger, bank runs, policy changes), with every story one click away.
 - **World** charts: money, output, trade, population per nation, tariff revenue, inequality and the number of firms.
-- **One section per nation**: the bank's deposits and loans, and its interest rate.
-- **One section per town**: prices, employment, wage, cash per head and population for each class, the town treasury, unmet needs and the number of firms.
+- **One section per nation**: the bank's deposits and loans, its interest rate, and a table of its towns (unemployment, inflation, wage, unmet needs, firms, and a trend line).
+- **One section per town**, folded away when the world has more than three towns (click a town's name in the table or its bar to open it): unemployment and inflation, prices, employment, wage, cash per head and population for each class, the town treasury, unmet needs and the number of firms.
 - Hover over any chart to read exact values. *Final-day tables* under each town list prices, every firm (workers, equipment, how busy it is, cash, debt, founding day), and births, deaths, migration and mobility for each class.
 
 ## Lessons and scenarios

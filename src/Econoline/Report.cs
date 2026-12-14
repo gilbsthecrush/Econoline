@@ -117,6 +117,8 @@ namespace Econoline
                     ["treasury"] = h.Select(d => d.Nations[ni].Treasury / major).ToArray(),
                     ["tariffs"] = h.Select((d, di) => (d.Nations[ni].TariffsCollected - (di == 0 ? 0 : h[di - 1].Nations[ni].TariffsCollected)) / major).ToArray(),
                     ["population"] = h.Select(d => d.Nations[ni].Population).ToArray(),
+                    ["towns"] = world.Towns.Where(t => t.Nation == n).Select(t => t.Id).ToArray(),
+                    ["series"] = NationSeries(world, h, n.Id, major),
                     ["bank"] = n.Bank == null ? null : new Dictionary<string, object>
                     {
                         ["name"] = n.Bank.Name, ["writtenOff"] = n.Bank.WrittenOff / major, ["defaults"] = n.Bank.Defaults, ["lentTotal"] = n.Bank.LoansMade / major,
@@ -137,6 +139,8 @@ namespace Econoline
                         ["v"] = h.Select(d => Math.Round(d.Towns[ti].Goods[g.Index].Retail * 100.0 / g.BasePrice, 1)).ToArray(),
                     }).ToArray(),
                     ["employment"] = h.Select(d => d.Towns[ti].EmploymentBp / 100.0).ToArray(),
+                    ["unemploymentRate"] = h.Select(d => d.Towns[ti].UnemploymentBp / 100.0).ToArray(),
+                    ["inflation"] = h.Select(d => d.Towns[ti].InflationBp / 100.0).ToArray(),
                     ["publicService"] = h.Select(d => d.Towns[ti].PublicServiceBp / 100.0).ToArray(),
                     ["wage"] = h.Select(d => d.Towns[ti].Wage / major).ToArray(),
                     ["strata"] = last.Towns[ti].Households.Select(x => x.Name).ToArray(),
@@ -164,10 +168,43 @@ namespace Econoline
             };
         }
 
-        /// <summary>Gini coefficient of wealth per head (cash plus bank deposits) across every stratum, weighted by population: 0 = equal, 1 = one group holds everything.</summary>
-        public static double Gini(DaySnapshot d)
+        /// <summary>Daily measures for one nation, aggregated over its towns, for comparing nations side by side.</summary>
+        static Dictionary<string, object> NationSeries(World world, IReadOnlyList<DaySnapshot> h, string nation, double major)
         {
-            var xs = d.Towns.SelectMany(t => t.Households).Where(x => x.Population > 0).Select(x => (p: (double)x.Population, v: (double)(x.Cash + x.Deposit) / x.Population)).ToList();
+            var basePrice = world.Goods.ToDictionary(g => g.Id, g => g.BasePrice);
+            var ids = new HashSet<string>(world.Towns.Where(t => t.Nation?.Id == nation).Select(t => t.Id));
+            var un = new double[h.Count]; var cpi = new double[h.Count]; var inf = new double[h.Count]; var wage = new double[h.Count]; var unmet = new double[h.Count];
+            var wealth = new double[h.Count]; var output = new double[h.Count]; var firms = new double[h.Count]; var debt = new double[h.Count]; var gini = new double[h.Count];
+            double cpi0 = 0;
+            for (int i = 0; i < h.Count; i++)
+            {
+                var d = h[i]; var ts = d.Towns.Where(t => ids.Contains(t.Id)).ToList();
+                double pop = Math.Max(1, ts.Sum(t => (double)t.Population)), wf = Math.Max(1, ts.Sum(t => (double)t.Workforce)), need = ts.Sum(t => (double)t.NeedUnits);
+                un[i] = Math.Round(ts.Sum(t => (double)t.Unemployed) * 100 / wf, 2);
+                double c = ts.Sum(t => (double)t.Cpi * t.Population) / pop; if (i == 0) cpi0 = Math.Max(1, c);
+                cpi[i] = Math.Round(c * 100 / cpi0, 2);
+                inf[i] = Math.Round(ts.Sum(t => (double)t.InflationBp * t.Population) / pop / 100, 2);
+                wage[i] = Math.Round(ts.Sum(t => (double)t.Wage * t.Workforce) / wf / major, 3);
+                unmet[i] = need <= 0 ? 0 : Math.Round(ts.Sum(t => (double)t.UnmetUnits) * 100 / need, 2);
+                wealth[i] = Math.Round(ts.Sum(t => (double)(t.HouseholdCash + t.Deposits)) / pop / major, 2);
+                output[i] = Math.Round(d.FirmList.Where(f => ids.Contains(f.Town) && f.Good != null && basePrice.ContainsKey(f.Good)).Sum(f => (double)f.Output * basePrice[f.Good]) / pop / major, 3);
+                firms[i] = ts.Sum(t => t.Firms);
+                debt[i] = d.Nations.Where(x => x.Id == nation).Sum(x => x.PublicDebt) / major;
+                gini[i] = Math.Round(Gini(ts.SelectMany(t => t.Households)), 3);
+            }
+            return new Dictionary<string, object>
+            {
+                ["unemployment"] = un, ["cpi"] = cpi, ["inflation"] = inf, ["wage"] = wage, ["unmet"] = unmet,
+                ["wealthPerHead"] = wealth, ["outputPerHead"] = output, ["firms"] = firms, ["publicDebt"] = debt, ["gini"] = gini,
+            };
+        }
+
+        /// <summary>Gini coefficient of wealth per head (cash plus bank deposits) across every stratum, weighted by population: 0 = equal, 1 = one group holds everything.</summary>
+        public static double Gini(DaySnapshot d) => Gini(d.Towns.SelectMany(t => t.Households));
+
+        static double Gini(IEnumerable<HouseholdSnapshot> households)
+        {
+            var xs = households.Where(x => x.Population > 0).Select(x => (p: (double)x.Population, v: (double)(x.Cash + x.Deposit) / x.Population)).ToList();
             double P = xs.Sum(x => x.p), mean = P <= 0 ? 0 : xs.Sum(x => x.p * x.v) / P;
             if (mean <= 0) return 0;
             double s = 0; foreach (var a in xs) foreach (var b in xs) s += a.p * b.p * Math.Abs(a.v - b.v);
