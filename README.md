@@ -114,16 +114,16 @@ Econoline comes in four parts:
 
 RLife's benchmark is the **1973 oil shock** (design in [docs/rlife-design.md, section 10b](docs/rlife-design.md#10b-historical-replication-the-1973-oil-shock)). The `oil-shock-1973` sample is a scaled-down oil importer: Westland pumps most of its oil from a finite field and imports the rest from Sunreach at a posted price. Households spend about 6% of their budget on oil products, as in the US in 1973. On 16–17 October 1973 Sunreach raises its export price, embargoes Westland for five months, and then quadruples the price.
 
-Current results, averaged over six seeds, embargo run against the same seeds without it:
+Current results, the median of 12 seeds, embargo run against the same seeds without it:
 
 | Measure | 1973–75 in the United States | Westland in RLife |
 |---|---|---|
-| Oil price | crude about 4×; petrol about +40% in a year | retail oil 1.3× by early 1974, 2.4× by end-1974, 3.4× by end-1975 |
-| Consumer prices | about +11% in 1974 | about +7% above the baseline by end-1974, +14% by end-1975 |
-| Unemployment | 4.8% to about 9% by May 1975 | about 1 point above the baseline; the baseline itself runs at 7–13% |
+| Oil price | crude about 4×; petrol about +40% in a year | retail oil 1.2× the baseline by early 1974, 2.0× by end-1974, 2.1× by end-1975 |
+| Consumer prices | about +11% in 1974 | about +5% above the baseline by end-1974, +14% by end-1975 (seeds range from −5% to +31%) |
+| Unemployment | 4.8% to about 9% by May 1975 | no clear rise: less than 1 point either way; the baseline itself runs at about 8–9% |
 | Domestic supply | near its peak, slow to respond | wells already at capacity; new wells take 18 months |
 
-The direction of prices is right and the size is now in the right range. The rise in unemployment is too small and the baseline unemployment rate is too high, so stagflation is weaker than it was in history. Work continues.
+The direction of prices is right and the size is now in the right range. The rise in unemployment is missing and the baseline unemployment rate is too high, so the model shows the inflation of the 1970s but not the slump that came with it. (An earlier version of this table reported about 1 point more unemployment from six seeds; with 12 seeds that does not hold up.) Work continues.
 
 ## Quickstart
 
@@ -432,6 +432,8 @@ What RLife leaves out today, and why it matters:
 - **No household borrowing or exchange rates**; each nation's money is the same credit.
 - **No informal work or politics**: governments act only through scheduled events and simple budget rules.
 - **Results vary by seed.** A single run is one possible history; compare several.
+- **One family, one firm.** A business is funded by a single family and the bank, not by partners or shareholders. In a very small town nobody may be able to afford a project that takes months to build, however badly it is needed.
+- **Famines still happen** in long runs, though less often and less deeply than before.
 - **Not yet built from the design:** calibration from real statistics (`econoline calibrate`), ensembles with ranges (`--runs`), sensitivity analysis, life stories, and a validation report. Until then, run several seeds yourself.
 
 ## Project layout and contributing

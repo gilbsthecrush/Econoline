@@ -105,6 +105,7 @@ namespace Econoline
         }
         public string Id { get; }
         public Town Town { get; internal set; }
+        internal int Number;
         internal readonly List<Person> members = new List<Person>();
         public IReadOnlyList<Person> Members => members;
         public Account Wallet { get; }
@@ -502,7 +503,7 @@ namespace Econoline
         public long LoansMade { get; internal set; }
         public long WrittenOff { get; internal set; }
         public int Defaults { get; internal set; }
-        internal int startupsLent = 10, startupsFailed = 1; // a prior of one failure in ten
+        internal long startupsLent = 1000, startupsFailed = 100; // hundredths of a loan; starts from a prior of one failure in ten
         public long UnpaidWithdrawalsToday { get; internal set; }
         internal long lentToday, writtenOffToday, profitMonth;
         public int DepositRateBp => Math.Max(0, PolicyRateBp - 100);

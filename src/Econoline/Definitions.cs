@@ -65,6 +65,8 @@ namespace Econoline
         public int PriceStepBp { get; set; } = 150;
         /// <summary>Sellers each buyer knows per good; buyers buy from the cheapest known seller with stock.</summary>
         public int KnownSellers { get; set; } = 4;
+        /// <summary>How much dearer a seller can seem to a family for being out of its way or not to its taste (basis points; each family and seller draws its own between 0 and this). 0 = every family buys from the cheapest seller it knows.</summary>
+        public int SellerPreferenceBp { get; set; } = 2500;
         /// <summary>Margin a shop or trader wants over its purchase cost before it restocks.</summary>
         public int MerchantMarginBp { get; set; } = 1500;
         /// <summary>Daily sales value one shop worker can handle.</summary>

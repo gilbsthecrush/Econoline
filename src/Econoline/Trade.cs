@@ -127,11 +127,11 @@ namespace Econoline
             Burn(tr, 0, km); return true;
         }
         /// <summary>An order from out of town that could not be filled counts as a missed sale for the local makers of the good: their sales signal includes export demand.</summary>
-        void Missed(Town t, int g, long n)
+        void Missed(Town t, int g, long n, Firm buyer = null)
         {
-            int c = 0; foreach (var s in t.sellers[g]) if (s.Open && s.Kind == FirmKind.Producer && s.Recipe.MainOutput.Index == g) c++;
+            int c = 0; foreach (var s in t.sellers[g]) if (s != buyer && s.Open && s.Kind == FirmKind.Producer && s.Recipe.MainOutput.Index == g) c++;
             if (c == 0) return;
-            foreach (var s in t.sellers[g]) if (s.Open && s.Kind == FirmKind.Producer && s.Recipe.MainOutput.Index == g) s.missedToday[g] += (n + c - 1) / c;
+            foreach (var s in t.sellers[g]) if (s != buyer && s.Open && s.Kind == FirmKind.Producer && s.Recipe.MainOutput.Index == g) s.missedToday[g] += (n + c - 1) / c;
         }
         void Burn(Trader tr, long qty, int km) { if (fuelIdx < 0 || tr.tank == null) return; ConsumeGoods(tr.tank, fuelIdx, Math.Min(tr.tank[fuelIdx], FuelUnits(tr, qty, km))); }
 

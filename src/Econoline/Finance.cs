@@ -76,6 +76,8 @@ namespace Econoline
                         else Ledger.Transfer(b.Cash, b.Nation.Treasury, div, "bank dividend");
                     }
                     b.profitMonth = 0;
+                    // the bank judges new businesses by recent experience: what it learnt from a loan fades over a couple of years
+                    b.startupsLent -= (b.startupsLent - 1000) / 24; b.startupsFailed -= (b.startupsFailed - 100) / 24;
                 }
         }
 

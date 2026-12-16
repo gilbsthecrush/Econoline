@@ -56,6 +56,7 @@ namespace Econoline
             var s = d.Settings;
             if (s.WorkMinutesPerDay <= 0 || s.WorkMinutesPerDay > 1440) e.Add("settings.workMinutesPerDay must be 1..1440.");
             if (s.KnownSellers < 1 || s.KnownSellers > 20) e.Add("settings.knownSellers must be 1..20.");
+            if (s.SellerPreferenceBp < 0 || s.SellerPreferenceBp > 20000) e.Add("settings.sellerPreferenceBp must be 0..20000.");
             if (s.PriceStepBp < 0 || s.PriceStepBp > 5000 || s.WageStepBp < 0 || s.WageStepBp > 5000) e.Add("settings: priceStepBp and wageStepBp must be 0..5000.");
             if (s.WageIndexationBp < 0 || s.WageIndexationBp > 10000 || s.CommodityStorageDays < 0) e.Add("settings: wageIndexationBp must be 0..10000 and commodityStorageDays at least 0.");
             var w = s.War ?? (s.War = new WarSettingsDefinition());

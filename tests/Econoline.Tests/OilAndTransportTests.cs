@@ -44,6 +44,7 @@ namespace Econoline.Tests
             var w = TestWorlds.Build(d =>
             {
                 d.Recipes.First(r => r.Id == "cut-wood").BuildDays = 200;
+                d.Settings.Traits.EntrepreneurshipBp.Mean = 600; // few families in a world this small can fund a project that long, so let more of them try
                 d.Ban("cut-wood"); foreach (var t in d.Towns) t.CanBuild?.Add("cut-wood");
                 d.NoOpeningStock("fuel");
             });

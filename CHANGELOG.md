@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Long runs hold together better.** Over 8 years in Riverland (12 seeds, random events off), hunger deaths fall from 7.9 to 2.8 per 1,000 people a year, the worst month's unmet needs from 26% to 12%, unemployment from 12.2% to 8.7%, and the peak of consumer prices from 137 to 112. Results for a given seed differ from 0.5.0. What changed:
+  - Orders from other firms that nobody in town can fill now count as missed sales for the local makers, so they expand. Before, only families' and export orders did.
+  - Banks judge start-up loans by their recent record: what they learnt fades over about two years. Before, one bad wave could end lending to new firms for good.
+  - Growers of a seasonal good that keeps hold back enough of the harvest to last until the next one.
+  - A closed firm's stock of a good that keeps is auctioned to the shops, makers and users in town instead of mostly being thrown away.
+  - Families weigh distance and taste as well as price (`settings.sellerPreferenceBp`, 2500; 0 = price alone), so one slightly cheaper firm no longer takes over a town.
+  - Nobody can start a project that takes months to build on their own account, and a site with no crew and no money is given up. Before, such dead sites could block the line for months.
+- **Oil benchmark remeasured** on 12 seeds. Prices still respond in the right direction; the rise in unemployment reported earlier from six seeds does not hold up.
 - **Nations and towns from a population.** The Studio's new *Nations & towns* dropdown adds a town to a nation, or a whole nation of several towns, from nothing but populations. `WorldGenerator` scales the closest town in size: classes, workforce share, savings a head, firms per head, market stock, treasury and carriers; it adds roads to nearby towns, a sea lane for a port, and the nation's bank and army. Removing a town or nation also removes its routes, carriers and events, and moves an army base or bank owner that pointed there. The Studio serves it at `POST /api/edit`.
 - **Studio:** a *Number of firms* lever for each firm template.
 

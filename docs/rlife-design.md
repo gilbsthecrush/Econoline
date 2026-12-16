@@ -86,7 +86,7 @@ Collects taxes and pays public wages, unemployment benefit (new) and grants. The
 ### 4.1 Goods
 
 - Each seller **posts a price**. Buyers (households, firms buying inputs, merchants) each keep a short list of known sellers per good, typically 3 to 5 (a trait).
-- Each purchase goes to the cheapest seller on the list that has stock. If none has stock, the buyer tries the next, and the shortfall is recorded as unmet demand at that seller (a signal for it to make more and raise prices).
+- Each purchase goes to the seller on the list that has stock and costs the family least, trouble included: its price, plus up to `sellerPreferenceBp` (25%) for being out of the way or not to the family's taste. Each family sees each seller differently. Firms simply buy from the cheapest. If none has stock, the buyer tries the next, and the shortfall is recorded as unmet demand at that seller (a signal for it to make more and raise prices).
 - **Search:** occasionally (a price-sensitivity trait sets how often) a buyer drops its dearest known seller for a random one in town. Customers therefore drift to cheaper sellers over time rather than instantly, which is what lets a firm with a price advantage grow.
 
 ### 4.2 Labour
@@ -253,7 +253,12 @@ Each of these is behaviour real economies show, not a cap on outcomes. Each has 
 | Hungry families look for substitutes when their staple runs out | substitution under scarcity | from `needs[].substitutes` |
 | A good nobody sells is bid up as people go without; the CPI counts only prices paid | shadow prices signal scarcity; statistics measure transactions | built in |
 | Shortages let prices run past the usual markup | scarcity pricing | built in |
-| Banks price start-up loans from their own failure record | credit tightens after waves of failures | built in |
+| Banks price start-up loans from their recent failure record; what they learnt from a loan fades over about two years | credit tightens after waves of failures and eases again as the memory fades | built in |
+| Customers weigh more than the price: each family finds each seller up to a quarter dearer for distance and taste | shops a few percent apart in price share a town; one cheap seller does not take it all | `sellerPreferenceBp` (2500; 0 = price alone) |
+| An order from another firm that nobody in town can fill counts as a missed sale for the local makers | makers see their order book, not only their till | none |
+| Growers of a seasonal good that keeps hold back enough of the harvest to sell evenly until the next one | storage smooths a yearly crop | from `recipes[].seasonalityBp` |
+| A closed firm's stock of a good that keeps is auctioned to the shops, makers and users in town, at half the going price or what they can pay | insolvency sales recover part of the value; goods that keep are not dumped | none |
+| A site whose crew has gone and whose money has run out is given up before it is finished | unfinished projects are abandoned | none |
 | Towns in a slump borrow from the bank's spare reserves, only enough to keep about a month of spending in hand, and repay in good times; while the nation owes, surpluses (town and national) go to repaying it before any rebate or grant | automatic fiscal stabilisers; debt is paid down in booms rather than rolled over forever | `publicBorrowing` (on), `borrowAboveUnemploymentBp` (800) |
 | Merchants act on reported shortages: they expect up to half again the going price where buyers go without, and price against the cheapest seller already in town | arbitrage on news of scarcity; competition among sellers | none |
 | Where goods sit unsold, the going price is the cheapest offer; a scarcity bid never exceeds a day's pay for one unit | a bid is limited by what buyers can pay | none |
@@ -270,7 +275,7 @@ Each of these is behaviour real economies show, not a cap on outcomes. Each has 
 | A world can open with price gaps between towns (dearer imports far from the source) | trade has already settled before the run starts | `towns[].market.prices` |
 | Mines and wells run flat out and store their output; they cut back only when storage is full | extraction is capital-heavy and runs near capacity (US fields from 1972) | `commodityStorageDays` |
 | A plant can restaff the capacity it has at once, take over shut-in wells in town, or order more, which produces only after the build time; idle capacity decays over a year or two | new capacity needs drilling; shut-in wells reopen quickly | `recipes[].buildDays` |
-| One person on their own account cannot sink a well or open a mine | extraction needs a crew and a loan | none |
+| One person on their own account cannot sink a well, open a mine or start anything else that takes time to build | extraction needs a crew and a loan | none |
 | A closed mine or well stays as shut-in capacity that the next firm reopens without building | shut-in production returns when prices recover | none |
 | Pay follows local inflation at firms that can afford it; the offer to new staff drifts down in a slack market | cost-of-living rises; new hires' pay is more cyclical than incumbents' | `wageIndexationBp` |
 | Shops take discounted cargo in bulk (up to four times their usual stock) | buyers stock up on a deal | none |

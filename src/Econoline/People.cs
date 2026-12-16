@@ -65,7 +65,7 @@ namespace Econoline
         Family NewFamily(Town t, string origin, HouseholdDefinition h, Family like)
         {
             var id = "fam:" + (++familyCounter);
-            var f = new Family(id, t, Ledger.Open(id, AccountKind.Household), GoodsLedger.Open(id), goods.Count, Math.Max(1, S.KnownSellers)) { Origin = origin, Class = origin };
+            var f = new Family(id, t, Ledger.Open(id, AccountKind.Household), GoodsLedger.Open(id), goods.Count, Math.Max(1, S.KnownSellers)) { Number = familyCounter, Origin = origin, Class = origin };
             var tr = S.Traits;
             int Draw(TraitDefinition d, int parent) => like == null ? rng.Trait(d.Mean, d.SpreadBp) : (int)Math.Max(0, (parent + (long)rng.Trait(d.Mean, d.SpreadBp)) / 2);
             f.PatienceMonths = Math.Max(1, Draw(tr.PatienceMonths, like?.PatienceMonths ?? 0));
@@ -200,13 +200,14 @@ namespace Econoline
             long bought = 0; bool noted = false; Firm[] firstOut = null;
             for (int round = 0; round <= k.Length && bought < qty; round++)
             {
-                Firm best = null; int emptySlot = -1;
+                Firm best = null; int emptySlot = -1; long bestCost = 0;
                 for (int i = 0; i < k.Length; i++)
                 {
                     var s = k[i];
                     if (s == null || !s.Open || s.Town != t || s.Price[g] <= 0) { k[i] = null; emptySlot = i; continue; }
                     if (s.Stock[g] <= 0) continue;
-                    if (best == null || s.Price[g] < best.Price[g]) best = s;
+                    long cost = Trouble(f, s, g);
+                    if (best == null || cost < bestCost) { best = s; bestCost = cost; }
                 }
                 if (best == null)
                 {
@@ -245,12 +246,23 @@ namespace Econoline
                 int worst = -1; long worstScore = -1;
                 for (int i = 0; i < k.Length; i++)
                 {
-                    long score = k[i] == null || !k[i].Open ? long.MaxValue : k[i].Stock[g] <= 0 ? long.MaxValue / 2 : k[i].Price[g];
+                    long score = k[i] == null || !k[i].Open ? long.MaxValue : k[i].Stock[g] <= 0 ? long.MaxValue / 2 : Trouble(f, k[i], g);
                     if (score > worstScore) { worstScore = score; worst = i; }
                 }
-                if (worst >= 0 && (worstScore > c.Price[g] || needStock)) { k[worst] = c; return true; }
+                if (worst >= 0 && (worstScore > Trouble(f, c, g) || needStock)) { k[worst] = c; return true; }
             }
             return false;
+        }
+
+        /// <summary>
+        /// What buying from a seller costs a family, trouble included: the price, plus how far out of its way the shop is and how little it
+        /// likes the place. Each family sees each seller differently, so a seller a coin cheaper does not win the whole town.
+        /// </summary>
+        long Trouble(Family f, Firm s, int g)
+        {
+            if (S.SellerPreferenceBp <= 0) return s.Price[g];
+            uint h = (uint)(f.Number * 73856093) ^ (uint)(s.slot * 19349663); h = (h ^ (h >> 15)) * 2246822519u; h ^= h >> 13;
+            return s.Price[g] * 64 * (10000 + h % (uint)S.SellerPreferenceBp) / 10000;
         }
 
         long KnownPrice(Family f, int g)

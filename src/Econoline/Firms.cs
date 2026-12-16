@@ -60,7 +60,12 @@ namespace Econoline
             {
                 Firm best = null;
                 foreach (var s in list) if (s != buyer && s.Open && Spare(s) > 0 && (best == null || s.Price[g] < best.Price[g])) best = s;
-                if (best == null) { if (keepDays == 0) t.unmetToday[g] += qty - got; break; }
+                if (best == null)
+                {
+                    // an order from a business that nobody can fill is a lost sale for the makers in town, just like a family's
+                    if (keepDays == 0) { t.unmetToday[g] += qty - got; Missed(t, g, qty - got, buyer); }
+                    break;
+                }
                 long p = best.Price[g];
                 long n = Math.Min(qty - got, Spare(best)); if (p > 0) n = Math.Min(n, (maxSpend - spent) / p);
                 if (n <= 0) break;
@@ -274,7 +279,7 @@ namespace Econoline
                 f.capacityMilli = capMilli; f.MinutesToday = minutes;
                 long demand = f.salesEmaMilli[g.Index];
                 int invDays = InvDays(f, g.Index);
-                long target = demand * invDays;
+                long target = demand * (invDays + SeasonCover(r));
                 long stockMilli = f.Stock[g.Index] * 1000;
                 long wantUnitsMilli = demand + (target - stockMilli) / invDays;
                 if (f.Stock[g.Index] == 0 && demand == 0) wantUnitsMilli = capMilli * r.MainQty / 2;
@@ -486,12 +491,35 @@ namespace Econoline
         /// <summary>Days of stock a firm aims for: its own habit, but never longer than the good keeps.</summary>
         int InvDays(Firm f, int g) { int sp = goods[g].SpoilPerDayBp; return Math.Max(1, sp <= 0 ? f.InventoryDays : Math.Min(f.InventoryDays, 10000 / (sp * 4))); }
 
+        readonly Dictionary<Recipe, int[]> seasonCover = new Dictionary<Recipe, int[]>();
+
+        /// <summary>
+        /// Days of sales a grower holds back today for the lean season ahead: the most that a normal year's harvest from here on will
+        /// fall short of level sales. Nothing for goods that do not keep or have no season.
+        /// </summary>
+        int SeasonCover(Recipe r)
+        {
+            if (r.SeasonalityBp == 0 || r.MainOutput.SpoilPerDayBp >= 100) return 0;
+            if (!seasonCover.TryGetValue(r, out var days))
+            {
+                days = new int[360];
+                for (int d = 0; d < 360; d++)
+                {
+                    long run = 0, most = 0;
+                    for (int h = 1; h <= 360; h++) { run -= (long)r.SeasonalityBp * Season(d + h, r.PeakDay); most = Math.Max(most, run); }
+                    days[d] = (int)(most / 100000000);
+                }
+                seasonCover[r] = days;
+            }
+            return days[Day % 360];
+        }
+
         void Reprice(Firm f, int g)
         {
             if (Building(f)) return; // nothing to sell yet
             var t = f.Town;
             long demandMilli = f.salesEmaMilli[g];
-            long target = Math.Max(1000, demandMilli * InvDays(f, g));
+            long target = Math.Max(1000, demandMilli * (InvDays(f, g) + (f.Kind == FirmKind.Producer && f.Recipe.MainOutput.Index == g ? SeasonCover(f.Recipe) : 0)));
             long stock = f.Stock[g] * 1000;
             if (Commodity(f) && f.Recipe.MainOutput.Index == g) target = Math.Max(target, f.capacityMilli * f.Recipe.MainQty * S.CommodityStorageDays / 2); // a commodity price clears stocks against storage, not against one seller's sales
             long p = f.Price[g];
@@ -555,7 +583,7 @@ namespace Econoline
                 long demand = f.salesEmaMilli[g.Index];
                 int invDays = InvDays(f, g.Index);
                 // production smoothing: an inventory gap is closed over about a month, not in a few days
-                long gap = (demand * invDays - f.Stock[g.Index] * 1000) / Math.Max(invDays, 30);
+                long gap = (demand * (invDays + SeasonCover(r)) - f.Stock[g.Index] * 1000) / Math.Max(invDays, 30);
                 long wantOut = Math.Max(0, demand + gap);
                 desired = (wantOut + opw - 1) / opw;
                 long storeMilli = opw * Math.Max(1, n) * S.CommodityStorageDays;
@@ -676,13 +704,13 @@ namespace Econoline
                     f.dividendsPaid += div;
                 }
             }
-            if (Building(f)) { f.lossDays = 0; f.idleDays = 0; return; } // owners expected to lose money while it is built
+            // a business with nobody working for three months and no money to hire anyone is given up, finished or not
+            if (f.Kind == FirmKind.Producer && f.workers.Count == 0 && f.Cash.Balance < DailyWage(f.WageOffer) * 30) f.idleDays += 30; else f.idleDays = 0;
+            if (f.idleDays >= 90) { CloseFirm(f, "closed", "no staff"); return; }
+            if (Building(f)) { f.lossDays = 0; return; } // owners expected to lose money while it is built
             // owners close a business that keeps losing money once its cushion is gone, or that has no customers
             if (f.profitEma < 0) f.lossDays += 30; else f.lossDays = 0;
             if (f.lossDays >= 180 && f.Cash.Balance < reserve) { CloseFirm(f, "closed", "losses"); return; }
-            // a business with nobody working for three months and no money to hire anyone is given up
-            if (f.Kind == FirmKind.Producer && f.workers.Count == 0 && f.Cash.Balance < DailyWage(f.WageOffer) * 30) f.idleDays += 30; else f.idleDays = 0;
-            if (f.idleDays >= 90) { CloseFirm(f, "closed", "no staff"); return; }
             if (f.revenueEma == 0 && Day - f.FoundedDay > 90 + (f.Recipe?.BuildDays ?? 0) && f.Stock.Owner != null)
             {
                 bool any = false; for (int g = 0; g < goods.Count; g++) if (f.Stock[g] > 0) any = true;
@@ -707,9 +735,9 @@ namespace Econoline
             long pBp = expectedProfitPerDay <= 0 ? 6000 : Clamp(monthly * 1500 / Math.Max(1, expectedProfitPerDay * 30), 50, 6000);
             bool startup = Day - f.FoundedDay < 90 && f.Loan == null;
             // a new business is priced from how the bank's past start-up loans turned out
-            if (Day - f.FoundedDay < 90) pBp = Math.Max(pBp, ((long)bank.startupsFailed * 10000 / Math.Max(1, bank.startupsLent)));
+            if (Day - f.FoundedDay < 90) pBp = Math.Max(pBp, (bank.startupsFailed * 10000 / Math.Max(1, bank.startupsLent)));
             if (pBp > 3500) return false;
-            if (startup) bank.startupsLent++;
+            if (startup) bank.startupsLent += 100;
             int rate = (int)(bank.PolicyRateBp + S.LoanSpreadBp + pBp * S.RiskPremiumBp / 10000);
             Ledger.Issue(f.Cash, amount, "bank credit");
             if (f.Loan == null)
@@ -787,6 +815,32 @@ namespace Econoline
             return true;
         }
 
+        /// <summary>
+        /// The receiver of a closed business auctions its stock of a good that keeps: shops, makers of the good and firms that use it
+        /// bid in turn. The lot goes for whatever the room will pay, so a good that keeps is not thrown away while anyone has a coin for it.
+        /// </summary>
+        long Auction(Firm f, int g, long units)
+        {
+            var t = f.Town; long sold = 0;
+            var room = new List<Firm>();
+            foreach (var x in t.firms) if (x != f && x.Open && x.Cash.Balance > x.wageBillEma * 14 && (x.Kind == FirmKind.Shop || x.Kind == FirmKind.Producer && (x.Recipe.MainOutput.Index == g || x.Recipe.Inputs.Any(i => i.Key.Index == g)))) room.Add(x);
+            long fair = Math.Max(1, (t.avgPrice[g] > 0 ? t.avgPrice[g] : goods[g].BasePrice) / 2);
+            for (int i = 0; i < room.Count && sold < units; i++)
+            {
+                var b = room[i];
+                long share = (units - sold + room.Count - i - 1) / (room.Count - i);
+                long purse = (b.Cash.Balance - b.wageBillEma * 14) / 3;
+                long price = Math.Min(fair, purse / share);
+                if (price <= 0) { price = 1; share = Math.Min(share, purse); }
+                if (share <= 0) continue;
+                Ledger.Transfer(b.Cash, f.Cash, share * price, "liquidation"); GoodsLedger.Move(f.Stock, b.Stock, g, share);
+                if (b.costEma[g] <= 0) b.costEma[g] = price;
+                if (b.Kind == FirmKind.Shop && b.Price[g] <= 0) { b.Price[g] = Math.Max(1, t.avgPrice[g] > 0 ? t.avgPrice[g] : goods[g].BasePrice); t.sellersDirty = true; }
+                sold += share;
+            }
+            return sold;
+        }
+
         void CloseFirm(Firm f, string kind, string why)
         {
             var t = f.Town;
@@ -802,7 +856,8 @@ namespace Econoline
             for (int g = 0; g < goods.Count; g++)
             {
                 long u = f.Stock[g]; if (u <= 0) continue;
-                if (buyer != null)
+                if (goods[g].SpoilPerDayBp < 300) u -= Auction(f, g, u);
+                if (u > 0 && buyer != null)
                 {
                     long bid = Math.Max(1, MerchantBid(buyer, goods[g]) / 2);
                     long n = Math.Min(u, buyer.Cash.Balance / 3 / bid);
@@ -817,7 +872,7 @@ namespace Econoline
                 long pay = Math.Min(l.Principal, f.Cash.Balance);
                 if (pay > 0) Ledger.Retire(f.Cash, pay, "loan repaid on closing");
                 long loss = l.Principal - pay;
-                if (loss > 0) { l.Bank.WrittenOff += loss; l.Bank.writtenOffToday += loss; l.Bank.Defaults++; if (Day - f.FoundedDay < 720 && f.FoundedDay > 0) l.Bank.startupsFailed++; kind = "bankrupt"; }
+                if (loss > 0) { l.Bank.WrittenOff += loss; l.Bank.writtenOffToday += loss; l.Bank.Defaults++; if (Day - f.FoundedDay < 720 && f.FoundedDay > 0) l.Bank.startupsFailed += 100; kind = "bankrupt"; }
                 l.Principal = 0; EndLoan(l);
             }
             if (f.Cash.Balance > 0)
@@ -953,8 +1008,8 @@ namespace Econoline
                     {
                         var c = look == 0 ? Noticed(t, cands) : cands[rng.Range(0, cands.Count - 1)];
                         long opw = OutputPerWorkerMilli(t, c, null) * p.SkillBp / 10000; if (opw <= 0) continue;
-                        // one person on their own account cannot sink a well or a mine: that takes a construction crew and a loan
-                        if (c.BuildDays > 0 && c.Resource != null && !(t.mothballed.TryGetValue(c.Id, out int shutIn) && shutIn > 0)) continue;
+                        // one person on their own account cannot sink a well or build a mill: that takes a construction crew and a loan
+                        if (c.BuildDays > 0 && !(t.mothballed.TryGetValue(c.Id, out int shutIn) && shutIn > 0)) continue;
                         var g = c.MainOutput;
                         long demand = t.unmetEmaMilli[g.Index] + t.salesEmaMilli[g.Index] / (t.sellers[g.Index].Count + 1) - claimed[g.Index];
                         if (demand < opw) continue;

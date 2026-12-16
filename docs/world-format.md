@@ -106,6 +106,7 @@ A world is one JSON file. `//` and `/* */` comments and trailing commas are allo
 | `shipFuelUseBp` | 1500 | a ship's fuel use per unit-km against a lorry's (10000 = the same) |
 | `commodityStorageDays` | 15 | a mine or well (a recipe with a `resource`, no inputs and a good that keeps) runs at capacity and keeps every built well manned until it holds this many days of full output; 0 = it produces to orders like any firm |
 | `wageIndexationBp` | 5000 | share of local inflation a firm that is not losing money adds to pay each year (halved when unemployment is over 10%) |
+| `sellerPreferenceBp` | 2500 | how much dearer a seller can seem to a family for being out of its way or not to its taste; each family and seller draws its own between 0 and this. 0 = every family buys from the cheapest seller it knows |
 
 ### settings.war
 
