@@ -102,6 +102,11 @@ Econoline comes in four parts:
 - Random world events (drought, fire, epidemic, discovery, flood) are on by default and repeatable from the seed; they can be switched off.
 - Scheduled events let you apply any shock or policy on any day (see [Scenarios and events](#scenarios-and-events)).
 
+**Housing (optional, `"housing": {}`)**
+
+- Families rent, buy with a mortgage, own outright, or go without a home. Landlords set rents by how full the town is; builders build when homes sell for more than they cost.
+- Job losses and rate rises turn into late rent, evictions and repossessions. Towns can cap rents, tax property and build homes to let.
+
 **War (v0.5)**
 
 - A nation can raise an army from its own people. Soldiers leave their jobs, are paid (the pay goes to their families) and are fed and armed by an army that buys in the nation's markets like any other buyer. Mobilising empties the labour market and pushes up prices; demobilising does the reverse.

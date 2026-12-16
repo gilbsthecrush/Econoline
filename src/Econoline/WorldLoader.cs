@@ -104,6 +104,17 @@ namespace Econoline
                 if (r.YieldVarianceBp < 0 || r.YieldVarianceBp > 9000) e.Add(p + ".yieldVarianceBp must be 0..9000.");
             }
 
+            var ho = s.Housing;
+            if (ho != null && ho.Enabled)
+            {
+                if (string.IsNullOrWhiteSpace(ho.Good)) e.Add("settings.housing.good is required (the building work homes are made of).");
+                foreach (var x in new[] { ("buildersBp", ho.BuildersBp), ("rentShareBp", ho.RentShareBp), ("ownersBp", ho.OwnersBp), ("mortgagedBp", ho.MortgagedBp), ("socialBp", ho.SocialBp), ("socialRentBp", ho.SocialRentBp), ("vacancyBp", ho.VacancyBp), ("sittingTenantBp", ho.SittingTenantBp), ("rentSupportBp", ho.RentSupportBp), ("maxPaymentShareBp", ho.MaxPaymentShareBp), ("houseHuntPerMonthBp", ho.HouseHuntPerMonthBp), ("investPerMonthBp", ho.InvestPerMonthBp), ("homeSavingBp", ho.HomeSavingBp), ("repairsPerYearBp", ho.RepairsPerYearBp) })
+                    if (x.Item2 < 0 || x.Item2 > 9999) e.Add("settings.housing." + x.Item1 + " must be 0..9999.");
+                if (ho.RentYieldBp <= 0) e.Add("settings.housing.rentYieldBp must be positive.");
+                if (ho.MaxLoanToValueBp < 0 || ho.MaxLoanToValueBp > 9900) e.Add("settings.housing.maxLoanToValueBp must be 0..9900.");
+                if (ho.MortgageMonths < 12 || ho.BuildDays < 1 || ho.Viewings < 1 || ho.WorkPerHome < 0) e.Add("settings.housing: mortgageMonths must be 12 or more, buildDays and viewings 1 or more, workPerHome non-negative.");
+            }
+
             if (!string.IsNullOrEmpty(s.CapitalGood) && d.Goods != null && !d.Goods.Exists(g => g.Id == s.CapitalGood)) e.Add("settings.capitalGood: unknown good '" + s.CapitalGood + "'.");
             if (!string.IsNullOrEmpty(s.TransportFuel) && d.Goods != null && !d.Goods.Exists(g => g.Id == s.TransportFuel)) e.Add("settings.transportFuel: unknown good '" + s.TransportFuel + "'.");
             if (s.TransportFuelPer100UnitKmMilli < 0) e.Add("settings.transportFuelPer100UnitKmMilli cannot be negative.");
@@ -235,7 +246,7 @@ namespace Econoline
             return e;
         }
 
-        static readonly string[] EventTypes = { "yield", "tax", "stimulus", "closeRoute", "embargo", "minWage", "wage", "publicService", "benefit", "pension", "population", "tariff", "borders", "interestRate", "productivity", "priceFloor", "priceCap", "ration", "randomEvents", "discovery", "exportPrice", "mobilize", "demobilize", "war", "offensive", "peace", "blockade", "warFinance", "warBonds", "default" };
+        static readonly string[] EventTypes = { "yield", "tax", "stimulus", "closeRoute", "embargo", "minWage", "wage", "publicService", "benefit", "pension", "population", "tariff", "borders", "interestRate", "productivity", "priceFloor", "priceCap", "ration", "randomEvents", "discovery", "exportPrice", "rentCap", "propertyTax", "buildHomes", "mobilize", "demobilize", "war", "offensive", "peace", "blockade", "warFinance", "warBonds", "default" };
 
         /// <summary>Checks one event against a world definition.</summary>
         public static List<string> ValidateEvent(EventDefinition ev, WorldDefinition d, string p)
@@ -264,6 +275,13 @@ namespace Econoline
                     if (ev.Amount < 0) e.Add(p + ".amount cannot be negative (0 lifts it).");
                     break;
                 case "randomEvents": break;
+                case "rentCap": case "propertyTax": case "buildHomes":
+                    TownOk(false);
+                    if (d.Settings?.Housing == null || !d.Settings.Housing.Enabled) e.Add(p + " needs the housing module (settings.housing).");
+                    if (ev.Type == "propertyTax" && (ev.Bp < 0 || ev.Bp > 1000)) e.Add(p + ".bp (share of a home's value a year) must be 0..1000.");
+                    if (ev.Type == "rentCap" && ev.Amount < -1) e.Add(p + ".amount (most a rent may rise in a year, in bp) must be -1 (no cap) or more.");
+                    if (ev.Type == "buildHomes" && (ev.Amount <= 0 || ev.Amount > 100000)) e.Add(p + ".amount (homes per town) must be 1..100000.");
+                    break;
                 case "mobilize": if (Need(ev.Nation, "nation") && (ev.Bp < 0 || ev.Bp > 5000)) e.Add(p + ".bp (share of the workforce called up) must be 0..5000."); break;
                 case "demobilize": case "default": Need(ev.Nation, "nation"); if (ev.Type == "default" && (ev.Bp <= 0 || ev.Bp > 10000)) e.Add(p + ".bp (share written off) must be 1..10000."); break;
                 case "war": case "peace": case "blockade":

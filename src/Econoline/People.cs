@@ -327,13 +327,15 @@ namespace Econoline
                 f.needSpendEma = Ema(f.needSpendEma, needSpent, 1000);
 
                 // 2. comforts: spend part of income above needs, and run savings toward their target
-                long E = f.ExpectedIncome, wealth = f.Wealth;
+                if (f.nest > f.Wealth) f.nest = f.Wealth; // what was set aside has gone on living costs
+                long E = Math.Max(0, f.ExpectedIncome - f.outgoings), wealth = f.Wealth - f.nest;
                 // spend most of income above needs; a family below its savings target spends less of it (down to half), one above it spends down the excess
                 long target = E * 30 * f.PatienceMonths;
                 long cover = target <= 0 ? 10000 : Clamp(wealth * 10000 / target, 0, 10000);
                 long budget = Math.Max(0, E - f.needSpendEma) * S.SpendSurplusBp / 10000 * (5000 + cover / 2) / 10000;
                 if (wealth > target) budget += (wealth - target) * S.WealthAdjustPerMonthBp / 10000 / 30;
-                budget = Clamp(budget * f.TasteBp / 10000, 0, Math.Max(0, f.Cash - f.needSpendEma * 3));
+                budget = Clamp(budget * f.TasteBp / 10000, 0, Math.Max(0, f.Cash - f.needSpendEma * 3 - f.outgoings * 30));
+                if (f.savingForHome) { long aside = budget * H.HomeSavingBp / 10000; budget -= aside; f.nest += aside; }
                 f.discretionaryToday = 0;
                 if (budget > 0 && f.wantDefs.Count > 0)
                 {
@@ -419,6 +421,7 @@ namespace Econoline
                         else if (p.WantsWork && p.UnemployedDays > 30) p.SkillBp = Math.Max(2000, p.SkillBp - p.SkillBp * S.SkillDecayPerYearBp / 10000 / 12);
                     }
                     long ppm = deathPpmPerDay[Math.Min(130, ay)] + (long)famine * p.HungerBp / 10000 * p.HungerBp / 10000 + epidemic * (ay > 60 || ay < 5 ? 3 : 1);
+                    if (HousingOn && f.Home == null) ppm += deathPpmPerDay[Math.Min(130, ay)] * (long)(H.HomelessMortalityX100 - 100) / 100;
                     if (rng.ChancePpm(ppm)) { t.dying.Add(p); continue; }
                     if (p.Sex == Sex.Female && ay >= 18 && ay <= 45)
                     {
@@ -434,7 +437,7 @@ namespace Econoline
         {
             foreach (var p in t.bearing) Birth(p);
             foreach (var p in t.dying) { if (p.HungerBp > 3000) t.hungerDeathsToday++; Die(p); }
-            if (Day % 30 == 0) { Pairing(t); LeavingHome(t); }
+            if (Day % 30 == 0) { Separations(t); Pairing(t); LeavingHome(t); }
         }
 
         void Birth(Person mother)
@@ -465,6 +468,7 @@ namespace Econoline
         {
             var t = f.Town;
             if (heir == f) heir = null;
+            if (HousingOn) EstateHomes(f, heir);
             if (f.Cash > 0) { if (heir != null) Ledger.Transfer(f.Wallet, heir.Wallet, f.Cash, "inheritance"); else { long c = f.Cash; Ledger.Transfer(f.Wallet, t.Treasury, c, "estate"); } }
             if (f.Deposit > 0 && f.bank != null)
             {
@@ -529,6 +533,7 @@ namespace Econoline
             int na = Adults(fa, S.AdultAge), nb = Adults(fb, S.AdultAge);
             if (na == 1) { foreach (var p in fa.members.ToArray()) MoveMember(p, fb); }
             else if (nb == 1) { foreach (var p in fb.members.ToArray()) MoveMember(p, fa); }
+            else if (HousingOn && FindHome(fa.Town, (DailyOf(a) + DailyOf(b)) * 30, (fa.Cash + fb.Cash) / 4, 4000) == null) MoveMember(a, fb); // nowhere they can afford: they move in with one set of relatives
             else
             {
                 // both live with other adults: they set up home together, each bringing a share of their family's cash
@@ -539,9 +544,31 @@ namespace Econoline
                 if (cb > 0) Ledger.Transfer(fb.Wallet, nf.Wallet, cb, "household");
                 MoveMember(a, nf); MoveMember(b, nf);
                 nf.ExpectedIncome = (fa.ExpectedIncome + fb.ExpectedIncome) / 3;
+                if (HousingOn) MoveIn(nf, 5000);
                 for (int g = 0; g < goods.Count; g++) FillKnown(nf, g);
             }
         }
+
+        /// <summary>Couples who part: one of them sets up a home of their own with half the family's cash; the children stay where they are.</summary>
+        void Separations(Town t)
+        {
+            if (S.SeparationPerYearBp <= 0) return;
+            foreach (var f in t.families.ToArray())
+                foreach (var p in f.members.ToArray())
+                {
+                    var o = p.partner; if (o == null || o.Id < p.Id || o.Family != f || p.army != null || o.army != null || !rng.ChancePpm(S.SeparationPerYearBp * 100L / 12)) continue;
+                    var goes = p.Employer == null && o.Employer != null ? o : p.Employer != null && o.Employer == null ? p : rng.Range(0, 1) == 0 ? p : o; // whoever can pay for a place of their own
+                    if (HousingOn && FindHome(t, DailyOf(goes) * 30, f.Cash / 2, 5000) == null) continue; // they cannot afford to live apart
+                    p.partner = null; o.partner = null;
+                    var nf = NewFamily(t, f.Origin, null, f); nf.Kin = f;
+                    if (f.Cash / 2 > 0) Ledger.Transfer(f.Wallet, nf.Wallet, f.Cash / 2, "household");
+                    MoveMember(goes, nf); nf.ExpectedIncome = DailyOf(goes);
+                    if (HousingOn) MoveIn(nf, 5000);
+                    for (int g = 0; g < goods.Count; g++) FillKnown(nf, g);
+                }
+        }
+
+        long DailyOf(Person p) => p.Employer == null ? 0 : DailyPay(p.Employer, p) * (10000 - p.Family.Town.IncomeTaxBp) / 10000;
 
         void LeavingHome(Town t)
         {
@@ -553,12 +580,14 @@ namespace Econoline
                 {
                     if (p.partner != null || p.Employer == null || p.AgeYears < S.AdultAge || oldest - p.AgeYears < 16) continue;
                     if (!rng.Chance(S.LeaveHomePerYearBp / 12)) continue;
+                    if (HousingOn && FindHome(t, DailyOf(p) * 30, f.Cash / (f.members.Count + 1), 4000) == null) continue; // no place they can afford yet: they stay with their parents
                     var nf = NewFamily(t, f.Origin, null, f);
                     nf.Kin = f;
                     long share = f.Cash / (f.members.Count + 1);
                     if (share > 0) Ledger.Transfer(f.Wallet, nf.Wallet, share, "household");
                     MoveMember(p, nf);
                     nf.ExpectedIncome = DailyPay(p.Employer, p) * (10000 - t.IncomeTaxBp) / 10000;
+                    if (HousingOn) MoveIn(nf, 5000);
                     for (int g = 0; g < goods.Count; g++) FillKnown(nf, g);
                 }
             }
@@ -582,6 +611,7 @@ namespace Econoline
                     foreach (var r in routes)
                     {
                         var o = r.Other(t); if (o == null || r.Closed(Day) || !BordersAllow(t, o)) continue;
+                        if (HousingOn && o.toLet.Count <= o.seekers) continue; // nowhere to live there
                         long gainPerDay = (ExpectedWorkerIncome(o) - here) * workers;
                         long cost = (long)r.DistanceKm * S.MovingCostPerKm * f.members.Count + here * 30 * workers;
                         long yearGain = gainPerDay * 360 * (10000 - f.RiskAversionBp / 2) / 10000;
@@ -610,6 +640,7 @@ namespace Econoline
             from.MigratedOut += f.members.Count; dest.MigratedIn += f.members.Count;
             if (f.bank == null) f.bank = dest.Nation?.Bank;
             for (int g = 0; g < goods.Count; g++) { Array.Clear(f.Known[g], 0, f.Known[g].Length); FillKnown(f, g); }
+            if (HousingOn) Resettle(f);
         }
 
         // ---------------------------------------------------------------- statistics
@@ -672,6 +703,8 @@ namespace Econoline
                 long price = t.paidPrice[g] > 0 ? t.paidPrice[g] : goods[g].BasePrice; // the CPI counts prices people paid, not the scarcity bid
                 cpiNum += t.basketMilli[g] * price / Math.Max(1, goods[g].BasePrice); cpiDen += t.basketMilli[g];
             }
+            // rent counts in the cost of living by its share of spending, like any other price
+            if (HousingOn && cpiDen > 0) { long w = cpiDen * H.RentShareBp / Math.Max(1, 10000 - H.RentShareBp); cpiNum += w * t.rentIndex / 10000; cpiDen += w; }
             if (cpiDen > 0) t.Cpi = cpiNum * 10000 / cpiDen;
             foreach (var f in t.families) f.ExpectedIncome = Ema(f.ExpectedIncome, f.incomeToday, f.AdaptationBp);
         }

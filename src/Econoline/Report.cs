@@ -42,6 +42,11 @@ namespace Econoline
             if (world.Armies.Count > 0 || world.Wars.Count > 0)
                 Csv(dir, "war.csv", "day,nation,soldiers,army_target,draft_bp,location,goal,morale_pct,supply_pct,cut_off,in_battle,army_cash,killed,wounded,deserted,civilian_war_deaths,refugees_out,war_bonds,public_debt,money_printed,war_spending,reparations_paid,reparations_received,defaults,at_war_with",
                     h.SelectMany(d => d.Nations.Select(n => L(d.Day, n.Id, n.Soldiers, n.ArmyTarget, n.DraftBp, n.ArmyLocation ?? "", n.ArmyGoal ?? "", P(n.MoraleBp), P(n.SupplyBp), n.CutOff, n.InBattle, n.ArmyCash, n.Killed, n.Wounded, n.Deserted, n.CivilianWarDeaths, n.RefugeesOut, n.Bonds, n.PublicDebt, n.MoneyPrinted, n.WarSpending, n.ReparationsPaid, n.ReparationsReceived, n.Defaults, n.AtWarWith ?? ""))));
+            if (h[0].Modules != null)
+            {
+                var ms = world.Measures.Where(m => m.Module != null).ToList(); var areas = new[] { "world" }.Concat(world.Nations.Select(n => n.Id)).Concat(world.Towns.Select(t => t.Id)).ToArray();
+                Csv(dir, "modules.csv", "day,area," + string.Join(",", ms.Select(m => m.Name)), h.SelectMany(d => d.Modules.Select((row, a) => L(new object[] { d.Day, areas[a] }.Concat(row.Cast<object>()).ToArray()))));
+            }
             Csv(dir, "news.csv", "day,kind,town,nation,text,cause", world.News.Select(n => L(n.Day, n.Kind, n.Town ?? "", n.Nation ?? "", n.Text, n.Cause ?? "")));
             Csv(dir, "events.csv", "day,type,label,detail", world.EventLog.Select(e => L(e.Day, e.Type, e.Label ?? "", e.Detail)));
             Csv(dir, "conservation.csv", "day,total_money,money_issued,money_ok,goods_ok,output_value,error", h.Select(d => L(d.Day, d.TotalMoney, d.MoneyIssued, d.MoneyConserved, d.GoodsConserved, d.OutputValue, d.ConservationError ?? "")));
@@ -118,6 +123,7 @@ namespace Econoline
                 },
                 ["ranges"] = ensemble == null ? null : RangeData(ensemble),
                 ["war"] = WarData(world, h, major),
+                ["modules"] = ModuleData(world, h),
                 ["news"] = world.News.Select(n => new Dictionary<string, object> { ["day"] = n.Day, ["kind"] = n.Kind, ["town"] = n.Town, ["nation"] = n.Nation, ["text"] = n.Text, ["cause"] = n.Cause }).ToArray(),
                 ["goals"] = world.Goals.Select(g => new Dictionary<string, object> { ["label"] = g.Label, ["kind"] = g.Definition.Kind, ["measure"] = g.Definition.Measure, ["min"] = g.Definition.Min, ["max"] = g.Definition.Max, ["until"] = g.Definition.Until, ["status"] = g.Status.ToString().ToLowerInvariant(), ["value"] = Math.Round(g.Value, 2), ["day"] = g.DecidedDay }).ToArray(),
                 ["nations"] = world.Nations.Select((n, ni) => new Dictionary<string, object>
@@ -175,6 +181,23 @@ namespace Econoline
                     },
                 }).ToArray(),
             };
+        }
+
+        /// <summary>The measures of each module that is on, for the world, its nations and its towns.</summary>
+        static object[] ModuleData(World world, IReadOnlyList<DaySnapshot> h)
+        {
+            if (h[0].Modules == null) return null;
+            var ms = world.Measures.Where(m => m.Module != null).ToList(); int nations = world.Nations.Count;
+            double[] Line(int area, int m) => h.Select(d => d.Modules[area][m]).ToArray();
+            return ms.Select((m, i) => (m, i)).GroupBy(x => x.m.Module).Select(g => (object)new Dictionary<string, object>
+            {
+                ["title"] = g.Key,
+                ["measures"] = g.Select(x => new Dictionary<string, object>
+                {
+                    ["title"] = x.m.Title, ["note"] = x.m.Note, ["unit"] = x.m.Unit, ["world"] = Line(0, x.i),
+                    ["nations"] = world.Nations.Select((n, k) => Line(1 + k, x.i)).ToArray(), ["towns"] = world.Towns.Select((t, k) => Line(1 + nations + k, x.i)).ToArray(),
+                }).ToArray(),
+            }).ToArray();
         }
 
         /// <summary>Armies, wars, casualties, refugees and war debts (null when no nation has had an army).</summary>

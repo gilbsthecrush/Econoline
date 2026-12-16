@@ -41,6 +41,7 @@ namespace Econoline
                 case "stimulus": Remember(360, On("the new money paid out"), town, nation, "money"); break;
                 case "minWage": case "wage": Remember(360, On("the new minimum wage"), town, nation, "pay"); break;
                 case "tax": Remember(360, On("the tax change"), town, nation, "demand"); break;
+                case "rentCap": case "propertyTax": case "buildHomes": Remember(360, On(e.Type == "rentCap" ? "the rent cap" : e.Type == "propertyTax" ? "the property tax" : "the town's building plan"), town, nation, "homes"); break;
                 case "interestRate": Remember(360, On("the change in interest rates"), null, nation, "demand"); break;
                 case "publicService": case "benefit": case "pension": Remember(360, On("the change in public spending"), town, nation, "demand"); break;
             }
@@ -225,5 +226,5 @@ namespace Econoline
     }
 
     /// <summary>What the newspapers last said about a place, so the same headline is not printed every month.</summary>
-    internal sealed class Mood { public int PriceBucket, JobsDay = -999; public long Peak; public bool Falling, Hungry; }
+    internal sealed class Mood { public int Homes; public bool Homeless; public int PriceBucket, JobsDay = -999; public long Peak; public bool Falling, Hungry; }
 }

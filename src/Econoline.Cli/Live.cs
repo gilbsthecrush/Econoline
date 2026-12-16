@@ -76,7 +76,7 @@ namespace Econoline.Cli
             name = world.Definition.Name,
             startYear = world.Definition.StartYear,
             currency = world.Definition.Currency,
-            measures = Tally.Names,
+            measures = world.Measures.Select(m => m.Name), info = world.Measures.Select(m => new { name = m.Name, module = m.Module, title = m.Title, unit = m.Unit, note = m.Note }), housing = world.HousingOn,
             nations = world.Nations.Select(n => new { id = n.Id, name = n.Name }),
             towns = world.Towns.Select(t => { var d = world.Definition.Towns.Find(x => x.Id == t.Id); return new { id = t.Id, name = t.Name, x = d?.X, y = d?.Y }; }),
             routes = world.Routes.Select(r => new { a = r.A.Id, b = r.B.Id, km = r.DistanceKm, sea = r.Sea }),
@@ -85,9 +85,9 @@ namespace Econoline.Cli
             war = world.Settings.War.Enabled,
         };
 
-        static double[] Values(Tally t) => Tally.Names.Select(m => Math.Round(t[m], 2)).ToArray();
+        double[] Values(Tally t) => world.Measures.Select(m => Math.Round(t[m.Name], 2)).ToArray();
 
-        /// <summary>Every measure for the world, each nation and each town, in <see cref="Tally.Names"/> order.</summary>
+        /// <summary>Every measure this world has, for the world, each nation and each town, in <see cref="World.Measures"/> order.</summary>
         object Row() => new
         {
             day = world.Day,
@@ -116,7 +116,7 @@ namespace Econoline.Cli
                 towns = world.Towns.Select(t => new
                 {
                     id = t.Id, nation = t.Nation?.Id, occupiedBy = t.OccupiedBy?.Id, battle = t.BattleToday, besieged = t.Besieged,
-                    incomeTaxBp = t.IncomeTaxBp, salesTaxBp = t.SalesTaxBp, minWage = M(t.MinWage), benefit = M(t.UnemploymentBenefit), pension = M(t.Pension), service = t.PublicMinutesPerHead,
+                    incomeTaxBp = t.IncomeTaxBp, salesTaxBp = t.SalesTaxBp, minWage = M(t.MinWage), benefit = M(t.UnemploymentBenefit), pension = M(t.Pension), service = t.PublicMinutesPerHead, propertyTaxBp = t.PropertyTaxBp, rentCapBp = t.RentCapBp,
                 }),
                 closed = world.Routes.Select((r, i) => new { r, i }).Where(x => x.r.Closed(world.Day)).Select(x => x.i),
                 carriers = world.Traders.Where(t => t.OnRoad && t.Destination != null).Select(t => new { from = t.Location.Id, to = t.Destination.Id, sea = t.Sea, part = Part(t), load = Load(t) }),
@@ -137,6 +137,14 @@ namespace Econoline.Cli
             return most == null ? null : n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " " + most.Name.ToLowerInvariant();
         }
 
+        string HomeOf(Family f)
+        {
+            if (!world.HousingOn) return null;
+            var h = f.Home; if (h == null) return "no home of their own";
+            int let = f.HomesOwned.Count(x => x != h); string more = let == 0 ? "" : let == 1 ? "; owns 1 more home" : "; owns " + let + " more homes";
+            return (h.Owner == f ? "owns the home, worth " + world.Money(h.Town.HomePrice * h.QualityBp / 10000) + (h.Loan != null ? ", with " + world.Money(h.Loan.Principal) + " still to pay" : "") : h.Social ? "rents from the town" : "rents for " + world.Money(h.Rent) + " a month") + more;
+        }
+
         string Work(Person p)
         {
             var s = world.Settings;
@@ -154,7 +162,7 @@ namespace Econoline.Cli
             return new
             {
                 id = p.Id, name = p.FirstName + " " + f.Surname, age = p.AgeYears, alive = p.Alive, work = p.Alive ? Work(p) : "died", town = f.Town.Id, town_name = f.Town.Name,
-                cls = f.Class, savings = M(f.Wealth), income = M(f.ExpectedIncome), hunger = p.HungerBp / 100,
+                cls = f.Class, savings = M(f.Wealth), income = M(f.ExpectedIncome), hunger = p.HungerBp / 100, home = HomeOf(f),
                 family = f.Members.Where(x => x != p).Select(x => new { id = x.Id, name = x.FirstName, age = x.AgeYears, partner = x == p.Partner, work = Work(x) }),
                 firms = w.Owned().Select(x => x.Name + " (" + x.Workers.Count + (x.Workers.Count == 1 ? " worker)" : " workers)")),
                 story = w.Story.Skip(Math.Max(0, w.Story.Count - 60)).Select(x => new { day = x.Day, kind = x.Kind, text = x.Text }),

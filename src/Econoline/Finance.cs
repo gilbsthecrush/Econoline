@@ -71,7 +71,8 @@ namespace Econoline
                     long reserveNeed = b.Deposits * S.BankReserveRatioBp / 10000 * 2;
                     if (b.profitMonth > 0 && b.Cash.Balance > reserveNeed + b.profitMonth)
                     {
-                        long div = b.profitMonth / 2;
+                        // a bank well above the capital its loans call for has no reason to keep its profits
+                        long div = HousingOn && b.Equity * 100 > b.LoansOutstanding * 12 ? b.profitMonth : b.profitMonth / 2;
                         if (b.Owner != null && b.Owner.members.Count > 0) PayOwner(b.Cash, b.Owner, div, "bank dividend");
                         else Ledger.Transfer(b.Cash, b.Nation.Treasury, div, "bank dividend");
                     }

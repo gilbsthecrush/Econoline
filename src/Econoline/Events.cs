@@ -221,6 +221,12 @@ namespace Econoline
                         detail += Where(e);
                     }
                     break;
+                case "rentCap": foreach (var t in TownsFor(e)) t.rentCapBp = (int)Math.Max(-1, e.Amount); detail = (e.Amount >= 0 ? "rents of sitting tenants may rise by at most " + Pct(e.Amount) + " a year" : "rent cap lifted") + Where(e); break;
+                case "propertyTax": foreach (var t in TownsFor(e)) t.propertyTaxBp = e.Bp; detail = "property tax " + Pct(e.Bp) + " a year" + Where(e); break;
+                case "buildHomes":
+                    foreach (var t in TownsFor(e)) for (long k = 0; k < e.Amount; k++) AddHome(t, 8000).WorkLeft = workPerHome * 8 / 10;
+                    detail = N0(e.Amount) + " homes to be built and let by the town" + (string.IsNullOrEmpty(e.Town) ? " in each town" : "") + Where(e);
+                    break;
                 case "randomEvents": RandomEventsOn = e.Amount != 0; detail = "random world events " + (RandomEventsOn ? "on" : "off"); break;
                 case "discovery":
                     foreach (var t in TownsFor(e)) if (t.resource.ContainsKey(e.Recipe)) t.resource[e.Recipe] += e.Amount;

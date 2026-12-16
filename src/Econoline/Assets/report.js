@@ -254,6 +254,17 @@
     return sec;
   }
 
+  // a switched-on module (housing, politics, ...): one chart per measure, a line per nation, or per town in a one-nation world
+  function moduleSection(D, root, m) {
+    var sec = h('section', null, null, root); sec.id = 'module-' + m.title.toLowerCase(); h('h2', null, m.title, sec);
+    var byTown = D.nations.length < 2, g = h('div', 'grid compact', null, sec);
+    m.measures.forEach(function (x) {
+      var rows = byTown ? x.towns : x.nations, who = byTown ? D.towns : D.nations, lines = rows.map(function (v, i) { return { name: who[i].name, v: v, c: i }; }).filter(function (l) { return l.v.some(function (v) { return v !== 0; }); });
+      if (lines.length > 8) lines = [{ name: 'World', v: x.world, c: 0 }];
+      if (lines.length) chart(g, D, x.title, x.note, lines, { unit: x.unit, zero: x.unit === '%' });
+    });
+  }
+
   function render(D, root) {
     root.innerHTML = '';
     var S = D.summary, AV = ' · 7-day average';
@@ -273,11 +284,12 @@
     if (D.ranges && D.nations.length < 2) rangeSection(D, root);
     if (D.nations.length > 1) {
       var nav = h('nav', 'jump', 'Jump to: ', root);
-      (D.ranges ? [['ranges', 'Likely range']] : []).concat([['nations-compared', 'Nations compared']]).concat(D.war ? [['war', 'War']] : []).concat([['world', 'World']]).concat(D.nations.map(function (n) { return ['nation-' + n.id, n.name]; })).forEach(function (x) { var a = h('a', null, x[1], nav); a.href = '#' + x[0]; });
+      (D.ranges ? [['ranges', 'Likely range']] : []).concat([['nations-compared', 'Nations compared']]).concat(D.war ? [['war', 'War']] : []).concat((D.modules || []).map(function (m) { return ['module-' + m.title.toLowerCase(), m.title]; })).concat([['world', 'World']]).concat(D.nations.map(function (n) { return ['nation-' + n.id, n.name]; })).forEach(function (x) { var a = h('a', null, x[1], nav); a.href = '#' + x[0]; });
       if (D.ranges) rangeSection(D, root);
       nationsCompared(D, root);
     }
     if (D.war) warSection(D, root);
+    (D.modules || []).forEach(function (m) { moduleSection(D, root, m); });
 
     h('h2', null, 'World', root).id = 'world';
     if (D.events.length) table(root, ['Day', 'Event', 'What changed'], D.events.map(function (e) { return [String(e.day), e.label || e.type, e.detail]; }), 'margin-bottom:14px').className = 'events';
@@ -318,7 +330,7 @@
     h('code', null, S.hash.substring(0, 16), f);
   }
 
-  var KIND = { prices: 'Prices', jobs: 'Jobs', famine: 'Hunger', recovered: 'Recovery', goal: 'Goal', bankrun: 'Bank run', event: 'Policy', random: 'Nature', war: 'War', battle: 'Battle', captured: 'Captured', seized: 'Seized', destroyed: 'Destroyed', founded: 'New firm', closed: 'Closure', bankrupt: 'Bankruptcy', sold: 'Takeover' };
+  var KIND = { homes: 'Housing', prices: 'Prices', jobs: 'Jobs', famine: 'Hunger', recovered: 'Recovery', goal: 'Goal', bankrun: 'Bank run', event: 'Policy', random: 'Nature', war: 'War', battle: 'Battle', captured: 'Captured', seized: 'Seized', destroyed: 'Destroyed', founded: 'New firm', closed: 'Closure', bankrupt: 'Bankruptcy', sold: 'Takeover' };
   var BUSINESS = { founded: 1, closed: 1, bankrupt: 1, sold: 1, seized: 1 };
   function news(root, D) {
     var townName = {}; D.towns.forEach(function (t) { townName[t.id] = t.name; });

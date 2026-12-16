@@ -90,7 +90,7 @@ namespace Econoline.Tests
             finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
         }
 
-        static string Root()
+        internal static string Root()
         {
             var d = new DirectoryInfo(AppContext.BaseDirectory);
             while (d != null && !File.Exists(Path.Combine(d.FullName, "Econoline.sln"))) d = d.Parent;

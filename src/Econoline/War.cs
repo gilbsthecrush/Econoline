@@ -608,6 +608,7 @@ namespace Econoline
                 if (f.Kind == FirmKind.Producer && rng.Chance((long)W.FirmLossPerDayBp * intensityBp / 10000)) { t.FirmsDestroyed++; CloseFirm(f, "destroyed", "destroyed in the fighting"); }
             }
             foreach (var f in t.families) Wreck(f.Pantry, rate / 2);
+            if (HousingOn) WreckHomes(t, (long)W.FirmLossPerDayBp * intensityBp / 10000 * 25); // homes are many and scattered: a quarter of a firm's risk
             long ppm = (long)W.CivilianDeathPpmPerDay * intensityBp / 10000;
             foreach (var f in t.families.ToArray())
                 foreach (var p in f.members.ToArray())

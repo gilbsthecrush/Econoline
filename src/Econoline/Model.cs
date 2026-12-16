@@ -153,6 +153,22 @@ namespace Econoline
         /// <summary>Sellers the family knows, per good (it buys from the cheapest with stock and now and then looks for a cheaper one).</summary>
         internal readonly Firm[][] Known;
         internal long needUnitsToday, unmetUnitsToday, discretionaryToday;
+        // housing
+        /// <summary>The home the family lives in (null: none, or the housing module is off).</summary>
+        public Home Home { get; internal set; }
+        internal readonly List<Home> owned = new List<Home>();
+        /// <summary>Homes the family owns: the one it lives in and any it lets or is selling.</summary>
+        public IReadOnlyList<Home> HomesOwned => owned;
+        internal HouseholdLoan credit;
+        /// <summary>The family's small personal loan, if it has one.</summary>
+        public HouseholdLoan PersonalLoan => credit;
+        /// <summary>Savings set aside for a home, or left from selling one: spent slowly, not as everyday money.</summary>
+        internal long nest;
+        /// <summary>Rent, mortgage and repairs per day.</summary>
+        internal long outgoings;
+        public long HousingCostPerDay => outgoings;
+        internal bool savingForHome;
+        internal int evictedDay = -9999, noCreditUntil;
         internal int lastClassRank, movedOnDay = -999;
         public long IncomeToday => incomeToday;
         public long SpentToday => spentToday;
@@ -319,6 +335,31 @@ namespace Econoline
         // a year's memory, so headlines can say what changed
         internal readonly long[][] priceByMonth = new long[12][];
         internal readonly long[] wageByMonth = new long[12];
+        // housing (see Housing.cs)
+        internal readonly List<Home> homes = new List<Home>(), toLet = new List<Home>(), onSale = new List<Home>();
+        public IReadOnlyList<Home> Homes => homes;
+        /// <summary>Monthly rent new tenants agree to for an average home.</summary>
+        public long RentLevel => rentLevel;
+        /// <summary>What an average home sells for.</summary>
+        public long HomePrice => priceLevel;
+        internal long rentLevel, priceLevel, openingRent, rentIndex = 10000, rentToday, workWanted, salesPerMonth;
+        internal int letsMonth, seekers, homeless, pressure, ownersBp, rentCapBp = -1, propertyTaxBp, evictionsMonth, repossessionsMonth;
+        internal readonly long[] homePriceByMonth = new long[12], rentByMonth = new long[12];
+        internal long evictions, repossessions, homesBuilt, homesSold, homesDestroyed;
+        /// <summary>People without a home.</summary>
+        public int Homeless => homeless;
+        /// <summary>Share of households that own the home they live in.</summary>
+        public int OwnersBp => ownersBp;
+        /// <summary>Yearly property tax, as a share of a home's value.</summary>
+        public int PropertyTaxBp => propertyTaxBp;
+        /// <summary>Most a sitting tenant's rent may rise in a year (-1: no limit).</summary>
+        public int RentCapBp => rentCapBp;
+        public int HomesToLet => toLet.Count;
+        public int HomesForSale => onSale.Count;
+        public long Evictions => evictions;
+        public long Repossessions => repossessions;
+        public long HomesBuilt => homesBuilt;
+        public long HomesSold => homesSold;
         internal readonly int[] unempByMonth = new int[12];
         internal readonly Dictionary<string, int>[] jobsByMonth = new Dictionary<string, int>[12];
         internal long needMonth, unmetMonth, needLastMonth, unmetLastMonth;
@@ -515,7 +556,13 @@ namespace Econoline
         internal void List(Family f) { if (f.listedAt == this) return; f.listedAt?.depositors.Remove(f); f.listedAt = this; depositors.Add(f); }
         public IReadOnlyList<Loan> Loans => loans;
         public long Deposits { get { long d = 0; foreach (var h in depositors) d += h.Deposit; return d; } }
-        public long LoansOutstanding { get { long d = 0; foreach (var l in loans) d += l.Principal; return d; } }
+        public long LoansOutstanding { get { long d = householdDebt; foreach (var l in loans) d += l.Principal; return d; } }
+        internal readonly List<HouseholdLoan> householdLoans = new List<HouseholdLoan>();
+        /// <summary>Mortgages and personal loans.</summary>
+        public IReadOnlyList<HouseholdLoan> HouseholdLoans => householdLoans;
+        internal long householdDebt;
+        public long HouseholdDebt => householdDebt;
+        internal readonly int[] rateByMonth = new int[12];
         /// <summary>Public debt the bank holds (lent to its nation's treasury).</summary>
         public long BondsHeld { get; internal set; }
         public long Equity => Cash.Balance + LoansOutstanding + BondsHeld - Deposits;

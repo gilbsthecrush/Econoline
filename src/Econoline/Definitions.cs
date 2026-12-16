@@ -163,7 +163,10 @@ namespace Econoline
         public int SchoolStartAge { get; set; } = 6;
         public int SchoolEndAge { get; set; } = 16;
         public int EducationSkillPerYearBp { get; set; } = 300;
-        public int PairingPerYearBp { get; set; } = 2500;
+        /// <summary>Single adults under 60 who move in with a partner in a year.</summary>
+        public int PairingPerYearBp { get; set; } = 1500;
+        /// <summary>Couples who part in a year, married or not (0: never).</summary>
+        public int SeparationPerYearBp { get; set; } = 300;
         public int LeaveHomePerYearBp { get; set; } = 2500;
         public int FamineMortalityPerYearBp { get; set; } = 10000;
         public long MovingCostPerKm { get; set; } = 40;
@@ -175,10 +178,86 @@ namespace Econoline
         /// <summary>Armies, battles, occupation and war finance.</summary>
         public WarSettingsDefinition War { get; set; } = new WarSettingsDefinition();
 
+        /// <summary>Homes, rents, mortgages and building (off unless given; <c>"housing": {}</c> turns it on with real-world defaults).</summary>
+        public HousingSettingsDefinition Housing { get; set; }
+
         public TraitsDefinition Traits { get; set; } = new TraitsDefinition();
 
         /// <summary>Fields this version no longer uses (e.g. v0.3 rule settings); the validator names them.</summary>
         [JsonExtensionData] public Dictionary<string, JsonElement> Unused { get; set; }
+    }
+
+    /// <summary>
+    /// The housing module. The shares describe the opening stock of homes; after that owners, tenants, buyers, builders and banks decide.
+    /// Defaults are typical of rich countries: about two thirds own their home, rent takes about a quarter of income, gross yields are near 6%.
+    /// </summary>
+    public sealed class HousingSettingsDefinition
+    {
+        public bool Enabled { get; set; } = true;
+        /// <summary>The good that repairs and new homes are made of. If the world has none with this id, a labour-only building trade is added.</summary>
+        public string Good { get; set; } = "building";
+        /// <summary>Share of each town's workers that start in the building trade, when it is added.</summary>
+        public int BuildersBp { get; set; } = 450;
+        /// <summary>Opening rent of an average home, as a share of the average family's income.</summary>
+        public int RentShareBp { get; set; } = 2500;
+        /// <summary>Opening yearly rent as a share of a home's price.</summary>
+        public int RentYieldBp { get; set; } = 600;
+        /// <summary>Opening share of families who own the home they live in (richer and older families more often).</summary>
+        public int OwnersBp { get; set; } = 6500;
+        /// <summary>Opening share of those owners who still have a mortgage.</summary>
+        public int MortgagedBp { get; set; } = 5000;
+        /// <summary>Homes owned and let by the town, as a share of families; they go to the poorest tenants.</summary>
+        public int SocialBp { get; set; } = 1000;
+        /// <summary>Rent of a town-owned home: at most this share of the tenant's income.</summary>
+        public int SocialRentBp { get; set; } = 2500;
+        /// <summary>Opening share of homes that stand empty, and the share at which landlords neither raise nor cut what they ask.</summary>
+        public int VacancyBp { get; set; } = 500;
+        /// <summary>Units of building work in an average home (0: enough to make building cost about 65% of the opening price).</summary>
+        public long WorkPerHome { get; set; }
+        /// <summary>Days it takes to build a home.</summary>
+        public int BuildDays { get; set; } = 180;
+        /// <summary>Repairs a home needs each year, as a share of the work in it.</summary>
+        public int RepairsPerYearBp { get; set; } = 150;
+        /// <summary>Profit builders of homes want over the cost of the work.</summary>
+        public int BuilderMarginBp { get; set; } = 1000;
+        /// <summary>Homes a family views before it chooses.</summary>
+        public int Viewings { get; set; } = 8;
+        /// <summary>Most that what is asked for an empty home moves in a week.</summary>
+        public int AskStepPerWeekBp { get; set; } = 20;
+        /// <summary>Most that a seller's asking price moves in a month.</summary>
+        public int SaleStepPerMonthBp { get; set; } = 100;
+        /// <summary>Months of sales usually on the market: with more than this unsold, asking prices come down.</summary>
+        public int MonthsOnSale { get; set; } = 6;
+        /// <summary>How far a sitting tenant's rent moves toward the going rent at each yearly review.</summary>
+        public int SittingTenantBp { get; set; } = 5000;
+        /// <summary>Share of the rent a poor family cannot carry that a town with family support pays (up to the going rent of an ordinary home).</summary>
+        public int RentSupportBp { get; set; } = 8000;
+        /// <summary>Days of unpaid rent before a tenant is evicted.</summary>
+        public int EvictionDays { get; set; } = 90;
+        /// <summary>Days of missed payments before a bank takes the home.</summary>
+        public int RepossessionDays { get; set; } = 150;
+        /// <summary>Mortgage interest over the central bank's rate.</summary>
+        public int MortgageSpreadBp { get; set; } = 150;
+        /// <summary>Length of a new mortgage.</summary>
+        public int MortgageMonths { get; set; } = 300;
+        /// <summary>Most a bank lends against a home, as a share of its price; the rest is the buyer's deposit.</summary>
+        public int MaxLoanToValueBp { get; set; } = 8500;
+        /// <summary>Most of a family's income a bank lets debt payments take.</summary>
+        public int MaxPaymentShareBp { get; set; } = 3300;
+        /// <summary>Interest on a personal loan, over the central bank's rate.</summary>
+        public int PersonalSpreadBp { get; set; } = 800;
+        /// <summary>Share of renting families who look at homes to buy in a month.</summary>
+        public int HouseHuntPerMonthBp { get; set; } = 1000;
+        /// <summary>Share of well-off owners who consider buying a home to let in a month.</summary>
+        public int InvestPerMonthBp { get; set; } = 500;
+        /// <summary>How much more than the rent of the same home families will pay to own it.</summary>
+        public int OwningWorthBp { get; set; } = 2500;
+        /// <summary>How much of last year's price change buyers expect to go on (people extrapolate; this is what makes booms and slumps).</summary>
+        public int TrendBeliefBp { get; set; } = 2500;
+        /// <summary>Share of what it could spend on comforts that a family saving for a home puts aside.</summary>
+        public int HomeSavingBp { get; set; } = 2000;
+        /// <summary>How many times likelier a person without a home is to die than others their age.</summary>
+        public int HomelessMortalityX100 { get; set; } = 300;
     }
 
     /// <summary>A trait's average and how widely people differ (triangular spread of +/- spreadBp around the mean).</summary>

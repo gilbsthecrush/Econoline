@@ -106,6 +106,7 @@ A world is one JSON file. `//` and `/* */` comments and trailing commas are allo
 | `shipFuelUseBp` | 1500 | a ship's fuel use per unit-km against a lorry's (10000 = the same) |
 | `commodityStorageDays` | 15 | a mine or well (a recipe with a `resource`, no inputs and a good that keeps) runs at capacity and keeps every built well manned until it holds this many days of full output; 0 = it produces to orders like any firm |
 | `wageIndexationBp` | 5000 | share of local inflation a firm that is not losing money adds to pay each year (halved when unemployment is over 10%) |
+| `pairingPerYearBp` / `separationPerYearBp` | 1500 / 300 | share of single adults who find a partner, and of couples who part, in a year |
 | `sellerPreferenceBp` | 2500 | how much dearer a seller can seem to a family for being out of its way or not to its taste; each family and seller draws its own between 0 and this. 0 = every family buys from the cheapest seller it knows |
 
 ### settings.war
@@ -147,6 +148,48 @@ The war module (see [war-design.md](war-design.md)). It does nothing until a nat
 Haulage labour per unit is scaled by the vehicle's size and speed against a 3000-unit, 40-km-a-day cart, so a large lorry or a ship is far cheaper per unit-km than a cart.
 
 **Population model.** Every review period each stratum has births and deaths (fractions carry over, so small towns still change). *Prospects* are income against the cost of the stratum's needs, minus a penalty for unmet needs. People move along open routes to the same stratum id in the neighbouring town when its prospects are clearly better; crossing into another nation needs both nations' borders open. They take their share of the stratum's cash with them (a ledger transfer, so money is conserved). Within a town, people rise to the next stratum (listed poorest first) when they are nearly as rich as it, and fall when the stratum above becomes poorer than theirs.
+
+### settings.housing
+
+Homes, rents, mortgages and household debt. Leave the block out and the world has no housing market; `"housing": {}` switches it on with the defaults below. The opening stock is built from the families in the file: who owns, who rents from whom, who still has a mortgage, and which homes the town lets.
+
+Families pay rent or a mortgage each month, look for another home when theirs no longer suits their means, save for a deposit, buy, sell and inherit. Landlords set rents from how long homes around theirs stand empty; builders start homes when one sells for more than it costs. Unpaid rent ends in eviction and unpaid mortgages in repossession. Everything is paid to someone: rent to a landlord or the town, interest to a bank, repairs to builders.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `enabled` | true | false switches the module off |
+| `good` | building | the good that repairs and new homes are made of. If the world has none with this id, a labour-only building trade is added |
+| `buildersBp` | 450 | share of each town's workers that start in the building trade, when it is added |
+| `rentShareBp` | 2500 | opening rent of an average home, as a share of the average family's income |
+| `rentYieldBp` | 600 | opening yearly rent as a share of a home's price |
+| `ownersBp` | 6500 | opening share of families who own the home they live in (richer and older families more often) |
+| `mortgagedBp` | 5000 | opening share of those owners who still have a mortgage |
+| `socialBp` | 1000 | homes owned and let by the town, as a share of families; they go to the poorest tenants |
+| `socialRentBp` | 2500 | rent of a town-owned home: at most this share of the tenant's income |
+| `vacancyBp` | 500 | opening share of homes that stand empty, and the share at which landlords neither raise nor cut what they ask |
+| `workPerHome` | 0 | units of building work in an average home (0: enough to make building cost about 65% of the opening price) |
+| `buildDays` | 180 | days it takes to build a home |
+| `repairsPerYearBp` | 150 | repairs a home needs each year, as a share of the work in it |
+| `builderMarginBp` | 1000 | profit builders of homes want over the cost of the work |
+| `viewings` | 8 | homes a family views before it chooses |
+| `askStepPerWeekBp` | 20 | most that what is asked for an empty home moves in a week |
+| `saleStepPerMonthBp` | 100 | most that a seller's asking price moves in a month |
+| `monthsOnSale` | 6 | months of sales usually on the market: with more than this unsold, asking prices come down |
+| `sittingTenantBp` | 5000 | how far a sitting tenant's rent moves toward the going rent at each yearly review |
+| `rentSupportBp` | 8000 | share of the rent a poor family cannot carry that a town with family support pays (up to the going rent of an ordinary home) |
+| `evictionDays` | 90 | days of unpaid rent before a tenant is evicted |
+| `repossessionDays` | 150 | days of missed payments before a bank takes the home |
+| `mortgageSpreadBp` | 150 | mortgage interest over the central bank's rate |
+| `mortgageMonths` | 300 | length of a new mortgage |
+| `maxLoanToValueBp` | 8500 | most a bank lends against a home, as a share of its price; the rest is the buyer's deposit |
+| `maxPaymentShareBp` | 3300 | most of a family's income a bank lets debt payments take |
+| `personalSpreadBp` | 800 | interest on a personal loan, over the central bank's rate |
+| `houseHuntPerMonthBp` | 1000 | share of renting families who look at homes to buy in a month |
+| `investPerMonthBp` | 500 | share of well-off owners who consider buying a home to let in a month |
+| `owningWorthBp` | 2500 | how much more than the rent of the same home families will pay to own it |
+| `trendBeliefBp` | 2500 | how much of last year's price change buyers expect to go on (people extrapolate; this is what makes booms and slumps) |
+| `homeSavingBp` | 2000 | share of what it could spend on comforts that a family saving for a home puts aside |
+| `homelessMortalityX100` | 300 | how many times likelier a person without a home is to die than others their age |
 
 ## goods[]
 
@@ -292,6 +335,9 @@ Applied at the start of `day`. Also usable in a separate scenario file (`{ "name
 | `interestRate` | `nation`, `bp` | set the nation's bank policy rate (bp per year) |
 | `productivity` | `bp`, optional `recipe`, optional `town` | permanent output multiplier `bp`/10000: for one recipe, or for all production |
 | `exportPrice` | `nation`, `good`, `amount` | merchants shipping `good` out of `nation` pay at least `amount` a unit; the state keeps the difference over the seller's price (logged as `export levy`). `0` lifts it |
+| `rentCap` | `amount`, optional `town`/`nation` | most a sitting tenant's rent may rise in a year, in bp; `-1` lifts it. New lettings are free, as under most real caps (needs `settings.housing`) |
+| `propertyTax` | `bp`, optional `town`/`nation` | yearly tax on the value of homes, paid by owners to the town (needs `settings.housing`) |
+| `buildHomes` | `amount`, optional `town`/`nation` | each town orders `amount` homes, paid from its treasury as they are built, and lets them (needs `settings.housing`) |
 | `mobilize` | `nation`, `bp` | call up `bp` of the workforce (0..5000); raises an army if the nation has none |
 | `demobilize` | `nation` | send soldiers home down to the peacetime army |
 | `war` | `from`, `to`, optional `town`, optional `goal` | `from` declares war on `to` and marches on `town` (default: the nearest). `goal` is `raid`, `siege` (occupy, the default) or `conquer` (annex). The defender calls up `warDraftBp`; the border closes |

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Housing** (`settings.housing`, off unless the block is there). Every family rents, owns or is without a home. Landlords set rents by how full the town is, families save for deposits and take mortgages, builders build when it pays, and missed payments end in eviction or repossession. New events `rentCap`, `propertyTax` and `buildHomes`; new measures `rent`, `homePrice`, `owners`, `homeless`, `emptyHomes` and `householdDebt`; `modules.csv`.
+- **Couples part as well as pair** (`separationPerYearBp` 300, `pairingPerYearBp` now 1500). Before, households only ever grew, so their number fell year after year. This shifts the results of every world.
 - **Live Studio.** A *Live* button plays the world day by day: play, pause, four speeds, a map (towns, roads, sea lanes, lorries, ships, armies, sieges), live charts, and orders such as taxes, interest rates, tariffs, embargoes or a war that take effect the next day. *Open as report* repeats the same run exactly and shows the full report. In the library: `World.Enact` and `World.Enacted`. Towns can be given a place on the map with `x` and `y`.
 - **News says why.** Monthly headlines about prices, jobs and hunger, and every closure, carry the cause found in the engine's own books, traced back to a shock or policy where there is one (`NewsItem.Cause`, the `cause` column of `news.csv`). People and families have names.
 - **Goals** in a world or scenario file (`goals`): keep a measure within limits, or reach them, by a given day.

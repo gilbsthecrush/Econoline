@@ -17,6 +17,7 @@ namespace Econoline
         sealed class Seen { public Firm Employer; public bool Army; public int Years; }
         readonly Dictionary<Person, Seen> before = new Dictionary<Person, Seen>();
         readonly Dictionary<string, string> firms = new Dictionary<string, string>();
+        Home home; bool ownsHome;
         Family family; Town town; Person partner; long markWealth; bool hungry, over; int jobless;
 
         internal LifeWatch(World w, Person p)
@@ -38,6 +39,7 @@ namespace Econoline
         {
             family = f; markWealth = Math.Max(1, f.Wealth);
             foreach (var m in f.members) if (!before.ContainsKey(m)) before[m] = Look(m);
+            home = f.Home; ownsHome = home != null && home.Owner == f;
             firms.Clear(); foreach (var x in Owned()) firms[x.Id] = x.Name;
         }
 
@@ -83,6 +85,15 @@ namespace Econoline
                 }
             }
             foreach (var m in family.members) if (!before.ContainsKey(m)) { Note("family", m.AgeDays < 30 ? m.FirstName + " was born." : m.FirstName + " joined the household."); before[m] = Look(m); }
+            if (world.HousingOn)
+            {
+                bool owns = family.Home != null && family.Home.Owner == family;
+                if (family.Home == null && home != null) Note("home", family.evictedDay == world.Day ? "The family lost its home: " + (ownsHome ? "the bank took it." : "it could not pay the rent.") : "The family gave up its home.");
+                else if (family.Home != null && owns && !ownsHome) Note("home", "The family bought a home" + (family.Home.Loan != null ? ", with " + world.Money(family.Home.Loan.Principal) + " borrowed." : "."));
+                else if (family.Home != home && family.Home != null) Note("home", owns ? "The family moved into a home it owns." : "The family moved into a rented home, for " + world.Money(family.Home.Rent) + " a month.");
+                else if (ownsHome && !owns) Note("home", "The family sold its home and stayed on as tenants.");
+                home = family.Home; ownsHome = owns;
+            }
             if (world.Day % 7 != 0) return;
             var now = Owned().ToDictionary(f => f.Id, f => f.Name);
             foreach (var f in now) if (!firms.ContainsKey(f.Key)) { firms[f.Key] = f.Value; Note("business", "The family is now in business: " + f.Value + "."); }

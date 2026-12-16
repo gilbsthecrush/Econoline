@@ -88,7 +88,7 @@ namespace Econoline
 
         World(WorldDefinition def, ulong seed)
         {
-            Definition = def; S = def.Settings; worldRng = new Rng(seed);
+            PrepareHousing(def); Definition = def; S = def.Settings; worldRng = new Rng(seed);
             RandomEventsOn = S.RandomEvents == null || S.RandomEvents.Enabled;
             for (int i = 0; i < def.Goods.Count; i++) { var g = new Good(i, def.Goods[i]); goods.Add(g); goodById[g.Id] = g; }
             GoodsLedger = new GoodsLedger(goods.Count);
@@ -195,6 +195,7 @@ namespace Econoline
             }
             foreach (var t in towns) { BasketWeights(t); t.Cpi = 10000; for (int m = 0; m < 12; m++) t.cpiByMonth[m] = 10000; }
             foreach (var t in towns) for (int m = 0; m < 12; m++) { t.wageByMonth[m] = t.Wage; t.unempByMonth[m] = t.UnemploymentBp; for (int g = 0; g < goods.Count; g++) t.priceByMonth[m][g] = t.avgPrice[g] > 0 ? t.avgPrice[g] : goods[g].BasePrice; }
+            InitHousing();
             scheduled.AddRange((def.Events ?? new List<EventDefinition>()).OrderBy(e => e.Day)); // events of one day happen in the order given
             foreach (var g in def.Goals ?? new List<GoalDefinition>()) goals.Add(new Goal { Definition = g });
             Check();
@@ -314,6 +315,7 @@ namespace Econoline
             if (armies.Count > 0) ArmyProcurement();
             Trade();
             foreach (var t in towns) if (t.sellersDirty) RebuildSellers(t);
+            HousingDay();
             EachTown(t => { Households(t); FirmDecisions(t); });
             foreach (var t in towns) MonthlyFirms(t);
             if (armies.Count > 0 || wars.Count > 0) Campaigns();
@@ -389,6 +391,12 @@ namespace Econoline
             foreach (var a in armies) sb.Append(a.Id).Append(a.Location.Id).Append(a.next?.Id).Append(a.Size).Append('.').Append(a.MoraleBp).Append('.').Append(a.SupplyBp).Append(a.Target?.Id);
             foreach (var n in nations) sb.Append(n.DraftBp).Append('.').Append(n.PublicDebt).Append('.').Append(n.BondsOutstanding);
             foreach (var t in towns) sb.Append(t.OccupiedBy?.Id).Append(t.Nation?.Id).Append(t.siegeDays).Append(t.garrison);
+            if (HousingOn) foreach (var t in towns)
+                {
+                    sb.Append(t.rentLevel).Append('.').Append(t.priceLevel).Append('.').Append(t.rentIndex).Append('.').Append(t.pressure).Append('.').Append(t.rentCapBp).Append('.').Append(t.propertyTaxBp);
+                    foreach (var h in t.homes) sb.Append(h.Id).Append(h.Owner?.Id).Append(h.Occupant?.Id).Append(h.Rent).Append('.').Append(h.Ask).Append('.').Append(h.QualityBp).Append('.').Append(h.wear).Append('.').Append(h.WorkLeft).Append('.').Append(h.arrears).Append('.').Append(h.Loan?.Principal).Append(h.Loan?.Payment);
+                    foreach (var f in t.families) sb.Append(f.nest).Append('.').Append(f.outgoings).Append('.').Append(f.credit?.Principal);
+                }
             foreach (var tr in traders) sb.Append(tr.Id).Append(tr.Location.Id).Append(tr.Destination?.Id).Append(tr.DaysLeft).Append(tr.askPrice);
             using (var sha = SHA256.Create())
             {

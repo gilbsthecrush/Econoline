@@ -33,6 +33,8 @@ namespace Econoline
         public Dictionary<string, long> Destroyed = new Dictionary<string, long>();
         /// <summary>Wars going on today, as "attacker>defender".</summary>
         public List<string> Wars = new List<string>();
+        /// <summary>Measures of the modules that are on (<see cref="World.Measures"/> with a module): a row for the world, then each nation, then each town.</summary>
+        public double[][] Modules;
     }
 
     public sealed class BankSnapshot
@@ -238,6 +240,7 @@ namespace Econoline
             }
             for (int step = 1; step < towns.Count; step *= 2) for (int k = 0; k + step < towns.Count; k += step * 2) wealth[k] = Merged(wealth[k], wealth[k + step]);
             s.GiniBp = towns.Count == 0 ? 0 : SortedGini(wealth[0]);
+            s.Modules = ModuleValues();
             foreach (var w in wars) if (w.Active) s.Wars.Add(w.Attacker.Id + ">" + w.Defender.Id);
             foreach (var tr in traders)
             {

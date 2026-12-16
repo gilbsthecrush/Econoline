@@ -12,10 +12,10 @@
     inflation: ['Inflation', '%', 'Consumer prices against a year earlier'], cpi: ['Consumer prices', '', 'Opening level = 100'], wage: ['Hourly pay', '', 'Average offer'],
     wealthPerHead: ['Savings per person', '', 'Cash and bank deposits'], outputPerHead: ['Output per person', '', 'Daily production at opening prices'], firms: ['Firms in business', '', 'Open firms and shops'],
     population: ['People', '', 'Living here today'], treasury: ['Public purse', '', 'Nation and town treasuries'], publicDebt: ['Public debt', '', 'Owed to the bank'], soldiers: ['Soldiers', '', 'Under arms']
-  };
+  }; // a world's switched-on modules add theirs when it starts
   var NOISY = { unemployment: 1, unmet: 1, outputPerHead: 1 };
   var CHARTS = ['unemployment', 'cpi', 'unmet', 'wage', 'wealthPerHead', 'firms'];
-  var KIND = { prices: 'Prices', jobs: 'Jobs', famine: 'Hunger', recovered: 'Recovery', goal: 'Goal', bankrun: 'Bank run', event: 'Policy', random: 'Nature', war: 'War', battle: 'Battle', captured: 'Captured', seized: 'Seized', destroyed: 'Destroyed',
+  var KIND = { homes: 'Housing', prices: 'Prices', jobs: 'Jobs', famine: 'Hunger', recovered: 'Recovery', goal: 'Goal', bankrun: 'Bank run', event: 'Policy', random: 'Nature', war: 'War', battle: 'Battle', captured: 'Captured', seized: 'Seized', destroyed: 'Destroyed',
     founded: 'New firm', closed: 'Closure', bankrupt: 'Bankruptcy', sold: 'Takeover' };
   var BUSINESS = { founded: 1, closed: 1, bankrupt: 1, sold: 1, destroyed: 1, seized: 1 };
   var SPEEDS = [['1 day/s', 1, 1000], ['5', 1, 200], ['20', 4, 200], ['Fast', 10, 0]];
@@ -36,7 +36,7 @@
     pause(); gen++; id = null; busy = false; var w = getWorld(); if (!w) return;
     $('liveBody').style.opacity = .5; rows = []; news = []; sel = null; found = null; showErrors([]);
     post('start', { world: w.def, seed: w.seed }).then(function (j) {
-      id = j.id; map = j.map; place(); take(j.state); buildShell(); draw(true); $('liveBody').style.opacity = 1;
+      id = j.id; map = j.map; map.extra = []; map.info.forEach(function (m) { MEASURE[m.name] = [m.title, m.unit, m.note]; if (m.module) map.extra.push(m.name); }); if (map.measures.indexOf(shade) < 0) shade = 'unemployment'; place(); take(j.state); buildShell(); draw(true); $('liveBody').style.opacity = 1;
     }).catch(function (e) { $('liveBody').style.opacity = 1; fail(e); });
   }
   function take(s) {
@@ -115,7 +115,7 @@
     h('div', 'goals', null, b).id = 'goals';
     var s = h('div', 'stage', null, b), left = h('div', 'pane', null, s); left.id = 'mapPane';
     var mh = h('div', 'maphead', null, left), lab = h('label', null, 'Shade towns by ', mh), pick = h('select', null, null, lab);
-    ['unemployment', 'unmet', 'inflation', 'cpi', 'wage', 'wealthPerHead', 'outputPerHead', 'population', 'firms'].forEach(function (m) { var x = h('option', null, MEASURE[m][0], pick); x.value = m; x.selected = m === shade; });
+    ['unemployment', 'unmet', 'inflation', 'cpi', 'wage', 'wealthPerHead', 'outputPerHead', 'population', 'firms'].concat(map.extra).forEach(function (m) { var x = h('option', null, MEASURE[m][0], pick); x.value = m; x.selected = m === shade; });
     pick.onchange = function () { shade = pick.value; drawMap(); };
     var sc = h('span', 'scale', null, mh); h('span', null, '', sc).id = 'lo'; h('i', null, null, sc); h('span', null, '', sc).id = 'hi';
     h('div', null, null, left).id = 'liveMap'; h('div', 'mapkey', null, left).id = 'mapkey';
@@ -210,7 +210,7 @@
     else lines = map.nations.map(function (n, i) { return { name: n.name, w: { n: i }, c: i }; }).slice(0, 8);
     var D = { days: at.map(function (i) { return rows[i].day; }), events: [] };
     st.orders.forEach(function (o) { var d = D.days.reduce(function (a, b) { return Math.abs(b - o.day) < Math.abs(a - o.day) ? b : a; }); if (Math.abs(d - o.day) <= every) D.events.push({ day: d, label: o.label || o.type }); });
-    CHARTS.forEach(function (m) {
+    CHARTS.concat(map.extra).forEach(function (m) {
       Econoline.chart(host, D, MEASURE[m][0], MEASURE[m][2] + (NOISY[m] ? ' · 7-day average' : ''), lines.map(function (l) {
         return { name: l.name, c: l.c, dash: l.dash, v: at.map(function (i) { if (!NOISY[m]) return value(rows[i], l.w, m); var s = 0, k = 0; for (var j = Math.max(0, i - 6); j <= i; j++) { s += value(rows[j], l.w, m); k++; } return s / k; }) };
       }), { unit: MEASURE[m][1], zero: m !== 'cpi' });
@@ -246,6 +246,9 @@
     ['Work and welfare', [
       ['minWage', 'Minimum wage', 'any', [['amount', 'Per hour', 5, 'money']], 'minWage'], ['benefit', 'Unemployment benefit', 'any', [['amount', 'Per day', 10, 'money']], 'benefit'], ['pension', 'Pension', 'any', [['amount', 'Per day', 10, 'money']], 'pension'],
       ['publicService', 'Public services', 'any', [['amount', 'Minutes of work per resident per day', 30]], 'service']]],
+    ['Housing', [
+      ['rentCap', 'Cap on rent rises', 'any', [['amount', 'Most a rent may rise in a year (%)', 2, 'pc']], 'rentCapBp'], ['propertyTax', 'Property tax', 'any', [['bp', 'Share of a home\'s value a year (%)', 1, 'pc']], 'propertyTaxBp'],
+      ['buildHomes', 'Build homes to let', 'any', [['amount', 'Homes per town', 50]]]], 'housing'],
     ['Trade and prices', [
       ['tariff', 'Tariff on imports', 'nation', [['bp', 'New rate (%)', 10, 'pc']], 'tariffBp'], ['borders', 'Open or close the borders', 'nation', [['amount', 'Borders', 0, 'yes']], 'openBorders'], ['embargo', 'Embargo', 'pair', [DAYS]], ['closeRoute', 'Close a road', 'road', [DAYS]],
       ['priceCap', 'Price cap', 'any', [['good'], ['amount', 'Highest price (0 lifts it)', 5, 'money']]], ['ration', 'Ration a good', 'any', [['good'], ['amount', 'Thousandths of a unit per person per day (0 lifts it)', 500]]], ['exportPrice', 'Export price', 'nation', [['good'], ['amount', 'Price abroad (0 lifts it)', 10, 'money']]]]],
@@ -262,7 +265,7 @@
   function drawAct(b) {
     b.innerHTML = ''; var form = h('form', 'form', null, b); form.id = 'actForm'; form.noValidate = true;
     field(form, 'what', 'What to do', function (l) {
-      var s = h('select', null, null, l); ACTS.forEach(function (g) { if (g[0] === 'War' && (!map.war || !map.nations.length)) return; var o = h('optgroup', null, null, s); o.label = g[0]; g[1].forEach(function (a) { if (!map.nations.length && a[2] !== 'any' && a[2] !== 'road' && a[2] !== 'world') return; var x = h('option', null, a[1], o); x.value = a[0]; x.selected = a[0] === act; }); });
+      var s = h('select', null, null, l); ACTS.forEach(function (g) { if (g[0] === 'War' && (!map.war || !map.nations.length) || g[2] && !map[g[2]]) return; var o = h('optgroup', null, null, s); o.label = g[0]; g[1].forEach(function (a) { if (!map.nations.length && a[2] !== 'any' && a[2] !== 'road' && a[2] !== 'world') return; var x = h('option', null, a[1], o); x.value = a[0]; x.selected = a[0] === act; }); });
       s.onchange = function () { act = s.value; drawAct(b); }; return s;
     });
     var a = spec(act), scope = a[2], N = map.nations, T = map.towns;
@@ -294,7 +297,7 @@
   function drawNow() {
     var form = $('actForm'), p = $('actNow'); if (!form || !p) return; var a = spec(act), k = a[4]; if (!k) return; var el0 = form.elements;
     var list = a[2] === 'nation' ? st.nations.filter(function (n) { return n.id === el0.nation.value; }) : st.towns.filter(function (t) { var w = el0.where.value; return !w || (w[0] === 'n' ? t.nation === w.slice(2) : t.id === w.slice(2)); });
-    var seen = {}; list.forEach(function (x) { var v = x[k]; if (v == null) return; seen[k === 'openBorders' ? (v ? 'open' : 'closed') : /Bp$/.test(k) ? v / 100 + '%' : k === 'service' ? String(v) : Econoline.money(v)] = 1; });
+    var seen = {}; list.forEach(function (x) { var v = x[k]; if (v == null) return; seen[k === 'openBorders' ? (v ? 'open' : 'closed') : /Bp$/.test(k) ? (v < 0 ? 'none' : v / 100 + '%') : k === 'service' ? String(v) : Econoline.money(v)] = 1; });
     var all = Object.keys(seen); p.textContent = all.length ? 'Now: ' + all.slice(0, 5).join(', ') + (all.length > 5 ? '…' : '') : '';
   }
   function drawOrders() { var u = $('orders'); if (!u) return; u.innerHTML = ''; st.orders.slice().reverse().forEach(function (o) { h('li', null, 'Day ' + o.day + ': ' + o.type + [o.nation, o.town, o.from, o.to].filter(Boolean).map(function (x) { return ' · ' + nameOf(x); }).join('') + (o.good ? ' · ' + o.good : ''), u); }); }
@@ -320,6 +323,7 @@
       h('p', null, (l.alive ? l.work.charAt(0).toUpperCase() + l.work.slice(1) : 'Died') + ' · ' + l.town_name + ' · ' + (l.cls || ''), c);
       h('p', null, 'Savings ' + Econoline.money(l.savings) + ' · income ' + Econoline.money(l.income) + ' a day' + (l.hunger >= 10 ? ' · going without ' + l.hunger + '% of what they need' : ''), c);
       if (l.family.length) h('p', null, 'With ' + l.family.map(function (m) { return m.name + (m.partner ? ' (partner)' : '') + ', ' + m.age; }).join('; '), c);
+      if (l.home) h('p', null, l.home.charAt(0).toUpperCase() + l.home.slice(1), c);
       if (l.firms.length) h('p', null, 'Owns ' + l.firms.slice(0, 4).join(', ') + (l.firms.length > 4 ? ' and ' + (l.firms.length - 4) + ' more' : ''), c);
       var o = h('ol', null, null, c); l.story.slice().reverse().forEach(function (s) { var li = h('li', null, null, o); h('time', null, 'day ' + s.day, li); h('span', null, s.text, li); }); if (tops[i]) o.scrollTop = tops[i];
     });
