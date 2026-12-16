@@ -9,8 +9,10 @@ namespace Econoline
     /// <summary>A cash balance with a single owner. Balances only change through <see cref="Ledger"/>.</summary>
     public sealed class Account
     {
-        internal Account(int index, string id, AccountKind kind) { Index = index; Id = id; Kind = kind; }
-        internal readonly int Index;
+        internal Account(string id, AccountKind kind) { Id = id; Kind = kind; Shared = kind == AccountKind.Nation || kind == AccountKind.Bank || kind == AccountKind.Army; }
+        /// <summary>More than one town pays into or out of this account.</summary>
+        internal readonly bool Shared;
+        internal bool Closed;
         public string Id { get; }
         public AccountKind Kind { get; }
         /// <summary>Cash in minor units. Never negative.</summary>
@@ -42,8 +44,9 @@ namespace Econoline
 
         public Account Open(string id, AccountKind kind)
         {
+            Lane.Forbid("Opening an account");
             if (byId.ContainsKey(id)) throw new ArgumentException("Account already exists: " + id);
-            var a = new Account(accounts.Count, id, kind);
+            var a = new Account(id, kind);
             accounts.Add(a); byId[id] = a; return a;
         }
 
@@ -54,6 +57,7 @@ namespace Econoline
         {
             if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
             if (amount == 0) return;
+            Lane.Forbid("Creating money"); Reopen(to);
             to.Balance = checked(to.Balance + amount);
             TotalIssued = checked(TotalIssued + amount);
             if (IssueLog.Count < 100000) IssueLog.Add(reason + ": " + amount + " to " + to.Id);
@@ -67,6 +71,7 @@ namespace Econoline
         {
             if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
             if (amount == 0) return;
+            Lane.Forbid("Destroying money");
             if (from.Balance < amount) throw new ConservationException("Retire overdraft: " + from.Id + " has " + from.Balance + ", tried to retire " + amount + " (" + reason + ")");
             from.Balance -= amount;
             TotalIssued -= amount; TotalRetired += amount;
@@ -82,6 +87,17 @@ namespace Econoline
             if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount), "Negative transfer " + memo);
             if (amount == 0 || from == to) return;
             if (from.Balance < amount) throw new ConservationException("Overdraft: " + from.Id + " has " + from.Balance + ", tried to pay " + amount + " (" + memo + ")");
+            var lane = Lane.Current;
+            if (lane != null)
+            {
+                // towns are running side by side: an account they share can be paid into (it arrives when all are done) but not out of
+                if (from.Shared) throw new InvalidOperationException("Paying out of " + from.Id + " (" + memo + ") while towns run side by side.");
+                from.Balance -= amount;
+                if (to.Shared) lane.Credit(to, amount); else to.Balance = checked(to.Balance + amount);
+                lane.Flows[memo] = (lane.Flows.TryGetValue(memo, out var w) ? w : 0) + amount;
+                return;
+            }
+            if (to.Closed) Reopen(to);
             from.Balance -= amount;
             to.Balance = checked(to.Balance + amount);
             flowsToday[memo] = (flowsToday.TryGetValue(memo, out var v) ? v : 0) + amount;
@@ -89,15 +105,43 @@ namespace Econoline
 
         internal void ResetFlows() => flowsToday.Clear();
 
+        internal void Merge(Lane lane)
+        {
+            foreach (var f in lane.Flows) flowsToday[f.Key] = (flowsToday.TryGetValue(f.Key, out var v) ? v : 0) + f.Value;
+            for (int i = 0; i < lane.Payees.Count; i++) lane.Payees[i].Balance = checked(lane.Payees[i].Balance + lane.Dues[i]);
+        }
+
+        /// <summary>Marks the empty account of a family or business that is gone; <see cref="Tidy"/> takes it off the books.</summary>
+        internal void Close(Account a) { if (a.Balance == 0 && !a.Closed) { a.Closed = true; closed++; } }
+        void Reopen(Account a) { if (!a.Closed) return; a.Closed = false; if (byId.ContainsKey(a.Id)) closed--; else { accounts.Add(a); byId[a.Id] = a; } }
+        int closed;
+        internal void Tidy()
+        {
+            if (closed == 0) return;
+            foreach (var a in accounts) if (a.Closed) byId.Remove(a.Id);
+            accounts.RemoveAll(a => a.Closed); closed = 0;
+        }
+
         /// <summary>Recounts every balance. Returns null when money is conserved, else a description of the fault.</summary>
         public string Check()
         {
-            long sum = 0;
-            foreach (var a in accounts)
+            long sum = 0; string fault = null; Count(0, accounts.Count, ref sum, ref fault);
+            return Verdict(sum, fault);
+        }
+
+        internal void Count(int from, int to, ref long sum, ref string fault)
+        {
+            for (int i = from; i < to; i++)
             {
-                if (a.Balance < 0) return "Negative balance: " + a;
+                var a = accounts[i];
+                if (a.Balance < 0) { fault = "Negative balance: " + a; return; }
                 sum = checked(sum + a.Balance);
             }
+        }
+
+        internal string Verdict(long sum, string fault)
+        {
+            if (fault != null) return fault;
             return sum == TotalIssued ? null : "Money not conserved: balances " + sum + " vs issued " + TotalIssued;
         }
 
@@ -108,6 +152,7 @@ namespace Econoline
     public sealed class Stockpile
     {
         internal Stockpile(string owner, int goods) { Owner = owner; units = new long[goods]; }
+        internal bool Closed;
         internal readonly long[] units;
         public string Owner { get; }
         public long this[int good] => units[good];
@@ -130,7 +175,7 @@ namespace Econoline
 
         public IReadOnlyList<Stockpile> Piles => piles;
 
-        public Stockpile Open(string owner) { var p = new Stockpile(owner, goods); piles.Add(p); return p; }
+        public Stockpile Open(string owner) { Lane.Forbid("Opening a stockpile"); var p = new Stockpile(owner, goods); piles.Add(p); return p; }
 
         internal void Seed(Stockpile p, int good, long qty)
         {
@@ -149,15 +194,19 @@ namespace Econoline
         public void Produce(Stockpile to, int good, long qty)
         {
             if (qty < 0) throw new ArgumentOutOfRangeException(nameof(qty));
-            to.units[good] += qty; Produced[good] += qty;
+            to.units[good] += qty; var lane = Lane.Current; if (lane != null) lane.Produced[good] += qty; else Produced[good] += qty;
         }
 
         public void Consume(Stockpile from, int good, long qty)
         {
             if (qty < 0) throw new ArgumentOutOfRangeException(nameof(qty));
             if (from.units[good] < qty) throw new ConservationException("Goods overdraft on consume: " + from.Owner);
-            from.units[good] -= qty; Consumed[good] += qty;
+            from.units[good] -= qty; var lane = Lane.Current; if (lane != null) lane.Consumed[good] += qty; else Consumed[good] += qty;
         }
+
+        internal void Merge(Lane lane) { for (int g = 0; g < goods; g++) { Produced[g] += lane.Produced[g]; Consumed[g] += lane.Consumed[g]; } }
+        /// <summary>Takes the empty stockpiles of families and businesses that are gone off the books.</summary>
+        internal void Tidy() => piles.RemoveAll(p => p.Closed && Array.TrueForAll(p.units, u => u == 0));
 
         public long Total(int good) { long s = 0; foreach (var p in piles) s += p.units[good]; return s; }
         /// <summary>Units of a good produced since the start.</summary>
@@ -169,12 +218,24 @@ namespace Econoline
         /// <summary>Returns null when every good balances: held = opening + produced - consumed.</summary>
         public string Check()
         {
-            for (int g = 0; g < goods; g++)
+            var held = new long[goods]; string fault = null; Count(0, piles.Count, held, ref fault);
+            return Verdict(held, fault);
+        }
+
+        internal void Count(int from, int to, long[] held, ref string fault)
+        {
+            for (int i = from; i < to; i++)
             {
-                long held = 0;
-                foreach (var p in piles) { if (p.units[g] < 0) return "Negative stock of good #" + g + " at " + p.Owner; held += p.units[g]; }
-                if (held != Opening[g] + Produced[g] - Consumed[g]) return "Good #" + g + " not conserved: held " + held + " vs " + (Opening[g] + Produced[g] - Consumed[g]);
+                var u = piles[i].units;
+                for (int g = 0; g < u.Length; g++) { if (u[g] < 0) { fault = "Negative stock of good #" + g + " at " + piles[i].Owner; return; } held[g] += u[g]; }
             }
+        }
+
+        internal string Verdict(long[] held, string fault)
+        {
+            if (fault != null) return fault;
+            for (int g = 0; g < goods; g++)
+                if (held[g] != Opening[g] + Produced[g] - Consumed[g]) return "Good #" + g + " not conserved: held " + held[g] + " vs " + (Opening[g] + Produced[g] - Consumed[g]);
             return null;
         }
     }
@@ -185,6 +246,8 @@ namespace Econoline
         ulong state;
         public Rng(ulong seed) { state = seed; }
         public ulong State => state;
+        /// <summary>A separate stream for one part of a world: the same seed and part always give the same stream.</summary>
+        internal static Rng Stream(ulong seed, ulong part) { var r = new Rng(seed ^ 0xD1342543DE82EF95UL * (part + 1)); return new Rng(r.Next()); }
         public ulong Next()
         {
             ulong z = state += 0x9E3779B97F4A7C15UL;

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Faster: towns run side by side.** On a 12-core computer a simulated day of `five-nations` (64,500 people, 16 towns) takes 13 ms instead of 65, `oil-shock-1973` 10 instead of 35, `border-war` 7 instead of 23 and `riverland` (4 towns, so little to share out) 7 instead of 9. With history kept for a report, the whole `run` command on `five-nations` for a year goes from 32 to 11 seconds. The result is identical for any number of threads (`World.Parallelism`). Books of families and firms that no longer exist are cleared away monthly. Each town now has its own random stream, so a given seed gives a different history than before; averages over seeds are unchanged.
+- **Many seeds at once.** `econoline run --runs N`, **Runs** in the Studio and `Ensemble.Run` in the library repeat a world with N seeds and show the median and the range that 8 in 10 runs fall in, for the world and each nation. New `ranges.csv`. The command line and Studio now use .NET's server garbage collector, which roughly halves the time of 24 runs of `five-nations` and uses more memory.
 - **Long runs hold together better.** Over 8 years in Riverland (12 seeds, random events off), hunger deaths fall from 7.9 to 2.8 per 1,000 people a year, the worst month's unmet needs from 26% to 12%, unemployment from 12.2% to 8.7%, and the peak of consumer prices from 137 to 112. Results for a given seed differ from 0.5.0. What changed:
   - Orders from other firms that nobody in town can fill now count as missed sales for the local makers, so they expand. Before, only families' and export orders did.
   - Banks judge start-up loans by their recent record: what they learnt fades over about two years. Before, one bad wave could end lending to new firms for good.
@@ -9,7 +11,7 @@
   - A closed firm's stock of a good that keeps is auctioned to the shops, makers and users in town instead of mostly being thrown away.
   - Families weigh distance and taste as well as price (`settings.sellerPreferenceBp`, 2500; 0 = price alone), so one slightly cheaper firm no longer takes over a town.
   - Nobody can start a project that takes months to build on their own account, and a site with no crew and no money is given up. Before, such dead sites could block the line for months.
-- **Oil benchmark remeasured** on 12 seeds. Prices still respond in the right direction; the rise in unemployment reported earlier from six seeds does not hold up.
+- **Oil benchmark remeasured** on 48 seeds. Prices respond in the right direction, though less than in 1974. Unemployment rises by about 1 point in the first half of 1975 and then falls back, far less than the real slump.
 - **Nations and towns from a population.** The Studio's new *Nations & towns* dropdown adds a town to a nation, or a whole nation of several towns, from nothing but populations. `WorldGenerator` scales the closest town in size: classes, workforce share, savings a head, firms per head, market stock, treasury and carriers; it adds roads to nearby towns, a sea lane for a port, and the nation's bank and army. Removing a town or nation also removes its routes, carriers and events, and moves an army base or bank owner that pointed there. The Studio serves it at `POST /api/edit`.
 - **Studio:** a *Number of firms* lever for each firm template.
 

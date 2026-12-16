@@ -61,11 +61,11 @@ namespace Econoline.Cli
                 else if (req.HttpMethod == "POST" && (path == "/api/run" || path == "/api/report"))
                 {
                     var run = JsonSerializer.Deserialize<RunRequest>(Body(req), WorldJson.Options);
-                    var world = World.FromDefinition(run.World, run.Seed);
-                    world.KeepHistory = true;
-                    world.Run(Math.Max(1, Math.Min(3650, run.Days)));
-                    if (path == "/api/report") Send(res, 200, "text/html; charset=utf-8", Report.Html(world));
-                    else Send(res, 200, "application/json", Report.DataJson(world));
+                    int days = Math.Max(1, Math.Min(3650, run.Days)); World world; Ensemble many = null;
+                    if (run.Runs > 1) { many = Ensemble.Run(run.World ?? throw new ArgumentException("No world given."), days, Math.Min(100, run.Runs), run.Seed); world = many.First; }
+                    else { world = World.FromDefinition(run.World, run.Seed); world.KeepHistory = true; world.Run(days); }
+                    if (path == "/api/report") Send(res, 200, "text/html; charset=utf-8", Report.Html(world, many));
+                    else Send(res, 200, "application/json", Report.DataJson(world, many));
                 }
                 else Send(res, 404, "text/plain", "not found");
             }
@@ -82,6 +82,8 @@ namespace Econoline.Cli
             public WorldDefinition World { get; set; }
             public int Days { get; set; } = 365;
             public ulong? Seed { get; set; }
+            /// <summary>How many seeds to run at once (1 to 100); more than 1 adds likely ranges to the report.</summary>
+            public int Runs { get; set; } = 1;
         }
 
         /// <summary>A change to the world's shape: add or remove a town or a nation. The generator fills in the rest.</summary>

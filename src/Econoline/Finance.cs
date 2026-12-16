@@ -48,7 +48,7 @@ namespace Econoline
                     {
                         long amt = f.Cash - buffer;
                         Ledger.Transfer(f.Wallet, fb.Cash, amt, "deposit");
-                        f.Deposit += amt; if (!fb.depositors.Contains(f)) fb.depositors.Add(f);
+                        f.Deposit += amt; fb.List(f);
                     }
                     else if (f.Cash < buffer / 2 && f.Deposit > 0)
                     {
@@ -67,7 +67,7 @@ namespace Econoline
                     long pool = Math.Max(0, b.profitMonth) * 8 / 10;
                     long scaleBp = due <= 0 ? 0 : Math.Min(10000, pool * 10000 / due);
                     foreach (var f in b.depositors) { f.depositCarry += f.Deposit * b.DepositRateBp * scaleBp / 10000; long add = f.depositCarry / 120000; f.depositCarry -= add * 120000; f.Deposit += add; b.profitMonth -= add; }
-                    b.depositors.RemoveAll(f => f.Deposit <= 0 && f.members.Count == 0);
+                    b.depositors.RemoveAll(f => { if (f.Deposit > 0 || f.members.Count > 0) return false; f.listedAt = null; return true; });
                     long reserveNeed = b.Deposits * S.BankReserveRatioBp / 10000 * 2;
                     if (b.profitMonth > 0 && b.Cash.Balance > reserveNeed + b.profitMonth)
                     {

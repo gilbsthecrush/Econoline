@@ -234,16 +234,29 @@ namespace Econoline
         {
             var spoiling = goods.Where(g => g.SpoilPerDayBp > 0).ToList();
             if (spoiling.Count == 0) return;
-            foreach (var p in GoodsLedger.Piles)
-                foreach (var g in spoiling)
+            // side by side in fixed blocks of stockpiles, each with its own random stream, so the result does not depend on the number of threads
+            var piles = GoodsLedger.Piles; const int block = 2048;
+            ulong today = rng.Next();
+            var lost = new Lane[(piles.Count + block - 1) / block];
+            SideBySide(lost.Length, b =>
+            {
+                var lane = lost[b] = new Lane(Rng.Stream(today, (ulong)b), goods.Count); var before = Lane.Current;
+                Lane.Current = lane;
+                try
                 {
-                    long u = p[g.Index]; if (u <= 0) continue;
-                    long lost = u * g.SpoilPerDayBp / 10000;
-                    if (rng.Bp() < u * g.SpoilPerDayBp % 10000) lost++;
-                    lost = Math.Min(u, lost);
-                    if (lost <= 0) continue;
-                    GoodsLedger.Consume(p, g.Index, lost); spoiledToday[g.Index] += lost;
+                    for (int i = b * block; i < Math.Min(piles.Count, (b + 1) * block); i++)
+                        foreach (var g in spoiling)
+                        {
+                            var p = piles[i];
+                            long u = p[g.Index]; if (u <= 0) continue;
+                            long n = u * g.SpoilPerDayBp / 10000;
+                            if (lane.Rng.Bp() < u * g.SpoilPerDayBp % 10000) n++;
+                            if (n > 0) GoodsLedger.Consume(p, g.Index, Math.Min(u, n));
+                        }
                 }
+                finally { Lane.Current = before; }
+            });
+            foreach (var lane in lost) { GoodsLedger.Merge(lane); foreach (var g in spoiling) spoiledToday[g.Index] += lane.Consumed[g.Index]; }
         }
     }
 }

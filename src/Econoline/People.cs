@@ -246,7 +246,7 @@ namespace Econoline
                 int worst = -1; long worstScore = -1;
                 for (int i = 0; i < k.Length; i++)
                 {
-                    long score = k[i] == null || !k[i].Open ? long.MaxValue : k[i].Stock[g] <= 0 ? long.MaxValue / 2 : Trouble(f, k[i], g);
+                    long score = k[i] == null || !k[i].Open || k[i].Town != f.Town ? long.MaxValue : k[i].Stock[g] <= 0 ? long.MaxValue / 2 : Trouble(f, k[i], g);
                     if (score > worstScore) { worstScore = score; worst = i; }
                 }
                 if (worst >= 0 && (worstScore > Trouble(f, c, g) || needStock)) { k[worst] = c; return true; }
@@ -268,7 +268,7 @@ namespace Econoline
         long KnownPrice(Family f, int g)
         {
             long best = 0;
-            foreach (var s in f.Known[g]) if (s != null && s.Open && s.Stock[g] > 0 && (best == 0 || s.Price[g] < best)) best = s.Price[g];
+            foreach (var s in f.Known[g]) if (s != null && s.Open && s.Town == f.Town && s.Stock[g] > 0 && (best == 0 || s.Price[g] < best)) best = s.Price[g];
             return best;
         }
 
@@ -371,7 +371,7 @@ namespace Econoline
             f.homeCarryMilli += (long)idle * sub.PerIdleAdultMilli * (10000 + f.Town.WeatherBp / 4) / 10000; // a good or bad season moves it by up to a quarter
             long q = f.homeCarryMilli / 1000; if (q <= 0) return;
             f.homeCarryMilli -= q * 1000;
-            GoodsLedger.Produce(f.Pantry, g, q); producedToday[g] += q;
+            ProduceGoods(f.Pantry, g, q);
         }
 
         long Eat(Family f, int g, long milliPerNeed, long needLeft)
@@ -384,24 +384,24 @@ namespace Econoline
             return Math.Max(0, needLeft - covered);
         }
 
-        void ConsumeGoods(Stockpile p, int g, long n) { if (n <= 0) return; GoodsLedger.Consume(p, g, n); consumedToday[g] += n; }
+        void ConsumeGoods(Stockpile p, int g, long n) { if (n <= 0) return; GoodsLedger.Consume(p, g, n); if (Lane.Current == null) consumedToday[g] += n; } // a town's own tally is added up when all towns are done
+        void ProduceGoods(Stockpile p, int g, long n) { GoodsLedger.Produce(p, g, n); if (Lane.Current == null) producedToday[g] += n; }
 
         // ---------------------------------------------------------------- life and death
 
         void AgeOnly(Town t) { foreach (var f in t.families) foreach (var p in f.members) p.AgeDays++; }
 
-        void Demography(Town t)
+        /// <summary>A day older: school, skills, and who dies or gives birth today. The births and deaths themselves follow in <see cref="BirthsAndDeaths"/>.</summary>
+        void Ageing(Town t)
         {
+            t.dying.Clear(); t.bearing.Clear();
             int adultDays = S.AdultAge * 360, retireDays = S.RetirementAge * 360;
             int birthPpm = (int)((long)S.FertilityX100 * 1000000 / (100L * 27 * 360));
             int famine = S.FamineMortalityPerYearBp * 100 / 360; // ppm per day at 100% hunger
             int epidemic = Day <= t.epidemicUntil ? t.epidemicBp * 100 / 360 : 0;
-            bool monthly = Day % 30 == 0;
-            var fams = t.families.ToArray();
-            foreach (var f in fams)
+            foreach (var f in t.families)
             {
-                var ms = f.members.ToArray();
-                foreach (var p in ms)
+                foreach (var p in f.members)
                 {
                     p.AgeDays++;
                     if (p.AgeDays == adultDays) { p.WantsWork = rng.Chance(7800); p.ReservationWage = Math.Max(t.MinWage, t.Wage * 9 / 10); }
@@ -419,16 +419,22 @@ namespace Econoline
                         else if (p.WantsWork && p.UnemployedDays > 30) p.SkillBp = Math.Max(2000, p.SkillBp - p.SkillBp * S.SkillDecayPerYearBp / 10000 / 12);
                     }
                     long ppm = deathPpmPerDay[Math.Min(130, ay)] + (long)famine * p.HungerBp / 10000 * p.HungerBp / 10000 + epidemic * (ay > 60 || ay < 5 ? 3 : 1);
-                    if (rng.ChancePpm(ppm)) { if (p.HungerBp > 3000) t.hungerDeathsToday++; Die(p); continue; }
+                    if (rng.ChancePpm(ppm)) { t.dying.Add(p); continue; }
                     if (p.Sex == Sex.Female && ay >= 18 && ay <= 45)
                     {
                         long bp = p.partner != null && p.partner.army == null ? birthPpm : birthPpm / 7; // a partner away at war counts as absent
                         bp = bp * (10000 - p.HungerBp) / 10000;
-                        if (rng.ChancePpm(bp)) Birth(p);
+                        if (rng.ChancePpm(bp)) t.bearing.Add(p);
                     }
                 }
             }
-            if (monthly) { Pairing(t); LeavingHome(t); }
+        }
+
+        void BirthsAndDeaths(Town t)
+        {
+            foreach (var p in t.bearing) Birth(p);
+            foreach (var p in t.dying) { if (p.HungerBp > 3000) t.hungerDeathsToday++; Die(p); }
+            if (Day % 30 == 0) { Pairing(t); LeavingHome(t); }
         }
 
         void Birth(Person mother)
@@ -462,7 +468,7 @@ namespace Econoline
             if (f.Cash > 0) { if (heir != null) Ledger.Transfer(f.Wallet, heir.Wallet, f.Cash, "inheritance"); else { long c = f.Cash; Ledger.Transfer(f.Wallet, t.Treasury, c, "estate"); } }
             if (f.Deposit > 0 && f.bank != null)
             {
-                if (heir != null && heir.bank == f.bank) { heir.Deposit += f.Deposit; if (!f.bank.depositors.Contains(heir)) f.bank.depositors.Add(heir); }
+                if (heir != null && heir.bank == f.bank) { heir.Deposit += f.Deposit; f.bank.List(heir); }
                 else
                 {
                     long pay = Math.Min(f.Deposit, f.bank.Cash.Balance);
@@ -470,7 +476,7 @@ namespace Econoline
                 }
                 f.Deposit = 0;
             }
-            f.bank?.depositors.Remove(f);
+            if (f.listedAt != null) { f.listedAt.depositors.Remove(f); f.listedAt = null; }
             if (f.Bonds > 0 && f.bondNation != null)
             {
                 if (heir != null && (heir.Bonds == 0 || heir.bondNation == f.bondNation)) { heir.Bonds += f.Bonds; heir.bondNation = f.bondNation; if (!f.bondNation.bondHolders.Contains(heir)) f.bondNation.bondHolders.Add(heir); }
@@ -487,6 +493,7 @@ namespace Econoline
             foreach (var tr in traders) if (tr.Owner == f) tr.Owner = heir;
             foreach (var p in f.members.ToArray()) { if (heir != null) { f.members.Remove(p); Join(heir, p); } }
             t.families.Remove(f);
+            Ledger.Close(f.Wallet); f.Pantry.Closed = true;
         }
 
         void MoveMember(Person p, Family to)

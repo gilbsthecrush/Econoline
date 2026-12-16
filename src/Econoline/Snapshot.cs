@@ -114,7 +114,22 @@ namespace Econoline
         /// <summary>Gini coefficient (bp) of wealth per head, over families weighted by size.</summary>
         public static int Gini(IEnumerable<(long perHead, int weight)> rows)
         {
-            var list = rows.Where(r => r.weight > 0).OrderBy(r => r.perHead).ToList();
+            var list = rows.Where(r => r.weight > 0).ToArray(); Array.Sort(list, ByWealth);
+            return SortedGini(list);
+        }
+
+        static int ByWealth((long perHead, int weight) a, (long perHead, int weight) b) { int c = a.perHead.CompareTo(b.perHead); return c != 0 ? c : a.weight.CompareTo(b.weight); }
+
+        /// <summary>Joins two lists already in order of wealth.</summary>
+        static (long perHead, int weight)[] Merged((long perHead, int weight)[] a, (long perHead, int weight)[] b)
+        {
+            var m = new (long perHead, int weight)[a.Length + b.Length];
+            for (int i = 0, j = 0, k = 0; k < m.Length; k++) m[k] = j >= b.Length || (i < a.Length && ByWealth(a[i], b[j]) <= 0) ? a[i++] : b[j++];
+            return m;
+        }
+
+        static int SortedGini((long perHead, int weight)[] list)
+        {
             double total = 0, n = 0; foreach (var r in list) { total += (double)Math.Max(0, r.perHead) * r.weight; n += r.weight; }
             if (total <= 0 || n <= 0) return 0;
             double cum = 0, area = 0;
@@ -123,11 +138,13 @@ namespace Econoline
         }
 
         /// <summary>Copies the current state into a <see cref="DaySnapshot"/>.</summary>
-        public DaySnapshot Snapshot()
+        public DaySnapshot Snapshot() => Snapshot(Ledger.Check() ?? GoodsLedger.Check());
+
+        internal DaySnapshot Snapshot(string fault)
         {
-            var s = new DaySnapshot { Day = Day, TotalMoney = Ledger.TotalMoney(), MoneyIssued = Ledger.TotalIssued, MoneyRetired = Ledger.TotalRetired, TechnologyBp = TechnologyBp };
-            string m = Ledger.Check(), g0 = GoodsLedger.Check();
-            s.MoneyConserved = m == null; s.GoodsConserved = g0 == null; s.ConservationError = m ?? g0;
+            var s = new DaySnapshot { Day = Day, TotalMoney = fault == null ? Ledger.TotalIssued : Ledger.TotalMoney(), MoneyIssued = Ledger.TotalIssued, MoneyRetired = Ledger.TotalRetired, TechnologyBp = TechnologyBp };
+            bool goodsFault = fault != null && (fault.StartsWith("Good ") || fault.StartsWith("Negative stock"));
+            s.MoneyConserved = fault == null || goodsFault; s.GoodsConserved = fault == null || !goodsFault; s.ConservationError = fault;
             foreach (var n in nations)
             {
                 s.NationTreasury += n.Treasury.Balance;
@@ -152,10 +169,11 @@ namespace Econoline
                 s.OutputValueNominal += producedToday[good.Index] * (c > 0 ? avg / c : good.BasePrice);
             }
             for (int i = TradeLog.Count - 1; i >= 0 && TradeLog[i].Day == Day; i--) if (TradeLog[i].Action == "buy") s.TradeLegsToday++;
-            var all = new List<(long, int)>();
-            foreach (var t in towns)
+            var townParts = new TownSnapshot[towns.Count]; var firmParts = new List<FirmSnapshot>[towns.Count]; var wealth = new (long perHead, int weight)[towns.Count][];
+            SideBySide(towns.Count, k =>
             {
-                var ts = new TownSnapshot
+                var t = towns[k]; var firmList = firmParts[k] = new List<FirmSnapshot>(t.firms.Count);
+                var ts = townParts[k] = new TownSnapshot
                 {
                     Id = t.Id, Name = t.Name, Nation = t.Nation?.Id, Population = t.Population, Workforce = t.Workforce, Employed = t.Employed, Unemployed = t.Unemployed,
                     Vacancies = t.OpenVacancies, Families = t.families.Count, UnemploymentBp = t.UnemploymentBp, InflationBp = t.InflationBp, WeatherBp = t.WeatherBp,
@@ -199,14 +217,12 @@ namespace Econoline
                     ts.Households.Add(hs);
                 }
                 ages.Sort(); ts.MedianAge = ages.Count == 0 ? 0 : ages[ages.Count / 2];
-                ts.GiniBp = Gini(town); all.AddRange(town);
-                s.Population += t.Population; s.Families += t.families.Count; s.Firms += t.firms.Count; s.Workforce += t.Workforce; s.Employed += t.Employed;
-                s.Towns.Add(ts);
+                wealth[k] = town.ToArray(); Array.Sort(wealth[k], ByWealth); ts.GiniBp = SortedGini(wealth[k]);
                 foreach (var f in t.firms)
                 {
                     var g = f.Recipe?.MainOutput;
                     long unsold = 0; if (g != null) unsold = f.Stock[g.Index]; else for (int i = 0; i < goods.Count; i++) unsold += f.Stock[i];
-                    s.FirmList.Add(new FirmSnapshot
+                    firmList.Add(new FirmSnapshot
                     {
                         Id = f.Id, Town = t.Id, Recipe = f.Recipe?.Id ?? "shop", Good = g?.Id ?? "", Name = f.Name, Kind = f.Kind.ToString().ToLowerInvariant(), Owner = f.OwnerId,
                         Batches = f.BatchesToday, Output = f.OutputToday, Minutes = f.MinutesToday, Revenue = f.RevenueToday, Cost = f.CostToday, Cash = f.Cash.Balance, Unsold = unsold,
@@ -214,8 +230,14 @@ namespace Econoline
                         FoundedDay = f.FoundedDay, WageOffer = f.WageOffer, Equipment = f.EquipmentUnits(capitalIdx), Debt = f.Debt,
                     });
                 }
+            });
+            for (int k = 0; k < towns.Count; k++)
+            {
+                var t = towns[k]; s.Towns.Add(townParts[k]); s.FirmList.AddRange(firmParts[k]);
+                s.Population += t.Population; s.Families += t.families.Count; s.Firms += t.firms.Count; s.Workforce += t.Workforce; s.Employed += t.Employed;
             }
-            s.GiniBp = Gini(all);
+            for (int step = 1; step < towns.Count; step *= 2) for (int k = 0; k + step < towns.Count; k += step * 2) wealth[k] = Merged(wealth[k], wealth[k + step]);
+            s.GiniBp = towns.Count == 0 ? 0 : SortedGini(wealth[0]);
             foreach (var w in wars) if (w.Active) s.Wars.Add(w.Attacker.Id + ">" + w.Defender.Id);
             foreach (var tr in traders)
             {

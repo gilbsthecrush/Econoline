@@ -21,6 +21,7 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--muted)}footer{margin-
 h2.nation{font-size:22px;margin-top:44px;padding-bottom:6px;border-bottom:1px solid var(--grid)}
 h2.nation small{font-size:13px;font-weight:400;color:var(--muted);margin-left:8px}
 .events td,.events th{text-align:left}.events td:first-child{width:60px}
+.legend i.band{height:10px;opacity:.3}.chip.pick[aria-pressed=true]{background:var(--text);color:var(--surface);border-color:var(--text)}
 code{font-size:12px}
 .jump{position:sticky;top:0;z-index:3;background:var(--bg);padding:8px 0;margin:14px 0 0;font-size:13px;color:var(--muted);border-bottom:1px solid var(--grid)}.jump a{margin-right:14px;color:var(--text);text-decoration:none}.jump a:hover{text-decoration:underline}
 .compare-nations h2 small{font-size:12px;font-weight:400;color:var(--muted);margin-left:8px}

@@ -36,9 +36,9 @@ The goals:
 - **Realistic, not artificially stable.** When a shock hits, the economy should react the way real ones do, including slumps, shortages, queues, bankruptcies and stagflation. There are no hidden clamps that keep things calm. Every limit in the model has a real-world basis: a physical limit (hours, stock, money, build time) or a documented human habit.
 - **No outcome rules.** No threshold says "open a firm when stock is 80% short". Firms open because a family sees a gap and can fund it; they close because they run out of money.
 - **Exactly conserved.** Money only enters or leaves through logged channels (banks lending, loans repaid, scheduled stimulus). Goods are produced, moved and consumed, never conjured. Every day is checked.
-- **Deterministic.** Integer money, a seeded random generator and a fixed order. The same world, seed and events always give the same run, on any machine.
+- **Deterministic.** Integer money, a seeded random generator and a fixed order. The same world, seed and events always give the same run, on any machine and with any number of processor cores.
 - **Inspectable.** Each decision is a few lines of plain C#, described in one sentence in [docs/rlife-design.md](docs/rlife-design.md#7a-mechanisms-that-keep-slumps-and-shortages-realistic-built), with the real-world pattern it is based on.
-- **Honest about uncertainty.** Results differ from seed to seed, as real history could have. Compare a policy with a baseline on the same seeds, and look at several seeds before drawing a conclusion. RLife is not a forecasting tool.
+- **Honest about uncertainty.** Results differ from seed to seed, as real history could have. Compare a policy with a baseline on the same seeds, and run many seeds at once (`--runs`, or **Runs** in the Studio) to see the likely range before drawing a conclusion. RLife is not a forecasting tool.
 
 Econoline comes in four parts:
 
@@ -114,16 +114,16 @@ Econoline comes in four parts:
 
 RLife's benchmark is the **1973 oil shock** (design in [docs/rlife-design.md, section 10b](docs/rlife-design.md#10b-historical-replication-the-1973-oil-shock)). The `oil-shock-1973` sample is a scaled-down oil importer: Westland pumps most of its oil from a finite field and imports the rest from Sunreach at a posted price. Households spend about 6% of their budget on oil products, as in the US in 1973. On 16–17 October 1973 Sunreach raises its export price, embargoes Westland for five months, and then quadruples the price.
 
-Current results, the median of 12 seeds, embargo run against the same seeds without it:
+Current results, the median of 48 seeds, embargo run against the same seeds without it:
 
 | Measure | 1973–75 in the United States | Westland in RLife |
 |---|---|---|
-| Oil price | crude about 4×; petrol about +40% in a year | retail oil 1.2× the baseline by early 1974, 2.0× by end-1974, 2.1× by end-1975 |
-| Consumer prices | about +11% in 1974 | about +5% above the baseline by end-1974, +14% by end-1975 (seeds range from −5% to +31%) |
-| Unemployment | 4.8% to about 9% by May 1975 | no clear rise: less than 1 point either way; the baseline itself runs at about 8–9% |
+| Oil price | crude about 4×; petrol about +40% in a year | retail oil 1.2× the baseline by early 1974, 2.2× by end-1974 and end-1975 |
+| Consumer prices | about +11% in 1974 | about +7% above the baseline by end-1974 (8 in 10 seeds: −6% to +26%), +6% by end-1975 (−5% to +23%) |
+| Unemployment | 4.8% to about 9% by May 1975 | about +1 point in the first half of 1975, gone by the end of the year; the baseline itself runs at about 8–9% |
 | Domestic supply | near its peak, slow to respond | wells already at capacity; new wells take 18 months |
 
-The direction of prices is right and the size is now in the right range. The rise in unemployment is missing and the baseline unemployment rate is too high, so the model shows the inflation of the 1970s but not the slump that came with it. (An earlier version of this table reported about 1 point more unemployment from six seeds; with 12 seeds that does not hold up.) Work continues.
+The direction of prices is right, but the rise is smaller than in 1974 and varies a lot with luck. The rise in unemployment comes at about the right time but is far too small, and the baseline rate is too high, so the model shows some of the inflation of the 1970s but little of the slump that came with it. (Earlier versions of this table used 6 and 12 seeds; those were too few, and some of their figures did not hold up.) Work continues.
 
 ## Quickstart
 
@@ -155,6 +155,7 @@ Start it with `econoline studio` (or `econoline studio path/to/world.json` to op
 - **World**: choose a sample, or your own file if you opened one.
 - **Days**: how long to simulate (30 to 1,095).
 - **Seed**: a different seed gives a different but equally plausible history (harvests, random events, who meets whom).
+- **Runs**: repeat the run with 8, 24, 50 or 100 seeds at once. A **Likely range** section then shows, for the world and each nation, the typical (median) path and the band that 8 in 10 runs fall in. A difference smaller than the band can be luck. Many runs of a big world take a minute or more, so turn auto-run off first.
 - **Run**: re-runs the simulation. With **Auto-run: on**, every change re-runs it by itself.
 
 **Levers ▾**
@@ -357,13 +358,15 @@ Tips:
 - **Player wealth:** `OpenHolder` issues the starting cash. After that the player only gains money by selling, or by being paid with `world.Pay(...)` from a real account (for example a town treasury paying a reward).
 - **Switches:** in `settings`, `"populationDynamics": false`, `"firmDynamics": false` and `"randomEvents": { "enabled": false }` let your game manage people, businesses or events itself.
 - **Determinism:** the same JSON, seed and sequence of calls always give the same state, which helps with lockstep multiplayer, replays and tests.
+- **Threads:** towns are worked on side by side, on one thread per core. Set `world.Parallelism = 1` to keep everything on the calling thread; the results are the same.
+- **Many futures:** `Ensemble.Run(definition, days, runs: 50)` runs many seeds at once and returns the median and the 10-90% range of each measure.
 - **Engines:** the core is plain C# 9, so it compiles in Unity and Godot.
 
 ## Command line and output
 
 ```
 econoline studio [world.json] [--port N] [--no-open]     open the Studio
-econoline run <world.json> [--days N] [--seed S] [--out DIR] [--scenario FILE [--scenario-start DAY]]
+econoline run <world.json> [--days N] [--seed S] [--runs N] [--out DIR] [--scenario FILE [--scenario-start DAY]]
 econoline validate <world.json>                           list every problem in a world file
 econoline new <dir> [--sample NAME]                       write a sample world and its scenarios (default oil-shock-1973; also five-nations, riverland, two-nations, three-towns)
 ```
@@ -374,6 +377,8 @@ From a clone, use `dotnet run --project src/Econoline.Cli -- <command>`. To inst
 dotnet pack src/Econoline.Cli -o nupkg
 dotnet tool install -g Econoline.Cli --add-source nupkg
 ```
+
+`--runs 50` repeats the run with 50 seeds (the first is `--seed`), as many at once as your computer has cores. The report gains the *Likely range* section and `ranges.csv`; everything else describes the run with the first seed.
 
 `econoline run` writes an offline `report.html` (the same charts as the Studio) and one CSV per topic, with one row per day:
 
@@ -393,6 +398,7 @@ dotnet tool install -g Econoline.Cli --add-source nupkg
 | `news.csv` | every news story: day, kind, town, nation and text |
 | `events.csv` | every event that fired and what it changed |
 | `war.csv` | worlds with armies: per nation per day, soldiers, morale, supplies, casualties, civilian deaths, refugees, war bonds, debt, money printed and war spending |
+| `ranges.csv` | with `--runs`: per day, for the world and each nation, the 10th percentile, median and 90th percentile of 11 measures |
 | `conservation.csv` | total money against money issued, and goods checks |
 
 ![Econoline report: headlines, firms and inequality](docs/report-screenshot.png)
@@ -410,6 +416,8 @@ dotnet tool install -g Econoline.Cli --add-source nupkg
 9. monthly: new firms and own-account starts, carriers start or wind up, migration, government budgets, the policy rate
 10. demography: ageing, school, pairing, births, deaths, inheritance
 11. statistics, a bank-run watch and the conservation check
+
+Work that stays inside one town (2-4, 6, 7, ageing and statistics) runs for all towns side by side. Each town has its own random stream, and what it owes to shared accounts is added up afterwards in a fixed order, so the number of cores never changes the result. Steps that cross town lines run one at a time.
 
 The decision rules and their real-world basis are in [docs/rlife-design.md](docs/rlife-design.md). The v0.3 engine is described in [docs/design.md](docs/design.md).
 
@@ -431,17 +439,17 @@ What RLife leaves out today, and why it matters:
 - **No housing, land or rents**, so it cannot say much about housing costs or regional property booms.
 - **No household borrowing or exchange rates**; each nation's money is the same credit.
 - **No informal work or politics**: governments act only through scheduled events and simple budget rules.
-- **Results vary by seed.** A single run is one possible history; compare several.
+- **Results vary by seed.** A single run is one possible history; use `--runs` to see the range. The range covers luck only, not doubt about the model's own settings.
 - **One family, one firm.** A business is funded by a single family and the bank, not by partners or shareholders. In a very small town nobody may be able to afford a project that takes months to build, however badly it is needed.
 - **Famines still happen** in long runs, though less often and less deeply than before.
-- **Not yet built from the design:** calibration from real statistics (`econoline calibrate`), ensembles with ranges (`--runs`), sensitivity analysis, life stories, and a validation report. Until then, run several seeds yourself.
+- **Not yet built from the design:** calibration from real statistics (`econoline calibrate`), ranges that also vary the uncertain settings, sensitivity analysis, life stories, and a validation report.
 
 ## Project layout and contributing
 
 ```
 src/Econoline        the library: World, Ledger, people and families, firms, trade, banks, government, war, events, Report
 src/Econoline.Cli    the econoline command and the Studio (a small local web server and page)
-tests/               xUnit tests: conservation, determinism, labour and firms, oil and transport, banks, war, the world generator, scenarios, validation, CLI, Studio
+tests/               xUnit tests: conservation, determinism, towns side by side and many seeds, labour and firms, oil and transport, banks, war, the world generator, scenarios, validation, CLI, Studio
 samples/             oil-shock-1973, five-nations, riverland and border-war; two-nations and three-towns (v0.3)
 docs/                the RLife and war designs, the world format reference and the v0.3 design
 ```
@@ -455,7 +463,7 @@ Build and test with `dotnet build` and `dotnet test`. Issues, ideas and pull req
 - **v0.3:** firm entry and bankruptcy, capital, banks and credit, spoilage and substitutes, a news feed and inequality. See [CHANGELOG.md](CHANGELOG.md).
 - **v0.4 RLife:** individual people, families and firms; transport fuel, sea lanes and construction lag; the 1973 oil-shock replication; nations compared in the Studio.
 - **v0.5:** war: armies drafted from the population, war finance (taxes, bonds, printing), campaigns and sieges, occupation, blockades, refugees, reparations and default.
-- **Next:** stronger stagflation in the 1973 replication, ensembles with ranges, calibration from real data, then housing and land, household borrowing and exchange rates.
+- **Next:** stronger stagflation in the 1973 replication, calibration from real data, then housing and land, household borrowing and exchange rates.
 
 ## License
 

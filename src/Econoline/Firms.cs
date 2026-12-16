@@ -268,7 +268,7 @@ namespace Econoline
 
         void Production(Town t)
         {
-            foreach (var f in t.firms.ToArray())
+            foreach (var f in t.firms)
             {
                 if (!f.Open || f.Kind != FirmKind.Producer) continue;
                 var r = f.Recipe; var g = r.MainOutput;
@@ -309,7 +309,7 @@ namespace Econoline
                 foreach (var o in r.Outputs)
                 {
                     long q = batches * o.Value;
-                    GoodsLedger.Produce(f.Stock, o.Key.Index, q); producedToday[o.Key.Index] += q;
+                    ProduceGoods(f.Stock, o.Key.Index, q);
                 }
                 if (r.Resource != null && r.Resource.Capacity > 0) t.resource[r.Id] = Math.Max(0, t.resource[r.Id] - batches * r.MainQty);
                 f.BatchesToday = batches; f.OutputToday = batches * r.MainQty;
@@ -333,9 +333,24 @@ namespace Econoline
 
         // ---------------------------------------------------------------- wages, benefits, pensions
 
-        void Payroll(Town t)
+        /// <summary>Firms with the cash for it pay their staff. The rest wait for <see cref="ShortPayrolls"/>.</summary>
+        void PayWages(Town t)
         {
-            foreach (var f in t.firms.ToArray())
+            t.shortFirms.Clear();
+            foreach (var f in t.firms)
+            {
+                if (!f.Open || f.workers.Count == 0) continue;
+                long bill = 0; foreach (var w in f.workers) bill += DailyPay(f, w);
+                if (f.Cash.Balance < bill) { t.shortFirms.Add(f); continue; }
+                f.unpaidDays = 0;
+                foreach (var w in f.workers) PayWage(f, w);
+            }
+        }
+
+        /// <summary>Firms short of cash ask the bank or their owner, pay what they can, or go under.</summary>
+        void ShortPayrolls(Town t)
+        {
+            foreach (var f in t.shortFirms)
             {
                 if (!f.Open || f.workers.Count == 0) continue;
                 long bill = 0; foreach (var w in f.workers) bill += DailyPay(f, w);
@@ -355,6 +370,11 @@ namespace Econoline
                     if (frac < 10000 && rng.Chance((10000 - frac) / 20)) Quit(w);
                 }
             }
+        }
+
+        /// <summary>The town pays its own staff, then benefits, pensions and family support.</summary>
+        void PublicPay(Town t)
+        {
             var pub = t.Public;
             long pbill = 0; foreach (var w in pub.workers) pbill += DailyPay(pub, w);
             while (pub.workers.Count > 0 && t.Treasury.Balance < pbill) { var w = pub.workers[pub.workers.Count - 1]; pbill -= DailyPay(pub, w); Quit(w); }
@@ -461,7 +481,8 @@ namespace Econoline
 
         void FirmDecisions(Town t)
         {
-            foreach (var f in t.firms.ToArray())
+            t.dueFirms.Clear();
+            foreach (var f in t.firms)
             {
                 if (!f.Open) continue;
                 long profit = f.RevenueToday - f.wageBillToday - (f.Kind == FirmKind.Producer ? f.inputUseToday : f.inputCostToday) - f.interestToday;
@@ -484,14 +505,17 @@ namespace Econoline
                     if ((Day + f.slot) % 7 == 0 || goods[g].SpoilPerDayBp >= 2000 || f.unpaidDays > 0) Reprice(f, g);
                 }
                 if ((Day + f.slot) % 7 == 0) Staffing(f);
-                if ((Day + f.slot) % 30 == 0) MonthlyFirm(f);
+                if ((Day + f.slot) % 30 == 0) t.dueFirms.Add(f);
             }
         }
+
+        /// <summary>The monthly review (equipment, loans, dividends, whether to carry on) of the firms due today: it deals with banks and with owners in other towns.</summary>
+        void MonthlyFirms(Town t) { foreach (var f in t.dueFirms) if (f.Open) MonthlyFirm(f); }
 
         /// <summary>Days of stock a firm aims for: its own habit, but never longer than the good keeps.</summary>
         int InvDays(Firm f, int g) { int sp = goods[g].SpoilPerDayBp; return Math.Max(1, sp <= 0 ? f.InventoryDays : Math.Min(f.InventoryDays, 10000 / (sp * 4))); }
 
-        readonly Dictionary<Recipe, int[]> seasonCover = new Dictionary<Recipe, int[]>();
+        readonly System.Collections.Concurrent.ConcurrentDictionary<Recipe, int[]> seasonCover = new System.Collections.Concurrent.ConcurrentDictionary<Recipe, int[]>();
 
         /// <summary>
         /// Days of sales a grower holds back today for the lean season ahead: the most that a normal year's harvest from here on will
@@ -880,6 +904,7 @@ namespace Econoline
                 if (f.Owner != null && f.Owner.members.Count > 0) PayFamily(f.Cash, f.Owner, f.Cash.Balance, "liquidation");
                 else Ledger.Transfer(f.Cash, t.Treasury, f.Cash.Balance, "liquidation");
             }
+            Ledger.Close(f.Cash); f.Stock.Closed = true; if (f.Equipment != null) f.Equipment.Closed = true;
             closedFirms.Add(f); t.FirmsClosed++;
             AddNews(kind, t, f.Name + (kind == "bankrupt" ? " went bankrupt" : " closed") + " in " + t.Name + " (" + why + ").");
         }

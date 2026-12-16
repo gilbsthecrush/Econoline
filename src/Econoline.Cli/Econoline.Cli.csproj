@@ -9,6 +9,7 @@
     <PackageId>Econoline.Cli</PackageId>
     <RootNamespace>Econoline.Cli</RootNamespace>
     <Nullable>disable</Nullable>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
     <Version>0.5.0</Version>
     <Description>Command-line runner and local Studio (sliders, lesson scenarios, live charts) for the Econoline economy simulation.</Description>
   </PropertyGroup>

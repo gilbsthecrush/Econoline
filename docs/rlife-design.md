@@ -221,6 +221,15 @@ Each event type (drought, fire, epidemic, discovery, flood) has a yearly probabi
 14. conservation checks; snapshot
 ```
 
+**Towns side by side (built).** Most of the day's work stays inside one town: the labour market, production and pay, restocking, shopping, weekly reviews, ageing and statistics. Those steps run for all towns at once (`World.EachTown`, `Lanes.cs`).
+
+- Each town has its own random stream, so what one town draws never depends on another.
+- A town keeps its own tally of goods and money flows. Payments into accounts that towns share (a nation's treasury, a bank) wait until every town is done, then are added in town order.
+- The ledger refuses anything else that would touch shared books during those steps: issuing or retiring money, opening accounts, or paying out of a shared account.
+- Loans, closures, births, deaths, marriages, trade, migration, government and war cross town lines, so they run one at a time.
+
+The state hash is therefore the same for any number of threads (tested). The gain is limited by the biggest town.
+
 ## 7. What should emerge (and tests that check it)
 
 None of these is coded directly. Each becomes an automated test on the sample worlds that checks the shape, not exact numbers:
@@ -345,7 +354,7 @@ To be applied in the real world, a model has to start from real data, show how w
 
 ### Uncertainty: ranges, not answers
 
-- **Ensembles:** `econoline run --runs 50` repeats a scenario across seeds and traits sampled within their fitted uncertainty. The report shows the median and the 10–90% range for each chart, and the chance of key outcomes ("unemployment above 8% in 31 of 50 runs").
+- **Ensembles:** `econoline run --runs 50` repeats a scenario across seeds, and the report shows the median and the 10–90% range of each measure for the world and each nation (built: `Ensemble`). Still to come: sampling traits within their fitted uncertainty, and the chance of key outcomes ("unemployment above 8% in 31 of 50 runs").
 - **Sensitivity:** a "what drives this?" analysis varies each trait and setting in turn and ranks which ones change a chosen result most. It shows users which assumptions their conclusion rests on.
 - **Comparisons:** policies are always compared against a baseline run with the same seeds, so the difference reflects the policy and not luck.
 

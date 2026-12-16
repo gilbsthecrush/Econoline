@@ -15,11 +15,14 @@ namespace Econoline
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
         /// <summary>Writes every CSV and report.html into <paramref name="dir"/>. Needs <see cref="World.KeepHistory"/> to have been on.</summary>
-        public static void WriteAll(World world, string dir)
+        public static void WriteAll(World world, string dir, Ensemble ensemble = null)
         {
             Directory.CreateDirectory(dir);
             WriteCsvs(world, dir);
-            File.WriteAllText(Path.Combine(dir, "report.html"), Html(world), new UTF8Encoding(false));
+            if (ensemble != null)
+                Csv(dir, "ranges.csv", "day,area,measure,low_10pct,median,high_90pct", ensemble.Areas.SelectMany(a => a.Ranges.SelectMany(r => Enumerable.Range(0, ensemble.Days).Select(i =>
+                    L(i + 1, a.Id ?? "world", r.Key, r.Value.Low[i], r.Value.Middle[i], r.Value.High[i])))));
+            File.WriteAllText(Path.Combine(dir, "report.html"), Html(world, ensemble), new UTF8Encoding(false));
         }
 
         public static void WriteCsvs(World world, string dir)
@@ -73,7 +76,7 @@ namespace Econoline
         // ------------------------------------------------------------------ HTML
 
         /// <summary>The run as plain data (money in major units), ready to serialise for the report renderer or a UI.</summary>
-        public static Dictionary<string, object> Data(World world)
+        public static Dictionary<string, object> Data(World world, Ensemble ensemble = null)
         {
             var h = world.History;
             if (h.Count == 0) throw new InvalidOperationException("No history recorded: set world.KeepHistory = true before running.");
@@ -87,7 +90,7 @@ namespace Econoline
                 ["symbol"] = world.Definition.Currency.Symbol,
                 ["days"] = h.Select(d => d.Day).ToArray(),
                 ["goods"] = world.Goods.Select(g => g.Name).ToArray(),
-                ["events"] = world.EventLog.Select(e => new Dictionary<string, object> { ["day"] = e.Day, ["type"] = e.Type, ["label"] = e.Label, ["detail"] = e.Detail }).ToArray(),
+                ["events"] = world.EventLog.Select(e => new Dictionary<string, object> { ["day"] = e.Day, ["type"] = e.Type, ["label"] = e.Label, ["detail"] = e.Detail, ["planned"] = world.Definition.Events.Any(x => x.Day == e.Day && x.Type == e.Type) }).ToArray(),
                 ["summary"] = new Dictionary<string, object>
                 {
                     ["moneyOk"] = h.All(d => d.MoneyConserved), ["goodsOk"] = h.All(d => d.GoodsConserved),
@@ -113,6 +116,7 @@ namespace Econoline
                     ["spoiled"] = h.Select(d => d.Spoiled.Sum(kv => kv.Value * world.Goods.First(g => g.Id == kv.Key).BasePrice) / major).ToArray(),
                     ["technology"] = h.Select(d => d.TechnologyBp / 100.0).ToArray(),
                 },
+                ["ranges"] = ensemble == null ? null : RangeData(ensemble),
                 ["war"] = WarData(world, h, major),
                 ["news"] = world.News.Select(n => new Dictionary<string, object> { ["day"] = n.Day, ["kind"] = n.Kind, ["town"] = n.Town, ["nation"] = n.Nation, ["text"] = n.Text }).ToArray(),
                 ["nations"] = world.Nations.Select((n, ni) => new Dictionary<string, object>
@@ -233,34 +237,79 @@ namespace Econoline
             };
         }
 
-        /// <summary>Daily measures for one nation, aggregated over its towns, for comparing nations side by side.</summary>
+        /// <summary>Measures compared between nations and across many runs, in the order <see cref="Measure"/> returns them.</summary>
+        public static readonly string[] Measures = { "unemployment", "cpi", "inflation", "wage", "unmet", "wealthPerHead", "outputPerHead", "firms", "publicDebt", "gini", "population" };
+        static readonly int[] Decimals = { 2, 2, 2, 3, 2, 2, 3, 2, 2, 3, 0 };
+
+        /// <summary>One day's measures for a nation (or every town when <paramref name="nation"/> is null), added up over its towns. Consumer prices are raw here; <see cref="Finish"/> sets the first day to 100.</summary>
+        internal static double[] Measure(DaySnapshot d, string nation, Dictionary<string, long> basePrice, double major)
+        {
+            // a town counts for the nation that holds it that day (conquest moves towns between nations)
+            major = Math.Max(1, major);
+            var ts = d.Towns.Where(t => nation == null || t.Nation == nation).ToList(); var ids = new HashSet<string>(ts.Select(t => t.Id));
+            double people = ts.Sum(t => (double)t.Population), pop = Math.Max(1, people), wf = Math.Max(1, ts.Sum(t => (double)t.Workforce)), need = ts.Sum(t => (double)t.NeedUnits);
+            return new[]
+            {
+                ts.Sum(t => (double)t.Unemployed) * 100 / wf,
+                ts.Sum(t => (double)t.Cpi * t.Population) / pop,
+                ts.Sum(t => (double)t.InflationBp * t.Population) / pop / 100,
+                ts.Sum(t => (double)t.Wage * t.Workforce) / wf / major,
+                need <= 0 ? 0 : ts.Sum(t => (double)t.UnmetUnits) * 100 / need,
+                ts.Sum(t => (double)(t.HouseholdCash + t.Deposits)) / pop / major,
+                d.FirmList.Where(f => ids.Contains(f.Town) && f.Good != null && basePrice.ContainsKey(f.Good)).Sum(f => (double)f.Output * basePrice[f.Good]) / pop / major,
+                ts.Sum(t => t.Firms),
+                d.Nations.Where(x => nation == null || x.Id == nation).Sum(x => x.PublicDebt) / major,
+                Gini(ts.SelectMany(t => t.Households)),
+                people,
+            };
+        }
+
+        /// <summary>Readies a run's daily values for a chart: prices as an index (first day = 100), and a 7-day average where single days are noisy.</summary>
+        internal static void Finish(int measure, double[] v, bool smooth = true)
+        {
+            string name = Measures[measure];
+            if (name == "cpi") { double first = Math.Max(1, v[0]); for (int i = 0; i < v.Length; i++) v[i] = v[i] * 100 / first; }
+            if (smooth && (name == "unemployment" || name == "unmet" || name == "outputPerHead"))
+            {
+                var raw = (double[])v.Clone(); double sum = 0;
+                for (int i = 0; i < v.Length; i++) { sum += raw[i]; if (i >= 7) sum -= raw[i - 7]; v[i] = sum / Math.Min(i + 1, 7); }
+            }
+            for (int i = 0; i < v.Length; i++) v[i] = Math.Round(v[i], Decimals[measure]);
+        }
+
+        /// <summary>Daily measures for one nation, added up over its towns, for comparing nations side by side.</summary>
         static Dictionary<string, object> NationSeries(World world, IReadOnlyList<DaySnapshot> h, string nation, double major)
         {
             var basePrice = world.Goods.ToDictionary(g => g.Id, g => g.BasePrice);
-            // a town counts for the nation that holds it that day (conquest moves towns between nations)
-            var un = new double[h.Count]; var cpi = new double[h.Count]; var inf = new double[h.Count]; var wage = new double[h.Count]; var unmet = new double[h.Count];
-            var wealth = new double[h.Count]; var output = new double[h.Count]; var firms = new double[h.Count]; var debt = new double[h.Count]; var gini = new double[h.Count];
-            double cpi0 = 0;
-            for (int i = 0; i < h.Count; i++)
-            {
-                var d = h[i]; var ts = d.Towns.Where(t => t.Nation == nation).ToList(); var ids = new HashSet<string>(ts.Select(t => t.Id));
-                double pop = Math.Max(1, ts.Sum(t => (double)t.Population)), wf = Math.Max(1, ts.Sum(t => (double)t.Workforce)), need = ts.Sum(t => (double)t.NeedUnits);
-                un[i] = Math.Round(ts.Sum(t => (double)t.Unemployed) * 100 / wf, 2);
-                double c = ts.Sum(t => (double)t.Cpi * t.Population) / pop; if (i == 0) cpi0 = Math.Max(1, c);
-                cpi[i] = Math.Round(c * 100 / cpi0, 2);
-                inf[i] = Math.Round(ts.Sum(t => (double)t.InflationBp * t.Population) / pop / 100, 2);
-                wage[i] = Math.Round(ts.Sum(t => (double)t.Wage * t.Workforce) / wf / major, 3);
-                unmet[i] = need <= 0 ? 0 : Math.Round(ts.Sum(t => (double)t.UnmetUnits) * 100 / need, 2);
-                wealth[i] = Math.Round(ts.Sum(t => (double)(t.HouseholdCash + t.Deposits)) / pop / major, 2);
-                output[i] = Math.Round(d.FirmList.Where(f => ids.Contains(f.Town) && f.Good != null && basePrice.ContainsKey(f.Good)).Sum(f => (double)f.Output * basePrice[f.Good]) / pop / major, 3);
-                firms[i] = ts.Sum(t => t.Firms);
-                debt[i] = d.Nations.Where(x => x.Id == nation).Sum(x => x.PublicDebt) / major;
-                gini[i] = Math.Round(Gini(ts.SelectMany(t => t.Households)), 3);
-            }
+            var days = h.Select(d => Measure(d, nation, basePrice, major)).ToArray(); var all = new Dictionary<string, object>();
+            for (int m = 0; m < Measures.Length; m++) { var v = days.Select(d => d[m]).ToArray(); Finish(m, v, smooth: false); all[Measures[m]] = v; }
+            return all;
+        }
+
+        /// <summary>The ranges of many runs, beside the first run's own line, ready for the report.</summary>
+        static Dictionary<string, object> RangeData(Ensemble e)
+        {
+            var w = e.First; double major = w.Definition.Currency.MinorPerMajor; var basePrice = w.Goods.ToDictionary(g => g.Id, g => g.BasePrice);
             return new Dictionary<string, object>
             {
-                ["unemployment"] = un, ["cpi"] = cpi, ["inflation"] = inf, ["wage"] = wage, ["unmet"] = unmet,
-                ["wealthPerHead"] = wealth, ["outputPerHead"] = output, ["firms"] = firms, ["publicDebt"] = debt, ["gini"] = gini,
+                ["runs"] = e.Runs, ["firstSeed"] = e.FirstSeed,
+                ["areas"] = e.Areas.Select(a =>
+                {
+                    var days = w.History.Select(d => Measure(d, a.Id, basePrice, major)).ToArray();
+                    return new Dictionary<string, object>
+                    {
+                        ["id"] = a.Id ?? "", ["name"] = a.Name,
+                        ["measures"] = Measures.Select((name, m) =>
+                        {
+                            var first = days.Select(d => d[m]).ToArray(); Finish(m, first); var q = a.Ranges[name]; int k = Decimals[m];
+                            return (name, v: new Dictionary<string, object>
+                            {
+                                ["low"] = q.Low.Select(x => Math.Round(x, k)).ToArray(), ["middle"] = q.Middle.Select(x => Math.Round(x, k)).ToArray(), ["high"] = q.High.Select(x => Math.Round(x, k)).ToArray(),
+                                ["first"] = first, ["final"] = q.Final,
+                            });
+                        }).ToDictionary(x => x.name, x => x.v),
+                    };
+                }).ToArray(),
             };
         }
 
@@ -277,7 +326,7 @@ namespace Econoline
         }
 
         /// <summary>Serialises <see cref="Data"/> as JSON that is safe to embed in a script tag.</summary>
-        public static string DataJson(World world) => JsonSerializer.Serialize(Data(world)).Replace("</", "<\\/");
+        public static string DataJson(World world, Ensemble ensemble = null) => JsonSerializer.Serialize(Data(world, ensemble)).Replace("</", "<\\/");
 
         /// <summary>The report stylesheet (light and dark).</summary>
         public static string Css => Asset("report.css");
@@ -294,12 +343,12 @@ namespace Econoline
         }
 
         /// <summary>Builds the HTML report: all data embedded as JSON, charts drawn as inline SVG by an inline script. No network access.</summary>
-        public static string Html(World world)
+        public static string Html(World world, Ensemble ensemble = null)
         {
             var sb = new StringBuilder();
             sb.Append("<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>")
               .Append(System.Net.WebUtility.HtmlEncode(world.Name)).Append(" · Econoline report</title>\n<style>\n").Append(Css).Append("</style></head><body><main id=\"app\"></main>\n")
-              .Append("<script id=\"data\" type=\"application/json\">").Append(DataJson(world)).Append("</script>\n<script>\n").Append(Script)
+              .Append("<script id=\"data\" type=\"application/json\">").Append(DataJson(world, ensemble)).Append("</script>\n<script>\n").Append(Script)
               .Append("\nEconoline.render(JSON.parse(document.getElementById('data').textContent), document.getElementById('app'));\n</script></body></html>\n");
             return sb.ToString();
         }

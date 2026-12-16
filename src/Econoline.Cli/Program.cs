@@ -15,13 +15,14 @@ namespace Econoline.Cli
 Usage:
   econoline studio [world.json] [--port N]   open the Studio in your browser: sliders for every lever,
                                              scenarios you can add on any day, live charts
-  econoline run <world.json> [--days N] [--seed S] [--out DIR] [--scenario FILE [--scenario-start DAY]]
-                                             simulate and write CSVs + report.html
+  econoline run <world.json> [--days N] [--seed S] [--runs N] [--out DIR] [--scenario FILE [--scenario-start DAY]]
+                                             simulate and write CSVs + report.html; --runs repeats it with N seeds
+                                             at once and charts the likely range
   econoline validate <world.json>            check a world file and list every problem
   econoline new <dir> [--sample NAME]        write a sample world with its scenarios: oil-shock-1973, five-nations,
                                              riverland, border-war (war, v0.5); two-nations, three-towns
 
-Defaults: --days 365, --seed from the world file, --out ./out, --port 5170.
+Defaults: --days 365, --seed from the world file, --runs 1, --out ./out, --port 5170.
 --scenario may be given several times; --scenario-start moves the scenario so its first event lands on DAY.";
 
         public static int Main(string[] args)
@@ -58,6 +59,7 @@ Defaults: --days 365, --seed from the world file, --out ./out, --port 5170.
             if (!int.TryParse(Opt(args, "--days", "365"), out int days) || days <= 0) { e.WriteLine("--days must be a positive whole number."); return 1; }
             string seedText = Opt(args, "--seed", null); ulong? seed = null;
             if (seedText != null) { if (!ulong.TryParse(seedText, out var s)) { e.WriteLine("--seed must be a whole number."); return 1; } seed = s; }
+            if (!int.TryParse(Opt(args, "--runs", "1"), out int runs) || runs < 1 || runs > 1000) { e.WriteLine("--runs must be a whole number from 1 to 1000."); return 1; }
             string outDir = Opt(args, "--out", "out");
 
             var sw = Stopwatch.StartNew();
@@ -66,13 +68,23 @@ Defaults: --days 365, --seed from the world file, --out ./out, --port 5170.
             if (startText != null) { if (!int.TryParse(startText, out var sd) || sd < 1) { e.WriteLine("--scenario-start must be a day number of 1 or more."); return 1; } start = sd; }
             for (int i = 0; i < args.Length - 1; i++) if (args[i] == "--scenario") WorldJson.ApplyScenario(def, args[i + 1], start);
             foreach (var w in WorldJson.Warnings(def)) e.WriteLine("warning: " + w);
-            var world = World.FromDefinition(def, seed);
-            world.KeepHistory = true;
-            world.Run(days);
-            Report.WriteAll(world, outDir);
+            World world; Ensemble many = null;
+            if (runs > 1) { many = Ensemble.Run(def, days, runs, seed); world = many.First; }
+            else { world = World.FromDefinition(def, seed); world.KeepHistory = true; world.Run(days); }
+            Report.WriteAll(world, outDir, many);
             var last = world.History[world.History.Count - 1];
             double major = world.Definition.Currency.MinorPerMajor;
-            o.WriteLine("Simulated " + days + " days of '" + world.Name + "' in " + sw.ElapsedMilliseconds + " ms.");
+            o.WriteLine("Simulated " + days + " days of '" + world.Name + "'" + (many == null ? "" : " " + runs + " times") + " in " + sw.ElapsedMilliseconds + " ms.");
+            if (many != null)
+            {
+                o.WriteLine("  final day across seeds " + many.FirstSeed + " to " + (many.FirstSeed + (ulong)runs - 1) + ": median (8 in 10 runs fall between)");
+                foreach (var a in many.Areas)
+                {
+                    string R(string m, string unit) { var q = a.Ranges[m]; return q.Middle[days - 1].ToString("0.0") + unit + " (" + q.Low[days - 1].ToString("0.0") + "-" + q.High[days - 1].ToString("0.0") + ")"; }
+                    o.WriteLine("    " + a.Name.PadRight(14) + " unemployment " + R("unemployment", "%") + "   prices " + R("cpi", "") + "   unmet needs " + R("unmet", "%") + "   firms " + R("firms", ""));
+                }
+                o.WriteLine("  the rest of this summary, the state hash and the detailed report are the run with seed " + many.FirstSeed + ":");
+            }
             o.WriteLine("  money conserved: " + (world.History.All(d => d.MoneyConserved) ? "yes" : "NO") + "   goods conserved: " + (world.History.All(d => d.GoodsConserved) ? "yes" : "NO"));
             o.WriteLine("  total money: " + (last.TotalMoney / major).ToString("N2") + "   trader trips: " + world.TradeLog.Count(x => x.Action == "buy"));
             o.WriteLine("  population: " + last.Population.ToString("N0") + " in " + last.Families.ToString("N0") + " families   firms: " + last.Firms + "   wealth Gini: " + (last.GiniBp / 10000.0).ToString("0.00"));

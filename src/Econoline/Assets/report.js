@@ -35,13 +35,16 @@
         sp.appendChild(document.createTextNode(s.name));
       });
     }
+    if (opt.band) { var key = h('span', null, null, lg), box = h('i', 'band', null, key); box.style.background = slot(opt.band.c); key.appendChild(document.createTextNode(opt.band.name)); }
     var days = D.days, n = days.length, lo = Infinity, hi = -Infinity;
     series.forEach(function (s) { s.v.forEach(function (v) { if (v < lo) lo = v; if (v > hi) hi = v; }); });
+    if (opt.band) { opt.band.low.forEach(function (v) { if (v < lo) lo = v; }); opt.band.high.forEach(function (v) { if (v > hi) hi = v; }); }
     if (opt.zero) lo = Math.min(lo, 0); if (opt.max != null) hi = Math.max(hi, opt.max);
     var sc = nice(lo, hi);
     function x(i) { return L + (W - L - R) * (n <= 1 ? 0 : i / (n - 1)); }
     function y(v) { return T + (H - T - B) * (1 - (v - sc.lo) / (sc.hi - sc.lo)); }
     var svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': title }, card);
+    var band = opt.band;
     for (var v = sc.lo; v <= sc.hi + sc.step / 2; v += sc.step) {
       el('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: 'var(--grid)', 'stroke-width': 1 }, svg);
       el('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end' }, svg).textContent = fmt(+v.toFixed(6)) + (opt.unit || '');
@@ -62,6 +65,11 @@
       var lab = D.events.filter(function (e) { return e.day === ev.day && e.label; }).map(function (e) { return e.label; }).join(' + ');
       if (lab) { el('text', { x: x(i) + 3, y: T + 8 + (row % 3) * 11 }, svg).textContent = lab; row++; }
     });
+    if (band) { // the range the runs fall in, drawn under the lines
+      var up = band.high.map(function (v, i) { return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); }).join('');
+      var down = band.low.map(function (v, i) { return 'L' + x(i).toFixed(1) + ' ' + y(v).toFixed(1); }).reverse().join('');
+      el('path', { d: up + down + 'Z', fill: slot(band.c), 'fill-opacity': 0.18, stroke: 'none' }, svg);
+    }
     series.forEach(function (s) {
       var d = ''; s.v.forEach(function (v, i) { d += (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); });
       var a = { d: d, fill: 'none', stroke: slot(s.c), 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' };
@@ -79,6 +87,7 @@
       dots.forEach(function (c, si) { c.setAttribute('cx', x(i)); c.setAttribute('cy', y(series[si].v[i])); c.setAttribute('visibility', 'visible'); });
       tip.innerHTML = ''; h('b', null, 'Day ' + days[i], tip);
       series.forEach(function (s) { var row = h('div', null, null, tip), dot = h('i', null, null, row); dot.style.background = slot(s.c); row.appendChild(document.createTextNode(s.name + ': ' + fmt(s.v[i]) + (opt.unit || ''))); });
+      if (band) h('div', null, band.name + ': ' + fmt(band.low[i]) + (opt.unit || '') + ' to ' + fmt(band.high[i]) + (opt.unit || ''), tip);
       tip.style.display = 'block';
       var cr = card.getBoundingClientRect(), left = ev.clientX - cr.left + 14;
       if (left + tip.offsetWidth > cr.width) left = ev.clientX - cr.left - tip.offsetWidth - 14;
@@ -162,6 +171,36 @@
     return sec;
   }
 
+  // ---------------------------------------------------------------- many seeds: what is likely, what was luck
+  var rangeArea = null;
+  function rangeSection(D, root) {
+    var Rg = D.ranges, last = D.days.length - 1, sec = h('section', 'compare-nations', null, root); sec.id = 'ranges';
+    var head = h('h2', null, 'Likely range', sec);
+    h('small', null, Rg.runs + ' runs with different luck, seeds ' + Rg.firstSeed + ' to ' + (Rg.firstSeed + Rg.runs - 1), head);
+    var area = Rg.areas.filter(function (a) { return a.id === rangeArea; })[0] || Rg.areas[0];
+    if (Rg.areas.length > 2) {
+      var chips = h('div', 'chips', null, sec);
+      Rg.areas.forEach(function (a) {
+        var b = h('button', 'chip pick', a.name, chips); b.setAttribute('aria-pressed', a === area ? 'true' : 'false');
+        b.addEventListener('click', function () { rangeArea = a.id; var y = window.scrollY, at = sec.nextSibling; sec.remove(); root.insertBefore(rangeSection(D, root), at); window.scrollTo(0, y); });
+      });
+    }
+    var ms = MEASURES.concat([{ k: 'population', name: 'Population', unit: '', sub: 'Births, deaths and migration' }]), one = 'This run (seed ' + Rg.firstSeed + ')';
+    table(sec, ['Final day, ' + area.name, 'Typical (median)', '8 in 10 runs', 'Lowest', 'Highest', one], ms.map(function (m) {
+      var q = area.measures[m.k], f = function (v) { return Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('en-US') : num(v, m.unit); };
+      return [m.name, f(q.middle[last]), f(q.low[last]) + ' to ' + f(q.high[last]), f(Math.min.apply(null, q.final)), f(Math.max.apply(null, q.final)), f(q.first[last])];
+    }), 'margin-bottom:6px');
+    h('p', 'note', 'A difference smaller than the shaded range can be luck. Compare two policies by whether their ranges move apart, not by one run. Everything below this section is the run with seed ' + Rg.firstSeed + '.', sec);
+    // only what the world file or a scenario planned happens in every run; chance events and wars differ from seed to seed
+    var P = { days: D.days, events: D.events.filter(function (e) { return e.planned; }) };
+    var g = h('div', 'grid compact', null, sec);
+    ms.forEach(function (m) {
+      var q = area.measures[m.k];
+      chart(g, P, m.name, m.sub + (m.smooth ? ' · 7-day average' : ''), [{ name: 'Typical (median)', v: q.middle, c: 0 }, { name: one, v: q.first, c: 1, dash: true }], { unit: m.unit, zero: m.zero, band: { low: q.low, high: q.high, c: 0, name: '8 in 10 runs' } });
+    });
+    return sec;
+  }
+
   function townTable(D, towns, host) {
     var last = D.days.length - 1, tb = h('table', 'towns', null, host), tr = h('tr', null, null, tb);
     ['Town', 'People', 'Unemployment', 'Inflation', 'Wage / h', 'Unmet needs', 'Firms', ''].forEach(function (c) { h('th', null, c, tr); });
@@ -231,9 +270,11 @@
     if (S.firms != null) tile(tiles, String(S.firms), 'Firms in business (' + S.firmsOpened + ' opened, ' + S.firmsClosed + ' closed)');
     if (S.gini != null) tile(tiles, S.gini.toFixed(2), 'Wealth inequality, Gini (start ' + S.startGini.toFixed(2) + ')');
 
+    if (D.ranges && D.nations.length < 2) rangeSection(D, root);
     if (D.nations.length > 1) {
       var nav = h('nav', 'jump', 'Jump to: ', root);
-      [['nations-compared', 'Nations compared']].concat(D.war ? [['war', 'War']] : []).concat([['world', 'World']]).concat(D.nations.map(function (n) { return ['nation-' + n.id, n.name]; })).forEach(function (x) { var a = h('a', null, x[1], nav); a.href = '#' + x[0]; });
+      (D.ranges ? [['ranges', 'Likely range']] : []).concat([['nations-compared', 'Nations compared']]).concat(D.war ? [['war', 'War']] : []).concat([['world', 'World']]).concat(D.nations.map(function (n) { return ['nation-' + n.id, n.name]; })).forEach(function (x) { var a = h('a', null, x[1], nav); a.href = '#' + x[0]; });
+      if (D.ranges) rangeSection(D, root);
       nationsCompared(D, root);
     }
     if (D.war) warSection(D, root);

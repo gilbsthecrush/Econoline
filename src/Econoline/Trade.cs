@@ -187,7 +187,7 @@ namespace Econoline
                 if (loaded || tr.OnRoad) continue;
                 if (tr.idle < 90 && tr.Cash.Balance * 4 >= tr.openingCash) continue;
                 if (tr.Cash.Balance > 0) { if (tr.Owner != null && tr.Owner.members.Count > 0) PayOwner(tr.Cash, tr.Owner, tr.Cash.Balance, "carrier wound up"); else Ledger.Transfer(tr.Cash, tr.Home.Treasury, tr.Cash.Balance, "carrier wound up"); }
-                traders.Remove(tr); tr.Location.sellersDirty = true; CarriersClosed++;
+                traders.Remove(tr); Ledger.Close(tr.Cash); tr.Cargo.Closed = true; if (tr.tank != null) tr.tank.Closed = true; tr.Location.sellersDirty = true; CarriersClosed++;
             }
             foreach (var t in towns)
             {
@@ -283,12 +283,12 @@ namespace Econoline
                         if (qty * margin / days > emptyBest) { emptyBest = qty * margin / days; empty = r; }
                     }
                 }
-                if (empty != null && DriveEmpty(tr, here, empty.Other(here), empty.DistanceKm)) { tr.Destination = empty.Other(here); tr.DaysLeft = Math.Max(1, (empty.DistanceKm + tr.SpeedKmPerDay - 1) / tr.SpeedKmPerDay); tr.idle = 0; return; }
+                if (empty != null && DriveEmpty(tr, here, empty.Other(here), empty.DistanceKm)) { here.sellersDirty = true; tr.Destination = empty.Other(here); tr.DaysLeft = Math.Max(1, (empty.DistanceKm + tr.SpeedKmPerDay - 1) / tr.SpeedKmPerDay); tr.idle = 0; return; }
                 tr.idle++;
                 if (here != tr.Home && tr.idle > 10)
                 {
                     var home = routes.FirstOrDefault(r => r.Other(here) == tr.Home && r.Sea == tr.Sea && !r.Closed(Day));
-                    if (home != null && DriveEmpty(tr, here, tr.Home, home.DistanceKm)) { tr.Destination = tr.Home; tr.DaysLeft = (home.DistanceKm + tr.SpeedKmPerDay - 1) / tr.SpeedKmPerDay; tr.idle = 0; }
+                    if (home != null && DriveEmpty(tr, here, tr.Home, home.DistanceKm)) { here.sellersDirty = true; tr.Destination = tr.Home; tr.DaysLeft = (home.DistanceKm + tr.SpeedKmPerDay - 1) / tr.SpeedKmPerDay; tr.idle = 0; }
                 }
                 return;
             }

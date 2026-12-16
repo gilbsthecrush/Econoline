@@ -106,6 +106,8 @@ namespace Econoline
         public string Id { get; }
         public Town Town { get; internal set; }
         internal int Number;
+        /// <summary>The bank whose depositor list this family is on.</summary>
+        internal Bank listedAt;
         internal readonly List<Person> members = new List<Person>();
         public IReadOnlyList<Person> Members => members;
         public Account Wallet { get; }
@@ -264,6 +266,10 @@ namespace Econoline
         public Firm Public { get; internal set; }
         internal readonly List<Firm>[] sellers;
         internal bool sellersDirty = true;
+        /// <summary>The town's own random stream, used while towns run side by side.</summary>
+        internal Rng rng;
+        internal readonly List<Firm> shortFirms = new List<Firm>(), dueFirms = new List<Firm>();
+        internal readonly List<Person> dying = new List<Person>(), bearing = new List<Person>();
         internal readonly long[] avgPrice, paidPrice, unmetEmaMilli, unmetToday, salesUnits, salesValue, salesEmaMilli, basketMilli;
         internal readonly long[] priceFloor, priceCap;
         internal readonly int[] rationMilli;
@@ -494,6 +500,7 @@ namespace Econoline
         public Family Owner { get; internal set; }
         internal readonly List<Loan> loans = new List<Loan>();
         internal readonly List<Family> depositors = new List<Family>();
+        internal void List(Family f) { if (f.listedAt == this) return; f.listedAt?.depositors.Remove(f); f.listedAt = this; depositors.Add(f); }
         public IReadOnlyList<Loan> Loans => loans;
         public long Deposits { get { long d = 0; foreach (var h in depositors) d += h.Deposit; return d; } }
         public long LoansOutstanding { get { long d = 0; foreach (var l in loans) d += l.Principal; return d; } }

@@ -25,7 +25,7 @@ namespace Econoline
         readonly List<Nation> nations = new List<Nation>();
         readonly List<Bank> banks = new List<Bank>();
         readonly List<Firm> closedFirms = new List<Firm>();
-        readonly Rng rng;
+        readonly Rng worldRng;
         readonly SettingsDefinition S;
         int nextPersonId, familyCounter, firmCounter, capitalIdx = -1, fuelIdx = -1;
         long techPpm = 1000000;
@@ -88,7 +88,7 @@ namespace Econoline
 
         World(WorldDefinition def, ulong seed)
         {
-            Definition = def; S = def.Settings; rng = new Rng(seed);
+            Definition = def; S = def.Settings; worldRng = new Rng(seed);
             RandomEventsOn = S.RandomEvents == null || S.RandomEvents.Enabled;
             for (int i = 0; i < def.Goods.Count; i++) { var g = new Good(i, def.Goods[i]); goods.Add(g); goodById[g.Id] = g; }
             GoodsLedger = new GoodsLedger(goods.Count);
@@ -118,7 +118,7 @@ namespace Econoline
             // towns
             foreach (var td in def.Towns)
             {
-                var t = new Town(td, goods.Count);
+                var t = new Town(td, goods.Count) { rng = Rng.Stream(seed, (ulong)towns.Count) };
                 t.Treasury = Ledger.Open("treasury:" + td.Id, AccountKind.Treasury);
                 Ledger.Issue(t.Treasury, td.Treasury, "opening treasury");
                 string nid = td.Nation ?? (def.Nation != null ? def.Nation.Id : null);
@@ -296,7 +296,8 @@ namespace Econoline
             Day++;
             Ledger.ResetFlows();
             Array.Clear(producedToday, 0, producedToday.Length); Array.Clear(consumedToday, 0, consumedToday.Length); Array.Clear(spoiledToday, 0, spoiledToday.Length);
-            foreach (var t in towns) StartDay(t);
+            if (Day % 30 == 0) { Ledger.Tidy(); GoodsLedger.Tidy(); }
+            EachTown(StartDay);
             foreach (var b in banks) { b.lentToday = 0; b.writtenOffToday = 0; b.UnpaidWithdrawalsToday = 0; }
             ApplyScheduledEvents();
             if (RandomEventsOn) RandomEvents();
@@ -304,16 +305,16 @@ namespace Econoline
             Technology();
             if (armies.Count > 0) Mobilisation();
             foreach (var t in towns) if (t.sellersDirty) RebuildSellers(t);
-            foreach (var t in towns) LabourMarket(t);
-            foreach (var t in towns) Production(t);
-            foreach (var t in towns) Payroll(t);
+            EachTown(t => { LabourMarket(t); Production(t); PayWages(t); });
+            foreach (var t in towns) ShortPayrolls(t);
+            EachTown(PublicPay);
             if (armies.Count > 0) ArmyPay();
-            foreach (var t in towns) Restock(t);
+            EachTown(Restock);
             if (armies.Count > 0) ArmyProcurement();
             Trade();
             foreach (var t in towns) if (t.sellersDirty) RebuildSellers(t);
-            foreach (var t in towns) Households(t);
-            foreach (var t in towns) FirmDecisions(t);
+            EachTown(t => { Households(t); FirmDecisions(t); });
+            foreach (var t in towns) MonthlyFirms(t);
             if (armies.Count > 0 || wars.Count > 0) Campaigns();
             Spoil();
             Banking();
@@ -324,16 +325,26 @@ namespace Econoline
                 Government();
                 CentralBank();
             }
-            foreach (var t in towns) if (S.PopulationDynamics) Demography(t); else AgeOnly(t);
-            foreach (var t in towns) { RefreshStats(t); if (Day % 30 == 0) MonthlyStats(t); }
+            if (S.PopulationDynamics) { EachTown(Ageing); foreach (var t in towns) BirthsAndDeaths(t); }
+            else EachTown(AgeOnly);
+            EachTown(t => { RefreshStats(t); if (Day % 30 == 0) MonthlyStats(t); });
             foreach (var b in banks) RunWatch(b);
             Check();
-            if (KeepHistory) History.Add(Snapshot());
+            if (KeepHistory) History.Add(Snapshot(LastConservationError));
         }
 
         void Check()
         {
-            string err = Ledger.Check() ?? GoodsLedger.Check();
+            // every account and every stockpile is recounted, in blocks side by side
+            const int block = 4096; int a = Ledger.Accounts.Count, p = GoodsLedger.Piles.Count, blocks = (Math.Max(a, p) + block - 1) / block;
+            var money = new long[blocks]; var held = new long[blocks][]; var moneyFault = new string[blocks]; var goodsFault = new string[blocks];
+            SideBySide(blocks, i =>
+            {
+                long sum = 0; Ledger.Count(Math.Min(a, i * block), Math.Min(a, (i + 1) * block), ref sum, ref moneyFault[i]); money[i] = sum;
+                GoodsLedger.Count(Math.Min(p, i * block), Math.Min(p, (i + 1) * block), held[i] = new long[goods.Count], ref goodsFault[i]);
+            });
+            var total = new long[goods.Count]; foreach (var h in held) for (int g = 0; g < total.Length; g++) total[g] += h[g];
+            string err = Ledger.Verdict(money.Sum(), moneyFault.FirstOrDefault(x => x != null)) ?? GoodsLedger.Verdict(total, goodsFault.FirstOrDefault(x => x != null));
             LastConservationError = err;
             if (err != null && ThrowOnViolation) throw new ConservationException("Day " + Day + ": " + err);
         }
@@ -351,12 +362,12 @@ namespace Econoline
         public string StateHash()
         {
             var sb = new StringBuilder();
-            sb.Append(Day).Append('|').Append(rng.State).Append('|').Append(techPpm).Append('|');
+            sb.Append(Day).Append('|').Append(worldRng.State).Append('|').Append(techPpm).Append('|');
             foreach (var a in Ledger.Accounts) sb.Append(a.Id).Append('=').Append(a.Balance).Append(';');
             foreach (var p in GoodsLedger.Piles) { sb.Append(p.Owner).Append(':'); for (int g = 0; g < goods.Count; g++) sb.Append(p[g]).Append(','); }
             foreach (var t in towns)
             {
-                sb.Append(t.Id).Append(t.WeatherBp).Append('/');
+                sb.Append(t.Id).Append(t.WeatherBp).Append('/').Append(t.rng.State).Append('/');
                 for (int g = 0; g < goods.Count; g++) sb.Append(t.avgPrice[g]).Append('.').Append(t.unmetEmaMilli[g]).Append(',');
                 foreach (var f in t.families)
                 {

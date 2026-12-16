@@ -58,6 +58,7 @@ button.on{background:var(--grid)}
   <label>World <select id="world"></select></label>
   <label>Days <input id="days" type="range" min="30" max="1095" step="5" value="365"> <span id="daysv">365</span></label>
   <label>Seed <input id="seed" type="number" min="0" value="1"></label>
+  <label title="Repeat the run with this many seeds at once and show the likely range">Runs <select id="runs"><option>1</option><option>8</option><option>24</option><option>50</option><option>100</option></select></label>
   <button id="run" class="primary">Run</button>
   <button id="auto" class="on" title="Re-run automatically after every change">Auto-run: on</button>
   <span class="drop"><button id="leversBtn">Levers ▾</button>
@@ -441,14 +442,14 @@ button.on{background:var(--grid)}
     if (busy) { again = true; return; }
     busy = true; $('status').textContent = 'Running…';
     var t0 = performance.now();
-    fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ world: def, days: +$('days').value, seed: +$('seed').value }) })
+    fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ world: def, days: +$('days').value, seed: +$('seed').value, runs: +$('runs').value }) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (x) {
         if (!x.ok) { showErrors(x.j.errors || ['Run failed']); $('status').textContent = 'Fix the problems above'; return; }
         showErrors([]); last = x.j;
         var y = window.scrollY; Econoline.render(last, $('app')); window.scrollTo(0, y);
         compare();
-        $('status').textContent = 'Ran ' + last.days.length + ' days in ' + Math.round(performance.now() - t0) + ' ms';
+        $('status').textContent = 'Ran ' + last.days.length + ' days' + (last.ranges ? ' × ' + last.ranges.runs + ' seeds' : '') + ' in ' + Math.round(performance.now() - t0) + ' ms';
       })
       .catch(function (e) { showErrors(['Cannot reach the studio server: ' + e.message]); $('status').textContent = ''; })
       .then(function () { busy = false; if (again) { again = false; run(); } });
@@ -511,6 +512,7 @@ button.on{background:var(--grid)}
 
   $('days').addEventListener('input', function () { $('daysv').textContent = this.value; buildScenarios(); schedule(); });
   $('seed').addEventListener('change', function () { schedule(); });
+  $('runs').addEventListener('change', function () { schedule(); });
   $('run').addEventListener('click', function () { run(); });
   $('auto').addEventListener('click', function () { auto = !auto; this.textContent = 'Auto-run: ' + (auto ? 'on' : 'off'); this.classList.toggle('on', auto); });
   $('search').addEventListener('input', filter);
@@ -529,7 +531,7 @@ button.on{background:var(--grid)}
     this.value = '';
   });
   $('report').addEventListener('click', function () {
-    fetch('/api/report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ world: def, days: +$('days').value, seed: +$('seed').value }) })
+    fetch('/api/report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ world: def, days: +$('days').value, seed: +$('seed').value, runs: +$('runs').value }) })
       .then(function (r) { return r.text(); }).then(function (html) { download('report.html', html, 'text/html'); });
   });
 
