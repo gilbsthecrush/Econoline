@@ -50,17 +50,19 @@ button.on{background:var(--grid)}
 .nat button.x{padding:1px 7px;font-size:12px}
 .nat .add input{font:inherit;font-size:12px;padding:3px 6px;border:1px solid var(--grid);border-radius:6px;background:var(--surface);color:var(--text)}
 .nat .add input.name{flex:1;min-width:0}.nat .add input[type=number]{width:90px}
+/*LIVE_CSS*/
 </style>
 </head>
 <body>
 <div class="bar"><div class="bar-in">
   <span class="brand">Econoline Studio</span>
+  <span class="mode" role="group" aria-label="Mode"><button id="modeReport" aria-pressed="true">Report</button><button id="modeLive" aria-pressed="false">Live</button></span>
   <label>World <select id="world"></select></label>
-  <label>Days <input id="days" type="range" min="30" max="1095" step="5" value="365"> <span id="daysv">365</span></label>
+  <label class="report-only">Days <input id="days" type="range" min="30" max="1095" step="5" value="365"> <span id="daysv">365</span></label>
   <label>Seed <input id="seed" type="number" min="0" value="1"></label>
-  <label title="Repeat the run with this many seeds at once and show the likely range">Runs <select id="runs"><option>1</option><option>8</option><option>24</option><option>50</option><option>100</option></select></label>
-  <button id="run" class="primary">Run</button>
-  <button id="auto" class="on" title="Re-run automatically after every change">Auto-run: on</button>
+  <label class="report-only" title="Repeat the run with this many seeds at once and show the likely range">Runs <select id="runs"><option>1</option><option>8</option><option>24</option><option>50</option><option>100</option></select></label>
+  <button id="run" class="primary report-only">Run</button>
+  <button id="auto" class="on report-only" title="Re-run automatically after every change">Auto-run: on</button>
   <span class="drop"><button id="leversBtn">Levers ▾</button>
     <div class="panel" id="levers">
       <h4>Levers</h4>
@@ -101,13 +103,17 @@ button.on{background:var(--grid)}
       <input id="file" type="file" accept=".json" style="display:none">
     </div>
   </span>
-  <span id="status"></span>
+  <span id="status" class="report-only"></span>
 </div></div>
 <div id="errors"></div>
 <div id="compare"></div>
-<main id="app"><p class="sub">Loading…</p></main>
+<main id="app" class="report-only"><p class="sub">Loading…</p></main>
+<div id="live" class="live-only"><div id="liveBody"><p class="empty">Loading…</p></div></div>
 <script>
 /*REPORT_JS*/
+</script>
+<script>
+/*LIVE_JS*/
 </script>
 <script>
 (function () {
@@ -331,6 +337,7 @@ button.on{background:var(--grid)}
         var shift = holder.start - first;
         def.events = def.events || [];
         sc.events.forEach(function (e) { var c = clone(e); c.day = Math.max(1, c.day + shift); def.events.push(c); });
+        (sc.goals || []).forEach(function (g) { var c = clone(g); c.from = Math.max(1, c.from + shift); c.until = Math.max(c.from, c.until + shift); (def.goals = def.goals || []).push(c); });
         def.events.sort(function (a, b) { return a.day - b.day; });
         buildEvents(); schedule(true);
       });
@@ -436,7 +443,22 @@ button.on{background:var(--grid)}
   });
 
   // ------------------------------------------------------------------ running
-  function schedule(force) { if (!auto && !force) return; clearTimeout(timer); timer = setTimeout(run, 350); }
+  // in Live mode a change to the world starts it again from day 0
+  var liveOn = false, stale = true;
+  function schedule(force) { if (liveOn) { stale = true; clearTimeout(timer); timer = setTimeout(function () { EconolineLive.start(); }, 500); return; } if (!auto && !force) return; clearTimeout(timer); timer = setTimeout(run, 350); }
+  function mode(live) {
+    liveOn = live; document.body.classList.toggle('live', live); $('modeLive').setAttribute('aria-pressed', live); $('modeReport').setAttribute('aria-pressed', !live); barHeight();
+    clearTimeout(timer); showErrors([]);
+    if (live) { if (!EconolineLive.started() || liveDef !== JSON.stringify(def)) EconolineLive.start(); } else { EconolineLive.pause(); if (!last || stale) run(); }
+  }
+  var liveDef = null;
+  EconolineLive.init({
+    world: function () { if (!def) return null; liveDef = JSON.stringify(def); return { def: def, seed: +$('seed').value }; }, errors: showErrors,
+    // the same orders on the same days give exactly the same world, so the report can simply run it again
+    report: function (orders, day) { def.events = (def.events || []).concat(orders); def.events = def.events.map(function (e, i) { return [e, i]; }).sort(function (a, b) { return a[0].day - b[0].day || a[1] - b[1]; }).map(function (x) { return x[0]; }); liveDef = JSON.stringify(def); $('days').max = Math.max(1095, day); $('days').value = Math.max(30, day); $('daysv').textContent = $('days').value; buildEvents(); stale = true; mode(false); }
+  });
+  $('modeLive').addEventListener('click', function () { if (!liveOn) mode(true); });
+  $('modeReport').addEventListener('click', function () { if (liveOn) mode(false); });
 
   function run() {
     if (busy) { again = true; return; }
@@ -446,7 +468,7 @@ button.on{background:var(--grid)}
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (x) {
         if (!x.ok) { showErrors(x.j.errors || ['Run failed']); $('status').textContent = 'Fix the problems above'; return; }
-        showErrors([]); last = x.j;
+        showErrors([]); last = x.j; stale = false;
         var y = window.scrollY; Econoline.render(last, $('app')); window.scrollTo(0, y);
         compare();
         $('status').textContent = 'Ran ' + last.days.length + ' days' + (last.ranges ? ' × ' + last.ranges.runs + ' seeds' : '') + ' in ' + Math.round(performance.now() - t0) + ' ms';
@@ -543,6 +565,7 @@ button.on{background:var(--grid)}
       useWorld(samples[0].json);
       // deep links: #levers or #scenarios opens that dropdown (handy for docs and teaching handouts)
       var hash = location.hash.replace('#', '');
+      if (hash === 'live') mode(true);
       if (hash === 'levers' || hash === 'map' || hash === 'scenarios') $(hash).classList.add('open');
     })
     .catch(function (e) { showErrors(['Could not load the studio: ' + e.message]); });

@@ -42,7 +42,7 @@ namespace Econoline
             if (world.Armies.Count > 0 || world.Wars.Count > 0)
                 Csv(dir, "war.csv", "day,nation,soldiers,army_target,draft_bp,location,goal,morale_pct,supply_pct,cut_off,in_battle,army_cash,killed,wounded,deserted,civilian_war_deaths,refugees_out,war_bonds,public_debt,money_printed,war_spending,reparations_paid,reparations_received,defaults,at_war_with",
                     h.SelectMany(d => d.Nations.Select(n => L(d.Day, n.Id, n.Soldiers, n.ArmyTarget, n.DraftBp, n.ArmyLocation ?? "", n.ArmyGoal ?? "", P(n.MoraleBp), P(n.SupplyBp), n.CutOff, n.InBattle, n.ArmyCash, n.Killed, n.Wounded, n.Deserted, n.CivilianWarDeaths, n.RefugeesOut, n.Bonds, n.PublicDebt, n.MoneyPrinted, n.WarSpending, n.ReparationsPaid, n.ReparationsReceived, n.Defaults, n.AtWarWith ?? ""))));
-            Csv(dir, "news.csv", "day,kind,town,nation,text", world.News.Select(n => L(n.Day, n.Kind, n.Town ?? "", n.Nation ?? "", n.Text)));
+            Csv(dir, "news.csv", "day,kind,town,nation,text,cause", world.News.Select(n => L(n.Day, n.Kind, n.Town ?? "", n.Nation ?? "", n.Text, n.Cause ?? "")));
             Csv(dir, "events.csv", "day,type,label,detail", world.EventLog.Select(e => L(e.Day, e.Type, e.Label ?? "", e.Detail)));
             Csv(dir, "conservation.csv", "day,total_money,money_issued,money_ok,goods_ok,output_value,error", h.Select(d => L(d.Day, d.TotalMoney, d.MoneyIssued, d.MoneyConserved, d.GoodsConserved, d.OutputValue, d.ConservationError ?? "")));
         }
@@ -90,7 +90,7 @@ namespace Econoline
                 ["symbol"] = world.Definition.Currency.Symbol,
                 ["days"] = h.Select(d => d.Day).ToArray(),
                 ["goods"] = world.Goods.Select(g => g.Name).ToArray(),
-                ["events"] = world.EventLog.Select(e => new Dictionary<string, object> { ["day"] = e.Day, ["type"] = e.Type, ["label"] = e.Label, ["detail"] = e.Detail, ["planned"] = world.Definition.Events.Any(x => x.Day == e.Day && x.Type == e.Type) }).ToArray(),
+                ["events"] = world.EventLog.Select(e => new Dictionary<string, object> { ["day"] = e.Day, ["type"] = e.Type, ["label"] = e.Label, ["detail"] = e.Detail, ["planned"] = e.Planned }).ToArray(),
                 ["summary"] = new Dictionary<string, object>
                 {
                     ["moneyOk"] = h.All(d => d.MoneyConserved), ["goodsOk"] = h.All(d => d.GoodsConserved),
@@ -118,7 +118,8 @@ namespace Econoline
                 },
                 ["ranges"] = ensemble == null ? null : RangeData(ensemble),
                 ["war"] = WarData(world, h, major),
-                ["news"] = world.News.Select(n => new Dictionary<string, object> { ["day"] = n.Day, ["kind"] = n.Kind, ["town"] = n.Town, ["nation"] = n.Nation, ["text"] = n.Text }).ToArray(),
+                ["news"] = world.News.Select(n => new Dictionary<string, object> { ["day"] = n.Day, ["kind"] = n.Kind, ["town"] = n.Town, ["nation"] = n.Nation, ["text"] = n.Text, ["cause"] = n.Cause }).ToArray(),
+                ["goals"] = world.Goals.Select(g => new Dictionary<string, object> { ["label"] = g.Label, ["kind"] = g.Definition.Kind, ["measure"] = g.Definition.Measure, ["min"] = g.Definition.Min, ["max"] = g.Definition.Max, ["until"] = g.Definition.Until, ["status"] = g.Status.ToString().ToLowerInvariant(), ["value"] = Math.Round(g.Value, 2), ["day"] = g.DecidedDay }).ToArray(),
                 ["nations"] = world.Nations.Select((n, ni) => new Dictionary<string, object>
                 {
                     ["id"] = n.Id, ["name"] = n.Name, ["tariffBp"] = n.TariffBp, ["openBorders"] = n.OpenBorders, ["tariffsCollected"] = n.TariffsCollected / major, ["exportLevies"] = n.ExportLevies / major, ["publicDebt"] = n.PublicDebt / major,

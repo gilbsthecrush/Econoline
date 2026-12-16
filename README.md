@@ -203,6 +203,10 @@ This dropdown lists the scenarios for the loaded world. Choose one, set **Start 
 - **One section per nation**: its bank and a table of its towns.
 - **One section per town**, folded away when there are more than three towns: unemployment and inflation, prices, employment, pay, cash per head and population per class, the treasury, unmet needs and firms. *Final-day tables* list prices, every firm and the demography of each class.
 
+### Playing live
+
+Click **Live** next to the Studio's name to play the loaded world day by day. **Play** runs it at four speeds, and the space key pauses. The map shows towns, roads, sea lanes, lorries, ships and armies; click a town to see its numbers and charts. The *News* tab says what happened and why, *Act* orders a policy or a shock that takes effect the next day, and *People* follows one person's life. **Open as report** repeats the same days and orders exactly and shows the full report.
+
 ## Scenarios and events
 
 A scenario is a small JSON file of scheduled events, layered on top of a world. From the command line, `--scenario FILE` adds one (it may be repeated), and `--scenario-start DAY` moves it so its first event lands on that day.

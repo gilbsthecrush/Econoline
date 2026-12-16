@@ -281,6 +281,7 @@
 
     h('h2', null, 'World', root).id = 'world';
     if (D.events.length) table(root, ['Day', 'Event', 'What changed'], D.events.map(function (e) { return [String(e.day), e.label || e.type, e.detail]; }), 'margin-bottom:14px').className = 'events';
+    if (D.goals && D.goals.length) { h('h3', null, 'Goals', root); table(root, ['Goal', 'Result', 'Final value'], D.goals.map(function (g) { return [g.label, g.status === 'running' ? 'still running' : (g.status === 'met' ? 'met' : 'lost') + ' on day ' + g.day, String(g.value)]; }), 'margin-bottom:14px').className = 'events'; }
     if (D.news && D.news.length) news(root, D);
     var w = h('div', 'grid', null, root);
     chart(w, D, 'Total money', 'Changes only through logged issues (e.g. stimulus)', [{ name: 'Money', v: D.world.money, c: 0 }], { zero: true });
@@ -317,15 +318,16 @@
     h('code', null, S.hash.substring(0, 16), f);
   }
 
-  var KIND = { founded: 'New firm', expanded: 'Growth', closed: 'Closure', bankrupt: 'Bankruptcy', famine: 'Hunger', recovered: 'Recovery', bankrun: 'Bank run', event: 'Policy', loan: 'Loan' };
+  var KIND = { prices: 'Prices', jobs: 'Jobs', famine: 'Hunger', recovered: 'Recovery', goal: 'Goal', bankrun: 'Bank run', event: 'Policy', random: 'Nature', war: 'War', battle: 'Battle', captured: 'Captured', seized: 'Seized', destroyed: 'Destroyed', founded: 'New firm', closed: 'Closure', bankrupt: 'Bankruptcy', sold: 'Takeover' };
+  var BUSINESS = { founded: 1, closed: 1, bankrupt: 1, sold: 1, seized: 1 };
   function news(root, D) {
     var townName = {}; D.towns.forEach(function (t) { townName[t.id] = t.name; });
-    var rows = D.news.slice().reverse().map(function (n) { return [String(n.day), KIND[n.kind] || n.kind, townName[n.town] || '', n.text]; });
-    var top = rows.filter(function (r) { return r[1] !== 'Growth'; }).slice(0, 8);
+    var row = function (n) { return [String(n.day), KIND[n.kind] || n.kind, townName[n.town] || '', n.text, n.cause || '']; }, head = ['Day', 'Kind', 'Town', 'Story', 'Why'];
+    var rows = D.news.slice().reverse().map(row), top = D.news.filter(function (n) { return !BUSINESS[n.kind]; }).reverse().slice(0, 12).map(row);
     h('h3', null, 'Headlines', root);
-    table(root, ['Day', 'Kind', 'Town', 'Story'], top, 'margin-bottom:6px').className = 'events news';
+    table(root, head, top, 'margin-bottom:6px').className = 'events news';
     var det = h('details', null, null, root); h('summary', null, 'All ' + rows.length + ' news stories', det);
-    table(det, ['Day', 'Kind', 'Town', 'Story'], rows).className = 'events news';
+    table(det, head, rows).className = 'events news';
     det.style.marginBottom = '14px';
   }
 

@@ -617,6 +617,7 @@ namespace Econoline
         void StartDay(Town t)
         {
             t.spendEma = Ema(t.spendEma, t.publicPayToday + t.benefitsToday, 300);
+            t.needMonth += t.needToday; t.unmetMonth += t.unmetNeedToday;
             t.taxToday = 0; t.publicPayToday = 0; t.benefitsToday = 0; t.birthsToday = 0; t.deathsToday = 0; t.hungerDeathsToday = 0; t.needToday = 0; t.unmetNeedToday = 0;
             Array.Clear(t.unmetToday, 0, t.unmetToday.Length); Array.Clear(t.salesUnits, 0, t.salesUnits.Length); Array.Clear(t.salesValue, 0, t.salesValue.Length);
             foreach (var f in t.firms) StartFirmDay(f);
@@ -689,6 +690,7 @@ namespace Econoline
             long yearAgo = t.cpiByMonth[m];
             t.InflationBp = yearAgo <= 0 ? 0 : (int)((t.Cpi - yearAgo) * 10000 / yearAgo);
             t.cpiByMonth[m] = t.Cpi;
+            RememberMonth(t);
             AssignClasses(t);
         }
 

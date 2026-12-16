@@ -820,6 +820,7 @@ namespace Econoline
             if (buyer == null) return false;
             long paid = TakeFromFamily(buyer, f.Cash, cost, "business purchase");
             if (paid < cost) { Ledger.Transfer(f.Cash, buyer.Wallet, paid, "business purchase cancelled"); return false; }
+            string cause = WhyFailing(f);
             // the old creditors and owner are paid out of what the firm holds, leaving the working capital in the business
             long free = Math.Max(0, f.Cash.Balance - working);
             if (f.Loan != null)
@@ -835,7 +836,7 @@ namespace Econoline
             f.lossDays = 0; f.unpaidDays = 0; f.idleDays = 0; f.profitEma = 0;
             f.WageOffer = Math.Max(t.MinWage, t.Wage);
             t.FirmsSold++;
-            AddNews("sold", t, f.Name + " in " + t.Name + " was sold to " + buyer.Id + " instead of closing (" + why + ").");
+            AddNews("sold", t, f.Name + " in " + t.Name + " was sold to the " + buyer.Surname + " family instead of closing (" + why + ").", cause);
             return true;
         }
 
@@ -870,6 +871,7 @@ namespace Econoline
             var t = f.Town;
             if (!f.Open) return;
             if (kind != "sold" && kind != "destroyed" && TrySell(f, why)) return;
+            string cause = kind == "destroyed" ? null : WhyFailing(f);
             f.ClosedDay = Day; f.ClosedReason = why;
             if (kind != "destroyed" && f.Kind == FirmKind.Producer && f.Recipe != null && f.Recipe.BuildDays > 0 && !Building(f)) { t.mothballed.TryGetValue(f.Recipe.Id, out int m); t.mothballed[f.Recipe.Id] = m + Math.Max(f.builtCrew, f.workers.Count); } // the plant stays, shut in
             foreach (var w in f.workers.ToArray()) Quit(w);
@@ -906,10 +908,16 @@ namespace Econoline
             }
             Ledger.Close(f.Cash); f.Stock.Closed = true; if (f.Equipment != null) f.Equipment.Closed = true;
             closedFirms.Add(f); t.FirmsClosed++;
-            AddNews(kind, t, f.Name + (kind == "bankrupt" ? " went bankrupt" : " closed") + " in " + t.Name + " (" + why + ").");
+            AddNews(kind, t, f.Name + (kind == "bankrupt" ? " went bankrupt" : " closed") + " in " + t.Name + " (" + why + ").", cause);
         }
 
         // ---------------------------------------------------------------- founding
+
+        string WhyFounded(Town t, Good g, int rivals)
+        {
+            if (t.unmetEmaMilli[g.Index] >= 1000) return "people in " + t.Name + " are going without " + Low(g);
+            return rivals == 0 ? "nobody in town makes " + Low(g) + " yet" : "the " + Low(g) + " makers already here are doing well";
+        }
 
         /// <summary>The line of business a would-be founder cannot help noticing: the one whose output the town most visibly goes without.</summary>
         Recipe Noticed(Town t, List<Recipe> cands)
@@ -993,7 +1001,7 @@ namespace Econoline
                 if (returnBp < hurdle) continue;
                 long equity = Math.Min(startup, fam.Wealth * (10000 - fam.RiskAversionBp / 2) / 20000);
                 if (equity < startup * 3 / 10) continue;
-                var f = NewFirm("f" + (firmCounter + 1) + "-" + r.Id, null, t, r, FirmKind.Producer, fam);
+                var f = NewFirm("f" + (firmCounter + 1) + "-" + r.Id, fam.Surname + " " + g.Name, t, r, FirmKind.Producer, fam);
                 PrimeNewFirm(f, price, demandMilli, (int)workers);
                 if (r.BuildDays > 0 && t.mothballed.TryGetValue(r.Id, out int shut) && shut > 0) { f.prebuilt = true; f.builtCrew = shut; t.mothballed[r.Id] = Math.Max(0, shut - (int)workers); } // reopening a shut plant needs no building
                 long paid = TakeFromFamily(fam, f.Cash, equity, "founding equity");
@@ -1006,7 +1014,7 @@ namespace Econoline
                 }
                 claimed[g.Index] += workers * opw; free -= workers;
                 t.FirmsOpened++;
-                AddNews("founded", t, fam.Id + " started " + f.Name + " in " + t.Name + " (" + r.Id + ", " + workers + " jobs).");
+                AddNews("founded", t, "The " + fam.Surname + " family started " + f.Name + " in " + t.Name + " (" + r.Id + ", " + workers + (workers == 1 ? " job)." : " jobs)."), WhyFounded(t, g, inc));
             }
         }
 
@@ -1049,15 +1057,16 @@ namespace Econoline
                     long equip = capitalIdx >= 0 ? t.Market.Price(goods[capitalIdx], PriceKind.Retail) * S.CapitalPerWorker : 0;
                     long startup = equip + bestInputs * bestOpw / 1000 * 7 + DailyWage(t.MinWage) * 7;
                     if (fam.Wealth / 2 < startup) continue;
-                    var f = NewFirm("f" + (firmCounter + 1) + "-" + r.Id, null, t, r, FirmKind.Producer, fam);
+                    var f = NewFirm("f" + (firmCounter + 1) + "-" + r.Id, p.FirstName + " " + fam.Surname + ", " + r.MainOutput.Name, t, r, FirmKind.Producer, fam);
                     PrimeNewFirm(f, bestPrice, bestOpw, 1);
                     if (r.BuildDays > 0 && t.mothballed.TryGetValue(r.Id, out int shut1) && shut1 > 0) { f.prebuilt = true; f.builtCrew = shut1; t.mothballed[r.Id] = shut1 - 1; } // takes over a shut-in plant
                     f.WageOffer = Math.Max(1, t.MinWage); // the owner pays themself the least and keeps the rest as profit
                     TakeFromFamily(fam, f.Cash, startup, "own-account start");
+                    int idle = p.UnemployedDays;
                     Hire(f, p);
                     claimed[r.MainOutput.Index] += bestOpw;
                     t.FirmsOpened++; t.SelfEmployedStarts++;
-                    AddNews("founded", t, fam.Id + " started " + f.Name + " in " + t.Name + " (" + r.Id + ", own account).");
+                    AddNews("founded", t, p.FirstName + " " + fam.Surname + " started " + f.Name + " in " + t.Name + " (" + r.Id + ", own account).", "out of work for " + Math.Max(1, idle / 30) + " months");
                 }
             }
         }

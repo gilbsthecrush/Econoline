@@ -216,6 +216,22 @@ namespace Econoline
                 if (d.Events[i].Day <= 0) e.Add("events[" + i + "].day must be 1 or later.");
                 e.AddRange(ValidateEvent(d.Events[i], d, "events[" + i + "]"));
             }
+            for (int i = 0; d.Towns != null && i < (d.Goals?.Count ?? 0); i++) e.AddRange(ValidateGoal(d.Goals[i], d, "goals[" + i + "]"));
+            return e;
+        }
+
+        /// <summary>Checks one goal against a world definition.</summary>
+        public static List<string> ValidateGoal(GoalDefinition g, WorldDefinition d, string p)
+        {
+            var e = new List<string>();
+            if (g == null) { e.Add(p + " is null."); return e; }
+            if (Array.IndexOf(Tally.Names, g.Measure) < 0) e.Add(p + ".measure must be one of: " + string.Join(", ", Tally.Names) + ".");
+            if (g.Kind != "keep" && g.Kind != "reach") e.Add(p + ".kind must be keep or reach.");
+            if (g.Min == null && g.Max == null) e.Add(p + ": give min and/or max.");
+            if (g.Min > g.Max) e.Add(p + ": min cannot be above max.");
+            if (g.Until < g.From || g.From < 0 || g.Days < 0) e.Add(p + ": until cannot come before from, and days cannot be negative.");
+            if (!string.IsNullOrEmpty(g.Nation) && AllNations(d).Find(n => (string.IsNullOrEmpty(n.Id) ? "nation" : n.Id) == g.Nation) == null) e.Add(p + ".nation: unknown nation '" + g.Nation + "'.");
+            if (!string.IsNullOrEmpty(g.Town) && d.Towns.Find(t => t.Id == g.Town) == null) e.Add(p + ".town: unknown town '" + g.Town + "'.");
             return e;
         }
 
@@ -364,6 +380,12 @@ namespace Econoline
                 var copy = JsonSerializer.Deserialize<EventDefinition>(JsonSerializer.Serialize(ev, Options), Options);
                 copy.Day = Math.Max(1, ev.Day + shift);
                 world.Events.Add(copy);
+            }
+            foreach (var g in sc.Goals ?? new List<GoalDefinition>())
+            {
+                var copy = JsonSerializer.Deserialize<GoalDefinition>(JsonSerializer.Serialize(g, Options), Options);
+                copy.From = Math.Max(1, g.From + shift); copy.Until = Math.Max(copy.From, g.Until + shift);
+                (world.Goals ?? (world.Goals = new List<GoalDefinition>())).Add(copy);
             }
             if (sc.RandomEvents.HasValue) { if (world.Settings == null) world.Settings = new SettingsDefinition(); if (world.Settings.RandomEvents == null) world.Settings.RandomEvents = new RandomEventsDefinition(); world.Settings.RandomEvents.Enabled = sc.RandomEvents.Value; }
             if (!string.IsNullOrEmpty(sc.Name)) world.Name = world.Name + " - " + sc.Name;

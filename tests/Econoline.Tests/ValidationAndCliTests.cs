@@ -171,6 +171,9 @@ namespace Econoline.Tests
                 Assert.Contains("Millbrook", json);
                 var bad = http.PostAsync(studio.Url + "api/run", new System.Net.Http.StringContent("{\"world\":{\"towns\":[]},\"days\":5}", System.Text.Encoding.UTF8, "application/json")).GetAwaiter().GetResult();
                 Assert.Equal(400, (int)bad.StatusCode);
+                var elsewhere = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Post, studio.Url + "api/live/start") { Content = new System.Net.Http.StringContent("{}") };
+                elsewhere.Headers.Add("Origin", "http://example.com");
+                Assert.Equal(403, (int)http.SendAsync(elsewhere).GetAwaiter().GetResult().StatusCode);
             }
         }
     }

@@ -48,7 +48,7 @@ namespace Econoline
 
         void Logged(string type, string label, string detail, Town town, string kind = "event")
         {
-            EventLog.Add(new AppliedEvent { Day = Day, Type = type, Label = label, Detail = detail });
+            EventLog.Add(new AppliedEvent { Day = Day, Type = type, Label = label, Detail = detail, Planned = kind == "event" });
             News.Add(new NewsItem { Day = Day, Kind = kind, Town = town?.Id, Nation = town?.Nation?.Id, Text = (string.IsNullOrEmpty(label) ? "" : label + ": ") + detail + "." });
         }
 
@@ -63,6 +63,7 @@ namespace Econoline
                 {
                     int days = rng.Range(45, 120), bp = rng.Range(5000, 8000);
                     shocks.Add(new YieldShock { Town = t, WeatherOnly = true, Bp = bp, UntilDay = Day + days });
+                    Remember(days, "the drought in " + t.Name + " (day " + Day + ")", null, null, "supply", WeatherGoods());
                     Logged("drought", "Drought", "farm and fishing output in " + t.Name + " x" + Pct(bp) + " for " + days + " days", t, "random");
                 }
                 if (rng.ChancePpm((long)re.FirePerYearBp * 100 / 360) && t.firms.Count > 0)
@@ -94,6 +95,7 @@ namespace Econoline
                     var rs = routes.Where(r => r.A == t || r.B == t).ToList();
                     if (rs.Count > 0) { var r = rs[rng.Range(0, rs.Count - 1)]; r.ClosedUntilDay = Math.Max(r.ClosedUntilDay, Day + days); }
                     shocks.Add(new YieldShock { Town = t, WeatherOnly = true, Bp = 8000, UntilDay = Day + days });
+                    Remember(days, "the flood in " + t.Name + " (day " + Day + ")", t, null, "trade");
                     Logged("flood", "Flood", t.Name + " flooded: roads cut and fields damaged for " + days + " days", t, "random");
                 }
             }
@@ -228,8 +230,27 @@ namespace Econoline
                     detail = WarEvent(e); break;
                 default: throw new WorldValidationException(new[] { "Unknown event type '" + e.Type + "'." });
             }
+            RememberEvent(e, town, nation);
             Logged(e.Type, e.Label, detail, town);
         }
+
+        /// <summary>
+        /// Orders a policy or shock while the world is running. It takes effect at the start of the next day, exactly as if it had been in
+        /// the world file from the beginning, so a run played by hand can be repeated: add <see cref="Enacted"/> to the file's events.
+        /// </summary>
+        public EventDefinition Enact(EventDefinition e)
+        {
+            var errs = WorldJson.ValidateEvent(e, Definition, "event");
+            if (errs.Count > 0) throw new WorldValidationException(errs);
+            e.Day = Day + 1;
+            int at = nextScheduled; while (at < scheduled.Count && scheduled[at].Day <= e.Day) at++;
+            scheduled.Insert(at, e); Enacted.Add(e);
+            return e;
+        }
+
+        /// <summary>Everything ordered during the run with <see cref="Enact"/>, with its day.</summary>
+        public List<EventDefinition> Enacted { get; } = new List<EventDefinition>();
+
         void Spoil()
         {
             var spoiling = goods.Where(g => g.SpoilPerDayBp > 0).ToList();

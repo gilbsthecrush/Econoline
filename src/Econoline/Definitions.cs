@@ -31,6 +31,8 @@ namespace Econoline
         public List<RouteDefinition> Routes { get; set; } = new List<RouteDefinition>();
         public List<TraderDefinition> Traders { get; set; } = new List<TraderDefinition>();
         public List<EventDefinition> Events { get; set; } = new List<EventDefinition>();
+        /// <summary>Things to aim for in this world (optional). See <see cref="GoalDefinition"/>.</summary>
+        public List<GoalDefinition> Goals { get; set; }
     }
 
     public sealed class CurrencyDefinition
@@ -409,6 +411,9 @@ namespace Econoline
         public List<NeedDefinition> Needs { get; set; }
         public List<WantDefinition> Wants { get; set; }
         public List<string> CanBuild { get; set; }
+        /// <summary>Where the town is drawn on the live map (any units; optional: without positions the map is laid out from the road distances).</summary>
+        public double? X { get; set; }
+        public double? Y { get; set; }
     }
 
     public sealed class MarketDefinition
@@ -500,5 +505,6 @@ namespace Econoline
         /// <summary>Optional: turn random world events on or off for this scenario.</summary>
         public bool? RandomEvents { get; set; }
         public List<EventDefinition> Events { get; set; } = new List<EventDefinition>();
+        public List<GoalDefinition> Goals { get; set; }
     }
 }

@@ -211,7 +211,7 @@ namespace Econoline
                 tr.stall = new Firm("stall:" + id, tr.Name + " stall", t, null, FirmKind.Shop, tr.Cash, tr.Cargo, goods.Count) { Owner = owner }; tr.unitCost = new long[goods.Count];
                 tr.openingCash = TakeFromFamily(owner, tr.Cash, cash, "carrier start");
                 traders.Add(tr); CarriersOpened++;
-                AddNews("founded", t, owner.Id + " started " + tr.Name + " in " + t.Name + " (haulage).");
+                AddNews("founded", t, "The " + owner.Surname + " family started " + tr.Name + " in " + t.Name + " (haulage).");
             }
         }
 

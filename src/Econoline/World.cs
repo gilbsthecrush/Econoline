@@ -194,8 +194,9 @@ namespace Econoline
                 }
             }
             foreach (var t in towns) { BasketWeights(t); t.Cpi = 10000; for (int m = 0; m < 12; m++) t.cpiByMonth[m] = 10000; }
-            foreach (var e in def.Events ?? new List<EventDefinition>()) scheduled.Add(e);
-            scheduled.Sort((a, b) => a.Day.CompareTo(b.Day));
+            foreach (var t in towns) for (int m = 0; m < 12; m++) { t.wageByMonth[m] = t.Wage; t.unempByMonth[m] = t.UnemploymentBp; for (int g = 0; g < goods.Count; g++) t.priceByMonth[m][g] = t.avgPrice[g] > 0 ? t.avgPrice[g] : goods[g].BasePrice; }
+            scheduled.AddRange((def.Events ?? new List<EventDefinition>()).OrderBy(e => e.Day)); // events of one day happen in the order given
+            foreach (var g in def.Goals ?? new List<GoalDefinition>()) goals.Add(new Goal { Definition = g });
             Check();
         }
 
@@ -329,7 +330,10 @@ namespace Econoline
             else EachTown(AgeOnly);
             EachTown(t => { RefreshStats(t); if (Day % 30 == 0) MonthlyStats(t); });
             foreach (var b in banks) RunWatch(b);
+            if (Day % 30 == 0) Headlines();
+            if (goals.Count > 0) WatchGoals();
             Check();
+            foreach (var w in watches) w.Update();
             if (KeepHistory) History.Add(Snapshot(LastConservationError));
         }
 
@@ -353,7 +357,7 @@ namespace Econoline
         public long ConsumedToday(Good g) => consumedToday[g.Index];
         public long SpoiledToday(Good g) => spoiledToday[g.Index];
 
-        void AddNews(string kind, Town t, string text) => News.Add(new NewsItem { Day = Day, Kind = kind, Town = t?.Id, Nation = t?.Nation?.Id, Text = text });
+        void AddNews(string kind, Town t, string text, string cause = null) => Say(null, t, kind, text, cause);
 
         /// <summary>
         /// SHA-256 of the complete simulation state: every balance and stockpile, every person, family and firm, and the RNG.

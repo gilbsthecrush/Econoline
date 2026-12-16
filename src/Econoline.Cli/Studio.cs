@@ -51,7 +51,8 @@ namespace Econoline.Cli
             var req = ctx.Request; var res = ctx.Response;
             try
             {
-                string path = req.Url.AbsolutePath;
+                string path = req.Url.AbsolutePath, origin = req.Headers["Origin"];
+                if (req.HttpMethod == "POST" && !string.IsNullOrEmpty(origin) && origin + "/" != Url && origin != "http://127.0.0.1:" + Port) { Send(res, 403, "text/plain", "The Studio only answers its own page."); return; }
                 if (req.HttpMethod == "GET" && (path == "/" || path == "/index.html")) Send(res, 200, "text/html; charset=utf-8", Page());
                 else if (req.HttpMethod == "GET" && path == "/api/world") Send(res, 200, "application/json", WorldJson.Serialize(WorldJson.Parse(worldJson)));
                 else if (req.HttpMethod == "GET" && path == "/api/samples") Send(res, 200, "application/json", JsonSerializer.Serialize(Samples()));
@@ -67,6 +68,7 @@ namespace Econoline.Cli
                     if (path == "/api/report") Send(res, 200, "text/html; charset=utf-8", Report.Html(world, many));
                     else Send(res, 200, "application/json", Report.DataJson(world, many));
                 }
+                else if (req.HttpMethod == "POST" && path.StartsWith("/api/live/")) Send(res, 200, "application/json", JsonSerializer.Serialize(Live(path.Substring(10), JsonSerializer.Deserialize<LiveSession.Request>(Body(req), WorldJson.Options)), WorldJson.Options));
                 else Send(res, 404, "text/plain", "not found");
             }
             catch (WorldValidationException e) { Send(res, 400, "application/json", JsonSerializer.Serialize(new { errors = e.Errors })); }
@@ -75,6 +77,21 @@ namespace Econoline.Cli
             {
                 Send(res, 400, "application/json", JsonSerializer.Serialize(new { errors = new[] { e.Message } }));
             }
+        }
+
+        readonly Dictionary<string, LiveSession> live = new Dictionary<string, LiveSession>();
+
+        /// <summary>Starts a live world or passes a request to one. Only the four most recently used are kept.</summary>
+        object Live(string action, LiveSession.Request q)
+        {
+            LiveSession s;
+            if (action == "start")
+            {
+                s = new LiveSession(q.World, q.Seed);
+                lock (live) { live[s.Id] = s; while (live.Count > 4) live.Remove(live.Values.OrderBy(x => x.Used).First().Id); }
+            }
+            else lock (live) if (q?.Id == null || !live.TryGetValue(q.Id, out s)) throw new ArgumentException("This live run has ended. Start it again.");
+            return s.Handle(action, q);
         }
 
         public sealed class RunRequest
@@ -132,7 +149,7 @@ namespace Econoline.Cli
         }
 
         static string Page()
-            => Resource("studio.html").Replace("/*REPORT_CSS*/", Report.Css).Replace("/*REPORT_JS*/", Report.Script);
+            => Resource("studio.html").Replace("/*REPORT_CSS*/", Report.Css).Replace("/*REPORT_JS*/", Report.Script).Replace("/*LIVE_CSS*/", Resource("live.css")).Replace("/*LIVE_JS*/", Resource("live.js"));
 
         List<Dictionary<string, string>> Samples()
         {
@@ -169,6 +186,7 @@ namespace Econoline.Cli
             public string Name { get; set; }
             public string Description { get; set; }
             public List<EventDefinition> Events { get; set; }
+            public List<GoalDefinition> Goals { get; set; }
         }
 
         static ScenarioInfo Info(string world, string file, string json)
@@ -176,7 +194,7 @@ namespace Econoline.Cli
             try
             {
                 var sc = JsonSerializer.Deserialize<ScenarioDefinition>(json, WorldJson.Options);
-                return new ScenarioInfo { World = world, File = file, Name = sc.Name ?? file, Description = sc.Description, Events = sc.Events };
+                return new ScenarioInfo { World = world, File = file, Name = sc.Name ?? file, Description = sc.Description, Events = sc.Events, Goals = sc.Goals };
             }
             catch (JsonException) { return null; }
         }

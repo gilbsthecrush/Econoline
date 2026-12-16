@@ -88,6 +88,7 @@ namespace Econoline
         internal Person partner;
         /// <summary>This person's partner, if any.</summary>
         public Person Partner => partner;
+        public string FirstName => Names.First(this);
         public override string ToString() => "#" + Id + " " + AgeYears + "y";
     }
 
@@ -158,6 +159,8 @@ namespace Econoline
         public long NeedUnitsToday => needUnitsToday;
         public long UnmetUnitsToday => unmetUnitsToday;
         public int Size => members.Count;
+        /// <summary>The family's surname (several families can share one; <see cref="Id"/> is unique).</summary>
+        public string Surname => Names.Surname(Number);
         public override string ToString() => Id + " (" + members.Count + ")";
     }
 
@@ -240,6 +243,7 @@ namespace Econoline
             UnemploymentBenefit = d.UnemploymentBenefit; Pension = d.Pension; SchoolFee = d.SchoolFee; FamilySupport = d.FamilySupport; IndexBenefits = d.IndexBenefits; OpeningWage = d.Wage; Wage = d.Wage;
             sellers = new List<Firm>[goods]; for (int g = 0; g < goods; g++) sellers[g] = new List<Firm>();
             avgPrice = new long[goods]; paidPrice = new long[goods]; unmetEmaMilli = new long[goods]; unmetToday = new long[goods]; salesUnits = new long[goods]; salesValue = new long[goods]; salesEmaMilli = new long[goods];
+            for (int m = 0; m < 12; m++) priceByMonth[m] = new long[goods];
             priceFloor = new long[goods]; priceCap = new long[goods]; rationMilli = new int[goods]; basketMilli = new long[goods];
         }
         public string Id { get; }
@@ -312,6 +316,13 @@ namespace Econoline
         /// <summary>Price change over the last 12 months (bp).</summary>
         public int InflationBp { get; internal set; }
         internal readonly long[] cpiByMonth = new long[12];
+        // a year's memory, so headlines can say what changed
+        internal readonly long[][] priceByMonth = new long[12][];
+        internal readonly long[] wageByMonth = new long[12];
+        internal readonly int[] unempByMonth = new int[12];
+        internal readonly Dictionary<string, int>[] jobsByMonth = new Dictionary<string, int>[12];
+        internal long needMonth, unmetMonth, needLastMonth, unmetLastMonth;
+        internal readonly Mood mood = new Mood();
         public int FirmsOpened { get; internal set; }
         /// <summary>Failing businesses sold to a new owner as going concerns instead of closing.</summary>
         public int FirmsSold { get; internal set; }
@@ -463,6 +474,7 @@ namespace Econoline
         /// <summary>What the nation owes its bank for money borrowed to keep public services and benefits paid in lean times.</summary>
         public long PublicDebt { get; internal set; }
         internal NationDefinition def;
+        internal readonly Mood mood = new Mood();
         /// <summary>The nation's army (null until it has one).</summary>
         public Army Army { get; internal set; }
         /// <summary>Share of the workforce the nation wants under arms (bp).</summary>
@@ -533,14 +545,18 @@ namespace Econoline
     public sealed class NewsItem
     {
         public int Day;
-        /// <summary>founded, closed, bankrupt, famine, recovered, bankrun, event, random.</summary>
+        /// <summary>founded, closed, bankrupt, sold, prices, jobs, famine, recovered, goal, bankrun, event, random, and the war kinds.</summary>
         public string Kind;
         public string Town, Nation, Text;
+        /// <summary>Why it happened, as far as the engine's own books show (null when there is nothing to add).</summary>
+        public string Cause;
     }
 
     public sealed class AppliedEvent
     {
         public int Day;
         public string Type, Label, Detail;
+        /// <summary>From the world file, a scenario or an order, rather than chance.</summary>
+        public bool Planned;
     }
 }

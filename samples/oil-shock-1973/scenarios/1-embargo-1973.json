@@ -7,6 +7,10 @@
   // world file run on its own.
   "name": "1973 embargo and price rise",
   "description": "Sunreach raises its oil export price 70% on 16 Oct 1973 and to nearly four times by 1 Jan 1974, and embargoes Westland until March 1974.",
+  "goals": [
+    { "label": "Keep Westland fed through the shock", "kind": "keep", "measure": "unmet", "nation": "westland", "max": 8, "from": 1005, "until": 1440 },
+    { "label": "Keep Westland's unemployment under 15%", "kind": "keep", "measure": "unemployment", "nation": "westland", "max": 15, "from": 1005, "until": 1440 }
+  ],
   "events": [
     { "day": 1006, "type": "exportPrice", "good": "oil", "nation": "sunreach", "amount": 180, "label": "Export price raised 70%" },
     { "day": 1007, "type": "embargo", "from": "sunreach", "to": "westland", "days": 152, "label": "Oil embargo" },

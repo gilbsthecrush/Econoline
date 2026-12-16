@@ -16,6 +16,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Econoline\Econoline.csproj" />
     <EmbeddedResource Include="..\..\samples\**\*.json" LogicalName="samples/%(RecursiveDir)%(Filename)%(Extension)" />
-    <EmbeddedResource Include="Assets\studio.html" LogicalName="studio.html" />
+    <EmbeddedResource Include="Assets\*.*" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
