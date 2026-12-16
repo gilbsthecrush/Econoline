@@ -34,14 +34,16 @@ namespace Econoline
             new MeasureInfo("homeless", "Housing", "Without a home", "%", "Share of people"),
             new MeasureInfo("emptyHomes", "Housing", "Empty homes", "%", "Homes standing empty and to let"),
             new MeasureInfo("householdDebt", "Housing", "Household debt per person", "", "Mortgages and personal loans"),
+            new MeasureInfo("approval", "Politics", "Approval of the government", "%", "Share of adults"),
         };
+        internal double approval;
         static Tally() { Names = new string[All.Count]; for (int i = 0; i < Names.Length; i++) Names[i] = All[i].Name; }
         internal double rent, homePrice, owners, homeless, homes, empty, hhDebt;
 
         internal void Add(Tally t)
         {
             people += t.people; workforce += t.workforce; unemployed += t.unemployed; cpi += t.cpi; inflation += t.inflation; wage += t.wage; need += t.need; unmet += t.unmet;
-            rent += t.rent; homePrice += t.homePrice; owners += t.owners; homeless += t.homeless; homes += t.homes; empty += t.empty; hhDebt += t.hhDebt;
+            approval += t.approval; rent += t.rent; homePrice += t.homePrice; owners += t.owners; homeless += t.homeless; homes += t.homes; empty += t.empty; hhDebt += t.hhDebt;
             wealth += t.wealth; output += t.output; firms += t.firms; debt += t.debt; treasury += t.treasury; soldiers += t.soldiers;
         }
 
@@ -70,6 +72,7 @@ namespace Econoline
                     case "owners": return owners / p / 100;
                     case "homeless": return homeless * 100 / p;
                     case "emptyHomes": return empty * 100 / Math.Max(1, homes);
+                    case "approval": return approval / p / 100;
                     case "householdDebt": return hhDebt / p / major;
                     default: throw new ArgumentException("Unknown measure '" + name + "'. Use one of: " + string.Join(", ", Names) + ".");
                 }
@@ -92,7 +95,7 @@ namespace Econoline
     {
         /// <summary>The measures that mean something in this world: the usual ones and those of the modules it has switched on.</summary>
         public IReadOnlyList<MeasureInfo> Measures => Tally.All.Where(m => m.Module == null || ModuleOn(m.Module)).ToList();
-        bool ModuleOn(string module) => module == "Housing" && HousingOn;
+        bool ModuleOn(string module) => module == "Housing" ? HousingOn : module == "Politics" && PoliticsOn;
 
         /// <summary>Today's module measures for the world, every nation and every town (for the history); null when no module with measures is on.</summary>
         double[][] ModuleValues()
@@ -118,6 +121,7 @@ namespace Econoline
             x.people = t.Population; x.workforce = t.Workforce; x.unemployed = t.Unemployed; x.cpi = (double)t.Cpi * t.Population; x.inflation = (double)t.InflationBp * t.Population;
             x.wage = (double)t.Wage * t.Workforce; x.need = t.needToday; x.unmet = t.unmetNeedToday; x.firms = t.firms.Count; x.treasury = t.Treasury.Balance;
             foreach (var f in t.families) x.wealth += f.Wealth;
+            if (PoliticsOn) x.approval = (double)t.approvalBp * t.Population;
             if (HousingOn)
             {
                 double p = t.Population; x.rent = t.rentLevel * p; x.homePrice = t.priceLevel * p; x.owners = t.ownersBp * p; x.homeless = t.homeless; x.homes = t.homes.Count; x.empty = t.toLet.Count;

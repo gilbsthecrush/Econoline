@@ -46,10 +46,12 @@ namespace Econoline
             if (S.ProductivityGrowthPerYearBp != 0) techPpm += techPpm * S.ProductivityGrowthPerYearBp / 3600000;
         }
 
-        void Logged(string type, string label, string detail, Town town, string kind = "event")
+        void Logged(string type, string label, string detail, Town town, string kind = "event", Nation nation = null)
         {
+            if (quiet) return;
+            if (deciding != null) kind = "policy";
             EventLog.Add(new AppliedEvent { Day = Day, Type = type, Label = label, Detail = detail, Planned = kind == "event" });
-            News.Add(new NewsItem { Day = Day, Kind = kind, Town = town?.Id, Nation = town?.Nation?.Id, Text = (string.IsNullOrEmpty(label) ? "" : label + ": ") + detail + "." });
+            News.Add(new NewsItem { Day = Day, Kind = kind, Town = town?.Id, Nation = (town?.Nation ?? nation)?.Id, Cause = deciding, Text = (string.IsNullOrEmpty(label) ? "" : label + ": ") + detail + "." });
         }
 
         // ---------------------------------------------------------------- random world events
@@ -139,7 +141,7 @@ namespace Econoline
                     break;
                 case "tax":
                     foreach (var t in TownsFor(e)) { if (e.IncomeTaxBp.HasValue) t.IncomeTaxBp = e.IncomeTaxBp.Value; if (e.SalesTaxBp.HasValue) t.SalesTaxBp = e.SalesTaxBp.Value; }
-                    detail = "income tax " + (e.IncomeTaxBp.HasValue ? Pct(e.IncomeTaxBp.Value) : "unchanged") + ", sales tax " + (e.SalesTaxBp.HasValue ? Pct(e.SalesTaxBp.Value) : "unchanged") + Where(e);
+                    detail = string.Join(", ", new[] { e.IncomeTaxBp.HasValue ? "income tax " + Pct(e.IncomeTaxBp.Value) : null, e.SalesTaxBp.HasValue ? "sales tax " + Pct(e.SalesTaxBp.Value) : null }.Where(x => x != null)) + Where(e);
                     break;
                 case "stimulus":
                     {
@@ -175,6 +177,12 @@ namespace Econoline
                     foreach (var t in TownsFor(e)) t.Pension = e.Amount;
                     detail = "pension " + Money(e.Amount) + "/day" + Where(e);
                     break;
+                case "familySupport":
+                    foreach (var t in TownsFor(e)) t.FamilySupport = e.Amount;
+                    detail = "family support " + Money(e.Amount) + " a person a day" + Where(e);
+                    break;
+                case "election": foreach (var n in nations) if ((nation == null || n == nation) && n.towns.Count > 0) { Count(n); HoldElection(n, true); } detail = "an election is held" + Where(e); break;
+                case "govern": nation.PlayerRun = e.Amount == 0; detail = nation.Name + (nation.PlayerRun ? " now changes policy only when ordered to" : "'s government decides for itself"); break;
                 case "population":
                     foreach (var t in TownsFor(e))
                     {
@@ -197,7 +205,7 @@ namespace Econoline
                         detail = e.Amount > 0 ? nation.Name + " sells " + g.Id + " abroad at no less than " + Money(e.Amount) + " (the state keeps the difference)" : nation.Name + " export price for " + g.Id + " lifted";
                     }
                     break;
-                case "tariff": nation.TariffBp = e.Bp; detail = nation.Name + " tariff " + Pct(e.Bp); break;
+                case "tariff": detail = nation.Name + " tariff " + Pct(e.Bp) + (e.Bp == nation.TariffBp ? "" : ", from " + Pct(nation.TariffBp)); nation.TariffBp = e.Bp; break;
                 case "borders": nation.OpenBorders = e.Amount != 0; detail = nation.Name + (nation.OpenBorders ? " opens" : " closes") + " its borders"; break;
                 case "interestRate": if (nation.Bank != null) nation.Bank.PolicyRateBp = e.Bp; detail = nation.Name + " policy interest rate " + Pct(e.Bp); break;
                 case "productivity":
@@ -237,7 +245,8 @@ namespace Econoline
                 default: throw new WorldValidationException(new[] { "Unknown event type '" + e.Type + "'." });
             }
             RememberEvent(e, town, nation);
-            Logged(e.Type, e.Label, detail, town);
+            if (PoliticsOn) NotePolicy(e, town, nation);
+            Logged(e.Type, e.Label, detail, town, nation: nation);
         }
 
         /// <summary>

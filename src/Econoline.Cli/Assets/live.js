@@ -15,7 +15,7 @@
   }; // a world's switched-on modules add theirs when it starts
   var NOISY = { unemployment: 1, unmet: 1, outputPerHead: 1 };
   var CHARTS = ['unemployment', 'cpi', 'unmet', 'wage', 'wealthPerHead', 'firms'];
-  var KIND = { homes: 'Housing', prices: 'Prices', jobs: 'Jobs', famine: 'Hunger', recovered: 'Recovery', goal: 'Goal', bankrun: 'Bank run', event: 'Policy', random: 'Nature', war: 'War', battle: 'Battle', captured: 'Captured', seized: 'Seized', destroyed: 'Destroyed',
+  var KIND = { policy: 'Government', election: 'Election', strike: 'Strike', homes: 'Housing', prices: 'Prices', jobs: 'Jobs', famine: 'Hunger', recovered: 'Recovery', goal: 'Goal', bankrun: 'Bank run', event: 'Policy', random: 'Nature', war: 'War', battle: 'Battle', captured: 'Captured', seized: 'Seized', destroyed: 'Destroyed',
     founded: 'New firm', closed: 'Closure', bankrupt: 'Bankruptcy', sold: 'Takeover' };
   var BUSINESS = { founded: 1, closed: 1, bankrupt: 1, sold: 1, destroyed: 1, seized: 1 };
   var SPEEDS = [['1 day/s', 1, 1000], ['5', 1, 200], ['20', 4, 200], ['Fast', 10, 0]];
@@ -195,8 +195,10 @@
   function drawPlace() {
     var b = $('placebar'); b.innerHTML = ''; h('h2', null, label(), b);
     if (sel) h('button', null, 'Back to the whole world', b).onclick = function () { choose(null); }; else h('span', 'empty', 'Click a town or a nation on the map to look closer.', b);
+    var at = sel == null ? (map.nations.length === 1 ? 0 : -1) : sel.n != null ? sel.n : nationAt(sel.t), gov = at >= 0 ? st.nations[at] : null;
+    if (gov && gov.party) h('p', 'gov', gov.party + (sel && sel.n == null ? ' governs ' + map.nations[at].name : ' in office') + (gov.runsItself ? '' : ', taking orders from you') + ' · next election ' + date(gov.election) + (gov.worries.length ? ' · main worries: ' + gov.worries.map(function (w) { return w.what + ' ' + w.pct + '%'; }).join(', ') : ''), b);
     var t = $('tiles'); t.innerHTML = '';
-    ['population', 'unemployment', 'inflation', 'unmet', 'wage', 'wealthPerHead', 'treasury'].forEach(function (m) {
+    ['population', 'unemployment', 'inflation', 'unmet', 'wage', 'wealthPerHead', 'treasury'].concat(map.politics ? ['approval'] : []).forEach(function (m) {
       var x = h('div', 'tile', null, t), v = recent(sel, m); h('b', null, show(m, v), x); h('span', null, MEASURE[m][0], x);
       var k = rows.length - 91; if (k >= 0) { var d = v - value(rows[k], sel, m); h('small', null, (d > 0 ? '+' : d < 0 ? '−' : '±') + show(m, Math.abs(d)).replace('%', ' pts') + ' in 90 days', x); }
     });
@@ -245,7 +247,9 @@
       ['interestRate', 'Interest rate', 'nation', [['bp', 'New yearly rate (%)', 5, 'pc']], 'rateBp'], ['stimulus', 'Pay everyone money', 'any', [['amount', 'New money per person', 50, 'money']]]]],
     ['Work and welfare', [
       ['minWage', 'Minimum wage', 'any', [['amount', 'Per hour', 5, 'money']], 'minWage'], ['benefit', 'Unemployment benefit', 'any', [['amount', 'Per day', 10, 'money']], 'benefit'], ['pension', 'Pension', 'any', [['amount', 'Per day', 10, 'money']], 'pension'],
-      ['publicService', 'Public services', 'any', [['amount', 'Minutes of work per resident per day', 30]], 'service']]],
+      ['familySupport', 'Support for poor families', 'any', [['amount', 'Per person per day', 3, 'money']], 'support'], ['publicService', 'Public services', 'any', [['amount', 'Minutes of work per resident per day', 30]], 'service']]],
+    ['Politics', [
+      ['election', 'Hold an election now', 'nation', []], ['govern', 'Who decides policy', 'nation', [['amount', 'Decisions', 1, [{ id: '1', name: 'The government decides for itself' }, { id: '0', name: 'Only you decide' }]]], 'runsItself']], 'politics'],
     ['Housing', [
       ['rentCap', 'Cap on rent rises', 'any', [['amount', 'Most a rent may rise in a year (%)', 2, 'pc']], 'rentCapBp'], ['propertyTax', 'Property tax', 'any', [['bp', 'Share of a home\'s value a year (%)', 1, 'pc']], 'propertyTaxBp'],
       ['buildHomes', 'Build homes to let', 'any', [['amount', 'Homes per town', 50]]]], 'housing'],
@@ -297,7 +301,7 @@
   function drawNow() {
     var form = $('actForm'), p = $('actNow'); if (!form || !p) return; var a = spec(act), k = a[4]; if (!k) return; var el0 = form.elements;
     var list = a[2] === 'nation' ? st.nations.filter(function (n) { return n.id === el0.nation.value; }) : st.towns.filter(function (t) { var w = el0.where.value; return !w || (w[0] === 'n' ? t.nation === w.slice(2) : t.id === w.slice(2)); });
-    var seen = {}; list.forEach(function (x) { var v = x[k]; if (v == null) return; seen[k === 'openBorders' ? (v ? 'open' : 'closed') : /Bp$/.test(k) ? (v < 0 ? 'none' : v / 100 + '%') : k === 'service' ? String(v) : Econoline.money(v)] = 1; });
+    var seen = {}; list.forEach(function (x) { var v = x[k]; if (v == null) return; seen[k === 'openBorders' ? (v ? 'open' : 'closed') : k === 'runsItself' ? (v ? 'the government decides' : 'you decide') : /Bp$/.test(k) ? (v < 0 ? 'none' : v / 100 + '%') : k === 'service' ? String(v) : Econoline.money(v)] = 1; });
     var all = Object.keys(seen); p.textContent = all.length ? 'Now: ' + all.slice(0, 5).join(', ') + (all.length > 5 ? '…' : '') : '';
   }
   function drawOrders() { var u = $('orders'); if (!u) return; u.innerHTML = ''; st.orders.slice().reverse().forEach(function (o) { h('li', null, 'Day ' + o.day + ': ' + o.type + [o.nation, o.town, o.from, o.to].filter(Boolean).map(function (x) { return ' · ' + nameOf(x); }).join('') + (o.good ? ' · ' + o.good : ''), u); }); }
@@ -324,6 +328,7 @@
       h('p', null, 'Savings ' + Econoline.money(l.savings) + ' · income ' + Econoline.money(l.income) + ' a day' + (l.hunger >= 10 ? ' · going without ' + l.hunger + '% of what they need' : ''), c);
       if (l.family.length) h('p', null, 'With ' + l.family.map(function (m) { return m.name + (m.partner ? ' (partner)' : '') + ', ' + m.age; }).join('; '), c);
       if (l.home) h('p', null, l.home.charAt(0).toUpperCase() + l.home.slice(1), c);
+      if (l.approves >= 0) h('p', null, l.approves >= 60 ? 'Pleased with the government' : l.approves >= 40 ? 'In two minds about the government' : 'Fed up with the government', c);
       if (l.firms.length) h('p', null, 'Owns ' + l.firms.slice(0, 4).join(', ') + (l.firms.length > 4 ? ' and ' + (l.firms.length - 4) + ' more' : ''), c);
       var o = h('ol', null, null, c); l.story.slice().reverse().forEach(function (s) { var li = h('li', null, null, o); h('time', null, 'day ' + s.day, li); h('span', null, s.text, li); }); if (tops[i]) o.scrollTop = tops[i];
     });

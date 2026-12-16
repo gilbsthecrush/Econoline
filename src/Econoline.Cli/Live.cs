@@ -76,7 +76,7 @@ namespace Econoline.Cli
             name = world.Definition.Name,
             startYear = world.Definition.StartYear,
             currency = world.Definition.Currency,
-            measures = world.Measures.Select(m => m.Name), info = world.Measures.Select(m => new { name = m.Name, module = m.Module, title = m.Title, unit = m.Unit, note = m.Note }), housing = world.HousingOn,
+            measures = world.Measures.Select(m => m.Name), info = world.Measures.Select(m => new { name = m.Name, module = m.Module, title = m.Title, unit = m.Unit, note = m.Note }), housing = world.HousingOn, politics = world.PoliticsOn,
             nations = world.Nations.Select(n => new { id = n.Id, name = n.Name }),
             towns = world.Towns.Select(t => { var d = world.Definition.Towns.Find(x => x.Id == t.Id); return new { id = t.Id, name = t.Name, x = d?.X, y = d?.Y }; }),
             routes = world.Routes.Select(r => new { a = r.A.Id, b = r.B.Id, km = r.DistanceKm, sea = r.Sea }),
@@ -111,12 +111,13 @@ namespace Econoline.Cli
                 nations = world.Nations.Select(n => new
                 {
                     id = n.Id, tariffBp = n.TariffBp, openBorders = n.OpenBorders, rateBp = n.Bank?.PolicyRateBp, draftBp = n.DraftBp,
+                    party = n.Government?.Name, runsItself = !n.PlayerRun, election = n.NextElectionDay, worries = world.PoliticsOn ? Worries(n) : null,
                     atWarWith = world.Wars.Where(w => w.Active && w.Involves(n)).Select(w => (w.Attacker == n ? w.Defender : w.Attacker).Id),
                 }),
                 towns = world.Towns.Select(t => new
                 {
                     id = t.Id, nation = t.Nation?.Id, occupiedBy = t.OccupiedBy?.Id, battle = t.BattleToday, besieged = t.Besieged,
-                    incomeTaxBp = t.IncomeTaxBp, salesTaxBp = t.SalesTaxBp, minWage = M(t.MinWage), benefit = M(t.UnemploymentBenefit), pension = M(t.Pension), service = t.PublicMinutesPerHead, propertyTaxBp = t.PropertyTaxBp, rentCapBp = t.RentCapBp,
+                    incomeTaxBp = t.IncomeTaxBp, salesTaxBp = t.SalesTaxBp, minWage = M(t.MinWage), benefit = M(t.UnemploymentBenefit), pension = M(t.Pension), service = t.PublicMinutesPerHead, support = M(t.FamilySupport), propertyTaxBp = t.PropertyTaxBp, rentCapBp = t.RentCapBp,
                 }),
                 closed = world.Routes.Select((r, i) => new { r, i }).Where(x => x.r.Closed(world.Day)).Select(x => x.i),
                 carriers = world.Traders.Where(t => t.OnRoad && t.Destination != null).Select(t => new { from = t.Location.Id, to = t.Destination.Id, sea = t.Sea, part = Part(t), load = Load(t) }),
@@ -135,6 +136,13 @@ namespace Econoline.Cli
         {
             Good most = null; long n = 0; foreach (var g in world.Goods) if (t.Cargo[g.Index] > n) { n = t.Cargo[g.Index]; most = g; }
             return most == null ? null : n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " " + most.Name.ToLowerInvariant();
+        }
+
+        /// <summary>The worries of a nation's voters, biggest first.</summary>
+        static object Worries(Nation n)
+        {
+            var name = new[] { "jobs", "prices", "feeding the family", "housing", "taxes", "the war" }; int adults = n.Towns.Sum(t => t.Families.Sum(f => f.Members.Count(p => p.AgeYears >= 18)));
+            return Enum.GetValues(typeof(Issue)).Cast<Issue>().Select(i => new { what = name[(int)i], pct = n.WorriedAbout(i) * 100 / Math.Max(1, adults) }).Where(x => x.pct >= 5).OrderByDescending(x => x.pct).Take(3);
         }
 
         string HomeOf(Family f)
@@ -162,7 +170,7 @@ namespace Econoline.Cli
             return new
             {
                 id = p.Id, name = p.FirstName + " " + f.Surname, age = p.AgeYears, alive = p.Alive, work = p.Alive ? Work(p) : "died", town = f.Town.Id, town_name = f.Town.Name,
-                cls = f.Class, savings = M(f.Wealth), income = M(f.ExpectedIncome), hunger = p.HungerBp / 100, home = HomeOf(f),
+                cls = f.Class, savings = M(f.Wealth), income = M(f.ExpectedIncome), hunger = p.HungerBp / 100, home = HomeOf(f), approves = world.PoliticsOn ? f.ApprovalBp / 100 : -1,
                 family = f.Members.Where(x => x != p).Select(x => new { id = x.Id, name = x.FirstName, age = x.AgeYears, partner = x == p.Partner, work = Work(x) }),
                 firms = w.Owned().Select(x => x.Name + " (" + x.Workers.Count + (x.Workers.Count == 1 ? " worker)" : " workers)")),
                 story = w.Story.Skip(Math.Max(0, w.Story.Count - 60)).Select(x => new { day = x.Day, kind = x.Kind, text = x.Text }),

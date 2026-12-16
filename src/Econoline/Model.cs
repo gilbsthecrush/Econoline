@@ -168,6 +168,12 @@ namespace Econoline
         internal long outgoings;
         public long HousingCostPerDay => outgoings;
         internal bool savingForHome;
+        // politics
+        internal int approvalBp = -1, leaning = -1;
+        /// <summary>The real daily income the family is used to.</summary>
+        internal long realIncome = 1;
+        /// <summary>How much the family approves of its government (-1: politics is off).</summary>
+        public int ApprovalBp => approvalBp;
         internal int evictedDay = -9999, noCreditUntil;
         internal int lastClassRank, movedOnDay = -999;
         public long IncomeToday => incomeToday;
@@ -360,6 +366,12 @@ namespace Econoline
         public long Repossessions => repossessions;
         public long HomesBuilt => homesBuilt;
         public long HomesSold => homesSold;
+        // politics (see Politics.cs)
+        internal int approvalBp, voters, strikeUntil = -999, strikeBp, strikes;
+        internal readonly int[] worried = new int[6];
+        /// <summary>How much the town approves of its government.</summary>
+        public int ApprovalBp => approvalBp;
+        public int Strikes => strikes;
         internal readonly int[] unempByMonth = new int[12];
         internal readonly Dictionary<string, int>[] jobsByMonth = new Dictionary<string, int>[12];
         internal long needMonth, unmetMonth, needLastMonth, unmetLastMonth;
@@ -495,7 +507,7 @@ namespace Econoline
     public sealed class Nation
     {
         internal Nation(NationDefinition d, Account treasury)
-        { Id = d.Id ?? "nation"; Name = d.Name ?? Id; Treasury = treasury; TaxShareBp = d.TaxShareBp; Reserve = d.Reserve; TariffBp = d.TariffBp; OpenBorders = d.OpenBorders; }
+        { Id = d.Id ?? "nation"; Name = d.Name ?? Id; Treasury = treasury; TaxShareBp = d.TaxShareBp; Reserve = d.Reserve; TariffBp = lastTariffBp = d.TariffBp; OpenBorders = d.OpenBorders; }
         public string Id { get; }
         public string Name { get; }
         public Account Treasury { get; }
@@ -515,6 +527,23 @@ namespace Econoline
         /// <summary>What the nation owes its bank for money borrowed to keep public services and benefits paid in lean times.</summary>
         public long PublicDebt { get; internal set; }
         internal NationDefinition def;
+        // politics (see Politics.cs)
+        /// <summary>The party in office (null: politics is off).</summary>
+        public Party Government { get; internal set; }
+        public int ApprovalBp { get; internal set; }
+        /// <summary>The government takes no decisions by itself: a player does (see the govern event).</summary>
+        public bool PlayerRun { get; internal set; }
+        public int NextElectionDay => nextElection;
+        internal int termStart, nextElection, lowMonths, voters, lastTariffBp, snubRise, snubDay, capped = -1;
+        internal readonly int[] worried = new int[6];
+        /// <summary>Adults whose main worry is this issue.</summary>
+        public int WorriedAbout(Issue i) => worried[(int)i];
+        /// <summary>The day each policy last changed.</summary>
+        internal readonly Dictionary<string, int> decided = new Dictionary<string, int>();
+        /// <summary>What each policy was last tried against: the worry, how many had it, and when.</summary>
+        internal readonly Dictionary<string, (int worry, int day)> tried = new Dictionary<string, (int, int)>();
+        internal Nation snubbedBy;
+        internal long InflationNow() { long p = 0, i = 0; foreach (var t in towns) { p += t.Population; i += (long)t.InflationBp * t.Population; } return p == 0 ? 0 : i / p; }
         internal readonly Mood mood = new Mood();
         /// <summary>The nation's army (null until it has one).</summary>
         public Army Army { get; internal set; }

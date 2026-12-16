@@ -263,6 +263,7 @@
       if (lines.length > 8) lines = [{ name: 'World', v: x.world, c: 0 }];
       if (lines.length) chart(g, D, x.title, x.note, lines, { unit: x.unit, zero: x.unit === '%' });
     });
+    if (m.table && m.table.rows.length) table(sec, m.table.columns, m.table.rows, 'margin-top:14px').className = 'events';
   }
 
   function render(D, root) {
@@ -330,7 +331,7 @@
     h('code', null, S.hash.substring(0, 16), f);
   }
 
-  var KIND = { homes: 'Housing', prices: 'Prices', jobs: 'Jobs', famine: 'Hunger', recovered: 'Recovery', goal: 'Goal', bankrun: 'Bank run', event: 'Policy', random: 'Nature', war: 'War', battle: 'Battle', captured: 'Captured', seized: 'Seized', destroyed: 'Destroyed', founded: 'New firm', closed: 'Closure', bankrupt: 'Bankruptcy', sold: 'Takeover' };
+  var KIND = { policy: 'Government', election: 'Election', strike: 'Strike', homes: 'Housing', prices: 'Prices', jobs: 'Jobs', famine: 'Hunger', recovered: 'Recovery', goal: 'Goal', bankrun: 'Bank run', event: 'Policy', random: 'Nature', war: 'War', battle: 'Battle', captured: 'Captured', seized: 'Seized', destroyed: 'Destroyed', founded: 'New firm', closed: 'Closure', bankrupt: 'Bankruptcy', sold: 'Takeover' };
   var BUSINESS = { founded: 1, closed: 1, bankrupt: 1, sold: 1, seized: 1 };
   function news(root, D) {
     var townName = {}; D.towns.forEach(function (t) { townName[t.id] = t.name; });

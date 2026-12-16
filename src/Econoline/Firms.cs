@@ -343,7 +343,7 @@ namespace Econoline
                 long bill = 0; foreach (var w in f.workers) bill += DailyPay(f, w);
                 if (f.Cash.Balance < bill) { t.shortFirms.Add(f); continue; }
                 f.unpaidDays = 0;
-                foreach (var w in f.workers) PayWage(f, w);
+                long paid = PaidShareBp(t); foreach (var w in f.workers) PayWage(f, w, paid);
             }
         }
 

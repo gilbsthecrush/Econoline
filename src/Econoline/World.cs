@@ -196,6 +196,7 @@ namespace Econoline
             foreach (var t in towns) { BasketWeights(t); t.Cpi = 10000; for (int m = 0; m < 12; m++) t.cpiByMonth[m] = 10000; }
             foreach (var t in towns) for (int m = 0; m < 12; m++) { t.wageByMonth[m] = t.Wage; t.unempByMonth[m] = t.UnemploymentBp; for (int g = 0; g < goods.Count; g++) t.priceByMonth[m][g] = t.avgPrice[g] > 0 ? t.avgPrice[g] : goods[g].BasePrice; }
             InitHousing();
+            InitPolitics();
             scheduled.AddRange((def.Events ?? new List<EventDefinition>()).OrderBy(e => e.Day)); // events of one day happen in the order given
             foreach (var g in def.Goals ?? new List<GoalDefinition>()) goals.Add(new Goal { Definition = g });
             Check();
@@ -326,6 +327,7 @@ namespace Econoline
                 if (S.FirmDynamics) { foreach (var t in towns) { Founding(t); SelfEmployment(t); } CarrierEntryAndExit(); }
                 if (S.Migration) Migration();
                 Government();
+                if (PoliticsOn) PoliticsMonth();
                 CentralBank();
             }
             if (S.PopulationDynamics) { EachTown(Ageing); foreach (var t in towns) BirthsAndDeaths(t); }
@@ -397,6 +399,7 @@ namespace Econoline
                     foreach (var h in t.homes) sb.Append(h.Id).Append(h.Owner?.Id).Append(h.Occupant?.Id).Append(h.Rent).Append('.').Append(h.Ask).Append('.').Append(h.QualityBp).Append('.').Append(h.wear).Append('.').Append(h.WorkLeft).Append('.').Append(h.arrears).Append('.').Append(h.Loan?.Principal).Append(h.Loan?.Payment);
                     foreach (var f in t.families) sb.Append(f.nest).Append('.').Append(f.outgoings).Append('.').Append(f.credit?.Principal);
                 }
+            if (PoliticsOn) HashPolitics(sb);
             foreach (var tr in traders) sb.Append(tr.Id).Append(tr.Location.Id).Append(tr.Destination?.Id).Append(tr.DaysLeft).Append(tr.askPrice);
             using (var sha = SHA256.Create())
             {

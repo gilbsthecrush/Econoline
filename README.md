@@ -107,6 +107,11 @@ Econoline comes in four parts:
 - Families rent, buy with a mortgage, own outright, or go without a home. Landlords set rents by how full the town is; builders build when homes sell for more than they cost.
 - Job losses and rate rises turn into late rent, evictions and repossessions. Towns can cap rents, tax property and build homes to let.
 
+**Politics (optional, `"politics": {}`)**
+
+- Families approve or disapprove of their government by what has happened to them, vote for the party that cares about their worries, and strike when they have had enough.
+- Governments react: they change taxes, tariffs, benefits, services, rent caps or house building, answer a neighbour's tariff, sue for peace, and say why. You can also run a nation yourself.
+
 **War (v0.5)**
 
 - A nation can raise an army from its own people. Soldiers leave their jobs, are paid (the pay goes to their families) and are fed and armed by an army that buys in the nation's markets like any other buyer. Mobilising empties the labour market and pushes up prices; demobilising does the reverse.

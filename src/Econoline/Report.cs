@@ -183,6 +183,13 @@ namespace Econoline
             };
         }
 
+        static object ElectionTable(World w) => new Dictionary<string, object>
+        {
+            ["columns"] = new[] { "Day", "Nation", "Winner", "Before" }.Concat(w.Parties.Select(p => p.Name)).ToArray(),
+            ["rows"] = w.Elections.Select(e => new[] { e.Day.ToString(CultureInfo.InvariantCulture) + (e.Early ? " (early)" : ""), e.Nation.Name, e.Winner.Name, e.Winner == e.Before ? "the same" : e.Before.Name }
+                .Concat(e.Votes.Select(v => (v * 100.0 / Math.Max(1, e.VotesCast)).ToString("F0", CultureInfo.InvariantCulture) + "%")).ToArray()).ToArray(),
+        };
+
         /// <summary>The measures of each module that is on, for the world, its nations and its towns.</summary>
         static object[] ModuleData(World world, IReadOnlyList<DaySnapshot> h)
         {
@@ -192,6 +199,7 @@ namespace Econoline
             return ms.Select((m, i) => (m, i)).GroupBy(x => x.m.Module).Select(g => (object)new Dictionary<string, object>
             {
                 ["title"] = g.Key,
+                ["table"] = g.Key == "Politics" ? ElectionTable(world) : null,
                 ["measures"] = g.Select(x => new Dictionary<string, object>
                 {
                     ["title"] = x.m.Title, ["note"] = x.m.Note, ["unit"] = x.m.Unit, ["world"] = Line(0, x.i),

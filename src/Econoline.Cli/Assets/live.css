@@ -30,6 +30,6 @@ body.live .bar-in{max-width:1500px}
 .person{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--grid);padding:6px 0;font-size:13px}.person span{flex:1;min-width:0}.person small{display:block;color:var(--muted)}
 .life{border:1px solid var(--grid);border-radius:10px;padding:10px 12px;margin:8px 0;font-size:13px}.life header{display:flex;gap:8px;align-items:baseline}.life header b{font-size:15px;flex:1}.life header button{padding:2px 8px;font-size:12px}.life p{margin:3px 0;color:var(--muted)}
 .life ol{list-style:none;margin:8px 0 0;padding:0;max-height:230px;overflow:auto}.life ol li{display:grid;grid-template-columns:76px 1fr;gap:8px;padding:3px 0}.life ol time{color:var(--muted);font-size:12px}
-.placebar{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin:18px 0 10px}.placebar h2{margin:0}.placebar button{padding:3px 10px;font-size:12px}
+.placebar{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin:18px 0 10px}.placebar h2{margin:0}.placebar button{padding:3px 10px;font-size:12px}.placebar .gov{flex-basis:100%;margin:0;font-size:13px;opacity:.8}
 .live-tiles{margin-bottom:14px}.live-tiles .tile small{color:var(--muted);font-size:12px;display:block}
 .empty{color:var(--muted);font-size:13px}

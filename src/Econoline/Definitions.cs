@@ -181,6 +181,9 @@ namespace Econoline
         /// <summary>Homes, rents, mortgages and building (off unless given; <c>"housing": {}</c> turns it on with real-world defaults).</summary>
         public HousingSettingsDefinition Housing { get; set; }
 
+        /// <summary>Approval, elections, strikes and governments that react (off unless given; <c>"politics": {}</c> turns it on).</summary>
+        public PoliticsSettingsDefinition Politics { get; set; }
+
         public TraitsDefinition Traits { get; set; } = new TraitsDefinition();
 
         /// <summary>Fields this version no longer uses (e.g. v0.3 rule settings); the validator names them.</summary>
@@ -258,6 +261,71 @@ namespace Econoline
         public int HomeSavingBp { get; set; } = 2000;
         /// <summary>How many times likelier a person without a home is to die than others their age.</summary>
         public int HomelessMortalityX100 { get; set; } = 300;
+    }
+
+    /// <summary>The politics module (settings.politics). Needs nations.</summary>
+    public sealed class PoliticsSettingsDefinition
+    {
+        public bool Enabled { get; set; } = true;
+        /// <summary>The parties, the same in every nation (null: a workers', a centre and an enterprise party).</summary>
+        public List<PartyDefinition> Parties { get; set; }
+        /// <summary>Governments change policy by themselves; false leaves only approval, elections and strikes.</summary>
+        public bool Reacts { get; set; } = true;
+        /// <summary>Days between elections.</summary>
+        public int TermDays { get; set; } = 1440;
+        /// <summary>Day of the first election.</summary>
+        public int FirstElectionDay { get; set; } = 720;
+        /// <summary>Youngest age at which people vote.</summary>
+        public int VotingAge { get; set; } = 18;
+        /// <summary>Share of adults who vote.</summary>
+        public int TurnoutBp { get; set; } = 7000;
+        /// <summary>Approval of the government at the start, and what a new government is given the benefit of.</summary>
+        public int OpeningApprovalBp { get; set; } = 5000;
+        /// <summary>Approval of a family with nothing to complain about.</summary>
+        public int ContentApprovalBp { get; set; } = 6500;
+        /// <summary>How far a family's opinion moves in a month toward what its life now suggests.</summary>
+        public int MemoryBp { get; set; } = 1500;
+        /// <summary>Approval below which a government is in danger of falling.</summary>
+        public int FallApprovalBp { get; set; } = 2500;
+        /// <summary>Months of such low approval before an early election (0: never).</summary>
+        public int FallMonths { get; set; } = 6;
+        /// <summary>Approval in a town below which its workers may strike (0: never).</summary>
+        public int StrikeApprovalBp { get; set; } = 3000;
+        /// <summary>Chance of a strike in a month of such low approval.</summary>
+        public int StrikeChanceBp { get; set; } = 1500;
+        /// <summary>Days before a government changes the same policy again.</summary>
+        public int PolicyDays { get; set; } = 180;
+
+        /// <summary>The parties used when the file names none.</summary>
+        public static List<PartyDefinition> UsualParties() => new List<PartyDefinition>
+        {
+            new PartyDefinition { Id = "workers", Name = "Workers' Party", Jobs = 8, Prices = 3, Food = 8, Housing = 7, Taxes = 1, Peace = 5, Protection = 6 },
+            new PartyDefinition { Id = "centre", Name = "Centre Union", Jobs = 5, Prices = 5, Food = 5, Housing = 4, Taxes = 5, Peace = 5, Protection = 3 },
+            new PartyDefinition { Id = "enterprise", Name = "Enterprise Party", Jobs = 5, Prices = 7, Food = 1, Housing = 2, Taxes = 9, Peace = 3, Protection = 2 },
+        };
+    }
+
+    /// <summary>A party: how much it cares about each issue, 0 to 10. This decides who votes for it and what it does in office.</summary>
+    public sealed class PartyDefinition
+    {
+        /// <summary>Short id.</summary>
+        public string Id { get; set; }
+        /// <summary>Name in the news (default: the id).</summary>
+        public string Name { get; set; }
+        /// <summary>Unemployment.</summary>
+        public int Jobs { get; set; } = 5;
+        /// <summary>The cost of living.</summary>
+        public int Prices { get; set; } = 5;
+        /// <summary>Families going without; support for the poor.</summary>
+        public int Food { get; set; } = 5;
+        /// <summary>Rents and homelessness (6 or more: in favour of rent caps).</summary>
+        public int Housing { get; set; } = 5;
+        /// <summary>Low taxes.</summary>
+        public int Taxes { get; set; } = 5;
+        /// <summary>Ending wars.</summary>
+        public int Peace { get; set; } = 5;
+        /// <summary>Keeping foreign goods out (6 or more: raises tariffs to save jobs; 3 or more: answers others' tariffs).</summary>
+        public int Protection { get; set; } = 3;
     }
 
     /// <summary>A trait's average and how widely people differ (triangular spread of +/- spreadBp around the mean).</summary>
@@ -367,6 +435,8 @@ namespace Econoline
         public BankDefinition Bank { get; set; }
         /// <summary>The nation's army (optional; one is raised when the nation mobilises or goes to war).</summary>
         public ArmyDefinition Army { get; set; }
+        /// <summary>The party in office at the start (an id from settings.politics.parties; default: the one people would elect).</summary>
+        public string Party { get; set; }
     }
 
 

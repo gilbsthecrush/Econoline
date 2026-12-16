@@ -191,6 +191,44 @@ Families pay rent or a mortgage each month, look for another home when theirs no
 | `homeSavingBp` | 2000 | share of what it could spend on comforts that a family saving for a home puts aside |
 | `homelessMortalityX100` | 300 | how many times likelier a person without a home is to die than others their age |
 
+### settings.politics
+
+Public opinion, elections, strikes and governments that react. Leave the block out and policy changes only when an event says so; `"politics": {}` switches it on. It needs at least one nation.
+
+Every family judges the government by its own life: whether its members have work, how its real income compares with what it was used to (a loss counts about twice as much as a gain), prices, hunger, housing, taxes and war. Adults vote for the party that cares most about what worries them, with some habit and some chance. Each month the government may change one policy, aimed at what worries most voters and shaped by what its party stands for. It drops a measure that did not help, borrows in lean times, and tightens when the debt grows too large. Every decision appears in the news with its reason. A town that has lost patience may strike, and a government that stays unpopular falls early.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `enabled` | true | false switches the module off |
+| `parties` | null | the parties, the same in every nation (null: a workers', a centre and an enterprise party) |
+| `reacts` | true | governments change policy by themselves; false leaves only approval, elections and strikes |
+| `termDays` | 1440 | days between elections |
+| `firstElectionDay` | 720 | day of the first election |
+| `votingAge` | 18 | youngest age at which people vote |
+| `turnoutBp` | 7000 | share of adults who vote |
+| `openingApprovalBp` | 5000 | approval of the government at the start, and what a new government is given the benefit of |
+| `contentApprovalBp` | 6500 | approval of a family with nothing to complain about |
+| `memoryBp` | 1500 | how far a family's opinion moves in a month toward what its life now suggests |
+| `fallApprovalBp` | 2500 | approval below which a government is in danger of falling |
+| `fallMonths` | 6 | months of such low approval before an early election (0: never) |
+| `strikeApprovalBp` | 3000 | approval in a town below which its workers may strike (0: never) |
+| `strikeChanceBp` | 1500 | chance of a strike in a month of such low approval |
+| `policyDays` | 180 | days before a government changes the same policy again |
+
+Each party in `parties`:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `id` | null | short id |
+| `name` | null | name in the news (default: the id) |
+| `jobs` | 5 | unemployment |
+| `prices` | 5 | the cost of living |
+| `food` | 5 | families going without; support for the poor |
+| `housing` | 5 | rents and homelessness (6 or more: in favour of rent caps) |
+| `taxes` | 5 | low taxes |
+| `peace` | 5 | ending wars |
+| `protection` | 3 | keeping foreign goods out (6 or more: raises tariffs to save jobs; 3 or more: answers others' tariffs) |
+
 ## goods[]
 
 | Field | Meaning |
@@ -240,6 +278,7 @@ Needs and wants are **layered**: a stratum uses its own `needs`/`wants` if given
 | `needs`, `wants` | defaults for every town in this nation |
 | `bank` | optional `{ "name", "cash", "policyRateBp", "owner" }`: the nation's bank. It takes household deposits, lends to firms at the policy rate plus `loanSpreadBp`, pays savers interest and its profit to `owner` (`"town:stratum"`, default the nation treasury) |
 | `army` | optional `{ "name", "home", "soldiersBp", "cash" }`: a standing army raised on day 0 from `soldiersBp` of the workforce (default 100 = 1%), based at the town `home`, with `cash` taken from the treasury. A nation pays for war with war loans until a `warFinance` event says otherwise |
+| `party` | optional: id of the party in office at the start (`settings.politics.parties`); default, the one people would elect |
 
 A town with no `nation` belongs to no nation (no national tax share, grants or tariffs). The v0.1 single `nation` object still works: its id is `"nation"` and every town without a `nation` field joins it.
 
@@ -335,6 +374,9 @@ Applied at the start of `day`. Also usable in a separate scenario file (`{ "name
 | `interestRate` | `nation`, `bp` | set the nation's bank policy rate (bp per year) |
 | `productivity` | `bp`, optional `recipe`, optional `town` | permanent output multiplier `bp`/10000: for one recipe, or for all production |
 | `exportPrice` | `nation`, `good`, `amount` | merchants shipping `good` out of `nation` pay at least `amount` a unit; the state keeps the difference over the seller's price (logged as `export levy`). `0` lifts it |
+| `familySupport` | `amount`, optional `town`/`nation` | support for poor families, per person per day |
+| `election` | optional `nation` | holds an election now (needs `settings.politics`) |
+| `govern` | `nation`, `amount` | `0`: policy changes only by events and your orders; `1`: the government decides for itself again (needs `settings.politics`) |
 | `rentCap` | `amount`, optional `town`/`nation` | most a sitting tenant's rent may rise in a year, in bp; `-1` lifts it. New lettings are free, as under most real caps (needs `settings.housing`) |
 | `propertyTax` | `bp`, optional `town`/`nation` | yearly tax on the value of homes, paid by owners to the town (needs `settings.housing`) |
 | `buildHomes` | `amount`, optional `town`/`nation` | each town orders `amount` homes, paid from its treasury as they are built, and lets them (needs `settings.housing`) |

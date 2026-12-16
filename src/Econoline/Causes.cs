@@ -26,7 +26,7 @@ namespace Econoline
         /// <summary>Notes what an event is likely to touch, so a price rise months later can be traced to it.</summary>
         void RememberEvent(EventDefinition e, Town town, Nation nation)
         {
-            string On(string plain) => (string.IsNullOrEmpty(e.Label) ? plain : "“" + e.Label + "”") + " (day " + Day + ")";
+            string On(string plain) => (deciding != null || string.IsNullOrEmpty(e.Label) ? plain : "“" + e.Label + "”") + " (day " + Day + ")";
             int days = Math.Max(1, e.Days); var to = nations.Find(n => n.Id == e.To);
             switch (e.Type)
             {
@@ -43,7 +43,7 @@ namespace Econoline
                 case "tax": Remember(360, On("the tax change"), town, nation, "demand"); break;
                 case "rentCap": case "propertyTax": case "buildHomes": Remember(360, On(e.Type == "rentCap" ? "the rent cap" : e.Type == "propertyTax" ? "the property tax" : "the town's building plan"), town, nation, "homes"); break;
                 case "interestRate": Remember(360, On("the change in interest rates"), null, nation, "demand"); break;
-                case "publicService": case "benefit": case "pension": Remember(360, On("the change in public spending"), town, nation, "demand"); break;
+                case "publicService": case "benefit": case "pension": case "familySupport": Remember(360, On("the change in public spending"), town, nation, "demand"); break;
             }
         }
 

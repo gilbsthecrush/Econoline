@@ -104,6 +104,22 @@ namespace Econoline
                 if (r.YieldVarianceBp < 0 || r.YieldVarianceBp > 9000) e.Add(p + ".yieldVarianceBp must be 0..9000.");
             }
 
+            var po = s.Politics;
+            if (po != null && po.Enabled)
+            {
+                if (AllNations(d).Count == 0) e.Add("settings.politics needs at least one nation.");
+                if (po.TermDays < 30 || po.FirstElectionDay < 0 || po.PolicyDays < 0 || po.FallMonths < 0 || po.VotingAge < 0) e.Add("settings.politics: termDays must be 30 or more; firstElectionDay, policyDays, fallMonths and votingAge non-negative.");
+                foreach (var x in new[] { ("turnoutBp", po.TurnoutBp), ("openingApprovalBp", po.OpeningApprovalBp), ("contentApprovalBp", po.ContentApprovalBp), ("memoryBp", po.MemoryBp), ("fallApprovalBp", po.FallApprovalBp), ("strikeApprovalBp", po.StrikeApprovalBp), ("strikeChanceBp", po.StrikeChanceBp) })
+                    if (x.Item2 < 0 || x.Item2 > 10000) e.Add("settings.politics." + x.Item1 + " must be 0..10000.");
+                var ids = new HashSet<string>();
+                foreach (var x in po.Parties ?? new List<PartyDefinition>())
+                {
+                    if (string.IsNullOrWhiteSpace(x.Id) || !ids.Add(x.Id)) e.Add("settings.politics.parties: each needs its own id.");
+                    foreach (int v in new[] { x.Jobs, x.Prices, x.Food, x.Housing, x.Taxes, x.Peace, x.Protection }) if (v < 0 || v > 10) { e.Add("settings.politics.parties '" + x.Id + "': weights must be 0..10."); break; }
+                }
+                var known = (po.Parties != null && po.Parties.Count > 0 ? po.Parties : PoliticsSettingsDefinition.UsualParties()).Select(x => x.Id).ToList();
+                foreach (var n in AllNations(d)) if (n.Party != null && !known.Contains(n.Party)) e.Add("nation '" + n.Id + "'.party: unknown party '" + n.Party + "'.");
+            }
             var ho = s.Housing;
             if (ho != null && ho.Enabled)
             {
@@ -246,7 +262,7 @@ namespace Econoline
             return e;
         }
 
-        static readonly string[] EventTypes = { "yield", "tax", "stimulus", "closeRoute", "embargo", "minWage", "wage", "publicService", "benefit", "pension", "population", "tariff", "borders", "interestRate", "productivity", "priceFloor", "priceCap", "ration", "randomEvents", "discovery", "exportPrice", "rentCap", "propertyTax", "buildHomes", "mobilize", "demobilize", "war", "offensive", "peace", "blockade", "warFinance", "warBonds", "default" };
+        static readonly string[] EventTypes = { "yield", "tax", "stimulus", "closeRoute", "embargo", "minWage", "wage", "publicService", "benefit", "pension", "population", "tariff", "borders", "interestRate", "productivity", "priceFloor", "priceCap", "ration", "randomEvents", "discovery", "exportPrice", "familySupport", "election", "govern", "rentCap", "propertyTax", "buildHomes", "mobilize", "demobilize", "war", "offensive", "peace", "blockade", "warFinance", "warBonds", "default" };
 
         /// <summary>Checks one event against a world definition.</summary>
         public static List<string> ValidateEvent(EventDefinition ev, WorldDefinition d, string p)
@@ -263,7 +279,7 @@ namespace Econoline
             switch (ev.Type)
             {
                 case "embargo": NationOk(ev.From, "from"); NationOk(ev.To, "to"); break;
-                case "benefit": case "pension": TownOk(false); if (ev.Amount < 0) e.Add(p + ".amount (money per day) cannot be negative."); break;
+                case "benefit": case "pension": case "familySupport": TownOk(false); if (ev.Amount < 0) e.Add(p + ".amount (money per day) cannot be negative."); break;
                 case "priceFloor": case "priceCap": case "ration":
                     TownOk(false);
                     if (d.Goods.Find(g => g.Id == ev.Good) == null) e.Add(p + ".good: unknown good '" + ev.Good + "'.");
@@ -275,6 +291,10 @@ namespace Econoline
                     if (ev.Amount < 0) e.Add(p + ".amount cannot be negative (0 lifts it).");
                     break;
                 case "randomEvents": break;
+                case "election": case "govern":
+                    if (d.Settings?.Politics == null || !d.Settings.Politics.Enabled) e.Add(p + " needs the politics module (settings.politics).");
+                    if (ev.Type == "govern") Need(ev.Nation, "nation");
+                    break;
                 case "rentCap": case "propertyTax": case "buildHomes":
                     TownOk(false);
                     if (d.Settings?.Housing == null || !d.Settings.Housing.Enabled) e.Add(p + " needs the housing module (settings.housing).");
