@@ -172,8 +172,10 @@ namespace Econoline
         public long MovingCostPerKm { get; set; } = 40;
 
         // ---- nature
+        /// <summary>Share of today's good or bad weather still there tomorrow (9950: a spell fades over some seven months).</summary>
         public int WeatherPersistenceBp { get; set; } = 9950;
-        public int WeatherVolatilityBp { get; set; } = 120;
+        /// <summary>Most the weather changes in a day. With the defaults a crop with yieldVarianceBp 2500 varies by about a tenth from year to year, as real national cereal yields do.</summary>
+        public int WeatherVolatilityBp { get; set; } = 1000;
 
         /// <summary>Armies, battles, occupation and war finance.</summary>
         public WarSettingsDefinition War { get; set; } = new WarSettingsDefinition();
@@ -284,8 +286,8 @@ namespace Econoline
         public int ReturnPerYearBp { get; set; } = 2000;
         /// <summary>How fast they expect a short swing away from the last months' rate to pass, a year (20000: within half a year).</summary>
         public int SwingReturnBp { get; set; } = 20000;
-        /// <summary>Foreign money a central bank with a fixed rate starts with, as a share of what the exchange market holds.</summary>
-        public int ReservesBp { get; set; } = 3000;
+        /// <summary>Foreign money a central bank with a fixed rate starts with, as a share of what the exchange market holds (10000 with the default market: a fifth of the nation's money, the usual yardstick for safe reserves).</summary>
+        public int ReservesBp { get; set; } = 10000;
         /// <summary>How far a fixed rate may stray before the central bank steps in.</summary>
         public int PegBandBp { get; set; } = 100;
         /// <summary>Change in a currency's value over a year, in percent, that makes the news.</summary>

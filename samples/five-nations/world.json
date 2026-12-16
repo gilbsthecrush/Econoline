@@ -12,7 +12,8 @@
   "settings": {
     "capitalGood": "tools",
     "capitalBoostBp": 4000,
-    "productivityGrowthPerYearBp": 100,
+    // the optional parts, with their default settings: take one out (or set "enabled": false) for a simpler world
+    "housing": {}, "politics": {}, "currencies": {}, "knowledge": {}, "partners": {},
     "subsistence": { "good": "food", "perIdleAdultMilli": 800 },
     "automaticRate": true,
     "moneyGrowthPerYearBp": 300,
@@ -74,15 +75,15 @@
     { "good": "tools",    "weight": 1, "luxuryBp": 4000 }
   ],
   "nations": [
-    { "id": "aldmark", "name": "Aldmark", "description": "The industrial core: rich, crowded, short of oil and food.", "treasury": 92000000, "taxShareBp": 2000, "reserve": 36800000,
+    { "id": "aldmark", "name": "Aldmark", "currencyName": "Aldmark mark", "description": "The industrial core: rich, crowded, short of oil and food.", "treasury": 92000000, "taxShareBp": 2000, "reserve": 36800000,
       "bank": { "name": "Bank of Aldmark", "cash": 368000000, "policyRateBp": 450, "owner": "kingsgate:rich" } },
-    { "id": "verdania", "name": "Verdania", "description": "Farmland that feeds the region.", "treasury": 46000000, "taxShareBp": 2000, "reserve": 18400000,
+    { "id": "verdania", "name": "Verdania", "currencyName": "Verdania crown", "description": "Farmland that feeds the region.", "treasury": 46000000, "taxShareBp": 2000, "reserve": 18400000,
       "bank": { "name": "Verdania Bank", "cash": 184000000, "policyRateBp": 450, "owner": "riverbend:rich" } },
-    { "id": "qasira", "name": "Qasira", "description": "An oil state.", "treasury": 26000000, "taxShareBp": 2000, "reserve": 10400000,
+    { "id": "qasira", "name": "Qasira", "currencyName": "Qasira dinar", "description": "An oil state.", "treasury": 26000000, "taxShareBp": 2000, "reserve": 10400000,
       "bank": { "name": "Qasira Bank", "cash": 104000000, "policyRateBp": 400, "owner": "dunmouth:rich" } },
-    { "id": "meridia", "name": "Meridia", "description": "A trading republic with no oil.", "treasury": 54000000, "taxShareBp": 2000, "reserve": 21600000,
+    { "id": "meridia", "name": "Meridia", "currencyName": "Meridia peso", "description": "A trading republic with no oil.", "treasury": 54000000, "taxShareBp": 2000, "reserve": 21600000,
       "bank": { "name": "Meridian Bank", "cash": 216000000, "policyRateBp": 400, "owner": "portazure:rich" } },
-    { "id": "highcrest", "name": "Highcrest", "description": "A poor mountain country with its own oil.", "treasury": 40000000, "taxShareBp": 2000, "reserve": 16000000,
+    { "id": "highcrest", "name": "Highcrest", "currencyName": "Highcrest franc", "description": "A poor mountain country with its own oil.", "treasury": 40000000, "taxShareBp": 2000, "reserve": 16000000,
       "bank": { "name": "Highcrest Bank", "cash": 160000000, "policyRateBp": 500, "owner": "stonepeak:rich" } }
   ],
   "towns": [

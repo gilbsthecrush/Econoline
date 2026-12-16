@@ -78,7 +78,7 @@ namespace Econoline.Tests
             try
             {
                 var o = new StringWriter(); var err = new StringWriter();
-                string world = Path.Combine(Root(), "samples", "three-towns", "world.json");
+                string world = Path.Combine(Root(), "tests", "Econoline.Tests", "worlds", "three-towns.json");
                 Assert.Equal(0, Cli.Program.Run(new[] { "run", world, "--days", "30", "--runs", "3", "--out", dir }, o, err));
                 Assert.Contains("3 times", o.ToString());
                 Assert.True(File.ReadLines(Path.Combine(dir, "ranges.csv")).Count() > 30);

@@ -66,7 +66,7 @@ namespace Econoline.Tests
         [Fact]
         public void A_world_without_banks_can_still_have_housing()
         {
-            var d = WorldJson.Load(Path.Combine(ParallelTests.Root(), "samples", "three-towns", "world.json")); On(d);
+            var d = WorldJson.Load(Path.Combine(ParallelTests.Root(), "tests", "Econoline.Tests", "worlds", "three-towns.json")); On(d);
             var w = World.FromDefinition(d); w.Run(200); Consistent(w);
             Assert.All(w.Towns, t => Assert.NotEmpty(t.Homes));
         }

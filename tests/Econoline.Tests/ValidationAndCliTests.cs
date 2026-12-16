@@ -107,7 +107,7 @@ namespace Econoline.Tests
                 Assert.True(File.Exists(Path.Combine(dir, f)), f + " missing");
             var prices = File.ReadAllLines(Path.Combine(dir, "prices.csv"));
             Assert.Equal("day,town,good,retail,wholesale,bid", prices[0]);
-            Assert.Equal(1 + 40 * 4 * 10, prices.Length);
+            Assert.Equal(1 + 40 * 4 * World.Load(TestWorlds.RiverlandPath).Goods.Count, prices.Length);
             Assert.All(File.ReadAllLines(Path.Combine(dir, "conservation.csv")).Skip(1), l => Assert.Contains(",true,true,", l));
             var html = File.ReadAllText(Path.Combine(dir, "report.html"));
             Assert.StartsWith("<!DOCTYPE html>", html);

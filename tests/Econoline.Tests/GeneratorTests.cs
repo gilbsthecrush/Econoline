@@ -11,7 +11,7 @@ namespace Econoline.Tests
     public class GeneratorTests
     {
         static WorldDefinition Sample(string name) => WorldJson.Load(Path.Combine(AppContext.BaseDirectory, "samples", name, "world.json"));
-        static readonly string[] Samples = { "riverland", "border-war", "five-nations", "oil-shock-1973", "three-towns", "two-nations" };
+        static readonly string[] Samples = { "riverland", "border-war", "five-nations", "oil-shock-1973" };
 
         static int Pop(TownDefinition t) => t.Households.Sum(h => h.Population);
         static int Workforce(TownDefinition t) => t.Households.Sum(h => h.Workforce);

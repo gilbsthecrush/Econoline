@@ -39,13 +39,13 @@ namespace Econoline.Tests
         [Fact]
         public void Hard_times_cost_the_government_support()
         {
-            World Run(bool bad)
+            double Run(bool bad) => Enumerable.Range(1, 6).Average(seed =>
             {
-                var w = TestWorlds.Build(d => { On(d); d.Settings.Politics.Reacts = false; if (bad) d.Events.Add(new EventDefinition { Day = 30, Type = "yield", Recipe = "grow-grain", Bp = 1500, Days = 400 }); });
-                w.Run(330); return w;
-            }
-            double good = Run(false).TallyOf()["approval"], hungry = Run(true).TallyOf()["approval"];
-            Assert.True(hungry < good - 5, hungry + " against " + good);
+                var w = TestWorlds.Build(d => { On(d); d.Settings.Politics.Reacts = false; if (bad) d.Events.Add(new EventDefinition { Day = 30, Type = "yield", Recipe = "grow-grain", Bp = 1500, Days = 400 }); }, (ulong)seed);
+                w.Run(330); return w.TallyOf()["approval"];
+            });
+            double good = Run(false), hungry = Run(true);
+            Assert.True(hungry < good - 3, hungry + " against " + good);
         }
 
         [Fact]

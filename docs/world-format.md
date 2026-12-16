@@ -4,12 +4,57 @@ A world is one JSON file. `//` and `/* */` comments and trailing commas are allo
 
 **Units.** Money is in *minor units* (`long`): with `minorPerMajor: 100`, `1250` means 12.50 credits. Rates ending in `Bp` are basis points: `10000` = 100%, `500` = 5%. Time is in days and worker-minutes.
 
+## A minimal world
+
+One town, to show the shape of the file:
+
+```jsonc
+{
+  "name": "My world", "seed": 1,
+  "settings": { "transportFuel": "oil" },                  // lorries and ships burn oil by the km
+  "goods": [
+    { "id": "grain", "basePrice": 100, "spoilPerDayBp": 20 },
+    { "id": "food",  "basePrice": 320, "spoilPerDayBp": 300 },
+    { "id": "oil",   "basePrice": 150 },
+    { "id": "services", "basePrice": 330, "spoilPerDayBp": 10000 }
+  ],
+  "recipes": [
+    { "id": "grow-grain", "inputs": { "oil": 1 }, "outputs": { "grain": 40 }, "minutes": 480 },
+    { "id": "bake",       "inputs": { "grain": 30 }, "outputs": { "food": 30 }, "minutes": 480 },
+    { "id": "drill",      "outputs": { "oil": 30 }, "minutes": 480, "buildDays": 540, "resource": { "capacity": 5000000 } },
+    { "id": "serve",      "outputs": { "services": 12 }, "minutes": 480 }
+  ],
+  "needs": [ { "good": "food", "perHeadMilli": 1000 }, { "good": "oil", "perHeadMilli": 200 } ],   // per person per day
+  "wants": [ { "good": "services", "weight": 1 } ],
+  "nations": [ { "id": "valley", "name": "Valley", "bank": { "name": "Valley Bank", "cash": 5000000, "policyRateBp": 500 } } ],
+  "towns": [
+    { "id": "fairfield", "name": "Fairfield", "nation": "valley", "wage": 400, "incomeTaxBp": 1500, "salesTaxBp": 500, "treasury": 2000000,
+      "canBuild": ["bake", "grow-grain", "serve"],
+      "market": { "cash": 1000000, "owner": "middle", "stock": { "food": 1500, "oil": 2000 } },
+      "households": [
+        { "id": "working", "population": 1500, "workforce": 480, "cash": 60000000, "skillBp": 9500 },
+        { "id": "middle",  "population": 500,  "workforce": 160, "cash": 50000000, "skillBp": 12000 }
+      ],
+      "firms": [
+        { "id": "farm",     "recipe": "grow-grain", "count": 4,  "workers": 20, "cash": 1500000, "owner": "middle" },
+        { "id": "bakery",   "recipe": "bake",       "count": 3,  "workers": 15, "cash": 1000000, "owner": "middle" },
+        { "id": "oilfield", "recipe": "drill",      "count": 2,  "workers": 20, "cash": 2000000, "owner": "middle" },
+        { "id": "cafe",     "recipe": "serve",      "count": 12, "workers": 30, "cash": 1000000, "owner": "middle" }
+      ] }
+  ]
+}
+```
+
+A single town with no trade runs slack (high unemployment, falling prices); real worlds need several towns, routes and carriers. The samples are better starting points.
+
 ## Root
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `name` | string | "Unnamed world" | shown in reports |
-| `seed` | integer | 1 | RNG seed (yield noise). The CLI's `--seed` overrides it |
+| `seed` | integer | 1 | starting point of all chance in the world; the CLI's `--seed` overrides it |
+| `description` | string | none | free text: what the world represents, where its data came from |
+| `startYear` | integer | none | calendar year of day 1, for date labels |
 | `currency` | object | | see below |
 | `settings` | object | | global tuning, see below; every field optional |
 | `goods` | array | **required** | tradeable goods |
@@ -22,6 +67,7 @@ A world is one JSON file. `//` and `/* */` comments and trailing commas are allo
 | `routes` | array | [] | links between towns |
 | `traders` | array | [] | carriers that move goods along routes |
 | `events` | array | [] | scheduled shocks and policy changes |
+| `goals` | array | [] | things to aim for, see [goals](#goals) |
 
 ## currency
 
@@ -33,81 +79,164 @@ A world is one JSON file. `//` and `/* */` comments and trailing commas are allo
 
 ## settings
 
-| Field | Default | Meaning |
-|---|---|---|
-| `workMinutesPerDay` | 480 | minutes one worker can work per day |
-| `retailMarkupBp` | 800 | retail price above mid |
-| `bidDiscountBp` | 800 | bid price below mid |
-| `handlingFeeBp` | 200 | wholesale price above mid |
-| `targetCoverDays` | 4 | days of sales a till aims to hold |
-| `targetStepBp` | 1000 | max daily change of a target stock |
-| `salesTrendDays` | 7 | smoothing window of the sales trend |
-| `priceElasticityBp` | 10000 | how strongly stock pressure moves price |
-| `minPriceBp` / `maxPriceBp` | 3000 / 40000 | price floor and cap as a share of the reference price |
-| `priceDriftBp` | 200 | weekly reference-price drift when a till stays short or glutted |
-| `reviewDays` | 7 | length of the wage, price-drift and population cycle |
-| `payoutDays` | 1 | days between dividends, rebates and national grants (1 = daily paydays) |
-| `wageStepBp` | 200 | wage change per review |
-| `targetUnemploymentBp` | 1000 | unemployment the wage authority aims for |
-| `savingsDays` | 5 | households' buffer, in days of essential spending |
-| `alphaBp` | 8500 | share of surplus income spent |
-| `lambdaBp` | 1000 | share of wealth above the buffer spent per day |
-| `servicesShareBp` | 3000 | share of the envelope spent on local services (labour) |
-| `firmReserveDays` | 3 | days of costs a firm keeps before paying dividends |
-| `firmMinMarginBp` | 0 | required margin before a firm produces |
-| `tillReserveDays` | 2 | days of purchases a till keeps (at least half its opening cash) |
-| `treasuryReserveDays` | 14 | days of public payroll a treasury keeps |
-| `rebateShareBp` | 8000 | share of the treasury surplus rebated per review |
-| `haulMinutesPer100UnitKm` | 20 | hauling labour per 100 units per km |
-| `traderMinMarginBp` | 500 | minimum trade margin over cost |
-| `populationDynamics` | true | births, deaths, migration and mobility on or off |
-| `birthRatePerYearBp` | 250 | births per resident per year (2.5%), scaled down by unmet needs |
-| `deathRatePerYearBp` | 200 | deaths per resident per year (2%) |
-| `famineDeathPerYearBp` | 40000 | extra yearly deaths at 100% unmet needs (scales with the unmet share) |
-| `migrationBp` | 150 | share of a stratum that moves per review when the prospect gap is large |
-| `migrationGapBp` | 1500 | how much better (relative) a town's prospects must be before people move; doubled across a border |
-| `mobilityBp` | 20 | share of a stratum that rises or falls per review |
-| `mobilityThresholdBp` | 4000 | a stratum rises when its cash per head reaches this share of the stratum above |
+Everything here is optional. Settings hold physical facts, institutions (notice periods, loan terms) and the spread of human traits; none says when a firm opens, grows or closes. `econoline validate` names any field this version does not use.
 
-**Firms, capital and credit (v0.3).**
+**Optional modules.** Leave the block out and the module is off; an empty block (`"housing": {}`) switches it on with real-world defaults; any field inside changes one default.
+
+| Block | Adds |
+|---|---|
+| [`housing`](#settingshousing) | homes, rents, mortgages, building, evictions |
+| [`currencies`](#settingscurrencies) | a currency for each nation, exchange rates |
+| [`knowledge`](#settingsknowledge) | school staffing, college, research, know-how that spreads |
+| [`partners`](#settingspartners) | businesses owned by several families |
+| [`politics`](#settingspolitics) | approval, elections, strikes, governments that react |
+| [`war`](#settingswar) | armies and war finance; on by default, does nothing until a nation has an army |
+
+**Time and modules**
 
 | Field | Default | Meaning |
 |---|---|---|
-| `firmDynamics` | true | entrepreneurs open firms, firms grow, shrink and close |
-| `entryMarginBp` | 2500 | profit margin a recipe needs before a new firm opens (raised by dear credit) |
-| `entryCoverBp` | 8000 | the good must be short: till stock below this share of its target |
-| `newFirmWorkers` | 10 | size of a new firm |
-| `founderEquityBp` | 5000 | share of the start-up cost the founding stratum pays; a bank loan covers the rest |
-| `maxFirmsPerRecipe` | 4 | per town |
-| `expandUtilisationBp` / `shrinkUtilisationBp` | 9000 / 3000 | busy share (batches vs capacity over a review) at which a firm grows or shrinks |
-| `expandStepBp` | 2000 | growth per review (shrinking is half this) |
-| `exitLossDays` | 84 | days of losses (or near-idleness) before a private firm closes; town-owned firms never close voluntarily |
-| `capitalGood` | null | good used as equipment; leave out to switch capital off |
-| `capitalPerWorker` | 1 | equipment units a firm needs per worker for the full boost |
-| `capitalBoostBp` | 5000 | extra output with full equipment (+50%), scaled by how much it holds |
-| `depreciationPerYearBp` | 2000 | equipment wear per year |
-| `startingEquipmentBp` | 6000 | share of full equipment firms start with |
-| `productivityGrowthPerYearBp` | 0 | steady technology growth for all output |
-| `depositShareBp` | 3000 | share of spare cash households deposit per payday (scaled by the rate) |
+| `workMinutesPerDay` | 480 | minutes one person works a day |
+| `peoplePerAgent` | 1 | real people each agent stands for (for reports and calibration; the simulation is unaffected) |
+| `populationDynamics` | true | births, ageing, deaths and couples |
+| `firmDynamics` | true | businesses open and close |
+| `migration` | true | families move between towns |
+| `randomEvents` | on | droughts, fires, epidemics, discoveries and floods, see below |
+| `subsistence` | none | what an adult with no job grows or forages for the family table: `{ "good": "food", "perIdleAdultMilli": 600 }` (thousandths of a unit a day; leave out for none) |
+
+**Markets**
+
+| Field | Default | Meaning |
+|---|---|---|
+| `priceStepBp` | 150 | most a seller moves a price in one day (scaled by a random draw), as a share of the price |
+| `knownSellers` | 4 | sellers each buyer knows per good; buyers buy from the cheapest known seller with stock |
+| `sellerPreferenceBp` | 2500 | how much dearer a seller can seem to a family for being out of its way or not to its taste (basis points; each family and seller draws its own between 0 and this). 0 = every family buys from the cheapest seller it knows |
+| `merchantMarginBp` | 1500 | margin a shop or trader wants over its purchase cost before it restocks |
+| `shopSalesPerWorker` | 80000 | daily sales value one shop worker can handle |
+
+**Transport**
+
+| Field | Default | Meaning |
+|---|---|---|
+| `haulMinutesPer100UnitKm` | 2 | hauling labour per 100 units per km |
+| `transportFuel` | null | the good that trucks, trains and boats burn (none if empty). Carriers buy it before each trip; without it they cannot move |
+| `transportFuelPer100UnitKmMilli` | 20 | thousandths of a unit of transport fuel burnt per 100 units of cargo per km (an empty vehicle burns as for a quarter load) |
+| `carrierCapacity` | 3000 | cargo of a newly started carrier, in units; 0 stops carriers being started or wound up |
+| `carrierSpeedKmPerDay` | 40 | road speed of a newly started carrier |
+| `shipCapacity` | 0 | capacity of a new ship when a family starts a shipping line in a port (0: no new shipping lines) |
+| `shipSpeedKmPerDay` | 450 | speed of a newly started ship |
+| `shipFuelUseBp` | 1500 | fuel a ship burns per unit-km, in basis points of a lorry's |
+
+**Work and pay**
+
+| Field | Default | Meaning |
+|---|---|---|
+| `wageStepBp` | 150 | most a firm moves its wage offer in one week (scaled by a random draw) |
+| `wageIndexationBp` | 5000 | share of local inflation a firm that can afford it adds to its pay each year (cost-of-living clauses and wage expectations); halved when local unemployment is above 10% |
+| `layoffShareBp` | 1200 | share of surplus staff a healthy firm lets go per week. Hiring and firing costs make real firms adjust slowly (labour hoarding); a firm short of cash cuts at 50% a week |
+| `switchCostBp` | 1000 | a worker changes job only for an offer this much above their current pay |
+| `applicationsPerDay` | 3 | employers an unemployed person can apply to per day |
+| `skillGrowthPerYearBp` | 300 | skill gained in a year at work |
+| `skillDecayPerYearBp` | 500 | skill lost in a year out of work |
+| `selfEmploymentPerMonthBp` | 200 | monthly chance that a long-unemployed adult starts working on their own account (scaled by the family's entrepreneurship). US data: about 2% a month. 0 turns it off |
+
+**Families**
+
+| Field | Default | Meaning |
+|---|---|---|
+| `familySizeMilli` | 2600 | average family size used when generating families from strata (thousandths) |
+| `spendSurplusBp` | 8500 | share of income above the cost of needs that a family spends (the rest is saved) |
+| `wealthAdjustPerMonthBp` | 1500 | share of wealth above (or below) its target a family spends down (or saves up) per month |
+| `cashBufferDays` | 20 | days of spending a family keeps as cash; the rest goes to the bank |
+| `movingCostPerKm` | 40 | cost of moving a family, per km |
+
+**Firms, equipment and technology**
+
+| Field | Default | Meaning |
+|---|---|---|
+| `firmReserveDays` | 30 | days of costs a firm keeps before it pays its owners |
+| `dividendDays` | 30 | days between payouts to owners |
+| `startupMonths` | 4 | months of costs a founder sets aside as working capital |
+| `startupMaxWorkers` | 30 | most workers a new firm hires at once; it grows after that by hiring. Real start-ups average about six employees |
+| `commodityStorageDays` | 15 | days of full output a mine or well (a resource recipe whose good keeps) can store before it cuts production |
+| `capitalGood` | null | good used as equipment (tools, say); leave out to switch equipment off |
+| `capitalPerWorker` | 1 | units of equipment for a fully equipped worker |
+| `capitalBoostBp` | 5000 | extra output with full equipment |
+| `depreciationPerYearBp` | 1500 | equipment worn out in a year |
+| `startingEquipmentBp` | 7000 | share of full equipment firms start with |
+| `productivityGrowthPerYearBp` | 0 | steady growth of all output, on top of anything `knowledge` adds |
+
+**Banks and public money**
+
+| Field | Default | Meaning |
+|---|---|---|
 | `loanSpreadBp` | 300 | loan rate above the policy rate |
-| `loanTermDays` | 360 | loans repay in equal parts over this many days |
-| `loanGraceDays` | 30 | days in arrears before the bank forces bankruptcy |
-| `bankReserveRatioBp` | 2000 | share of deposits a bank keeps in cash |
-| `loanCoverBp` | 15000 | daily profit must cover loan payments this many times (more when rates are high) |
+| `loanTermDays` | 720 | loans are repaid in equal parts over this many days |
+| `loanGraceDays` | 45 | days in arrears before the bank calls a loan in |
+| `bankReserveRatioBp` | 1000 | share of deposits a bank keeps in cash |
+| `lossGivenDefaultBp` | 6000 | share of a defaulted loan the bank expects to lose |
+| `riskPremiumBp` | 3000 | extra yearly interest per unit of estimated default probability |
+| `publicBorrowing` | true | when a town in a slump (see BorrowAboveUnemploymentBp) falls below about four months of spending, it borrows the shortfall from the bank's spare reserves (and repays in good times), as real governments do in a slump. Off: spending must be cut instead |
+| `borrowAboveUnemploymentBp` | 800 | a town borrows only while its unemployment is above this: deficits in slumps, not in booms |
+| `automaticRate` | false | central bank sets the policy rate from inflation and unemployment |
+| `inflationTargetBp` | 200 | inflation the automatic rate aims for |
+| `neutralRateBp` | 400 | policy rate when inflation is on target |
+| `moneyGrowthPerYearBp` | 0 | with AutomaticRate on it also leans against inflation: more when prices rise slower than the target, less (down to none) when faster |
 
-**Transport, construction, commodities and pay (v0.4 RLife).**
+**Population**
 
 | Field | Default | Meaning |
 |---|---|---|
-| `transportFuel` | null | good that lorries and ships burn by the km (oil, diesel). Leave out and transport needs no fuel. Carriers fill up before loading, keep a reserve for the way home, and stay put when none is for sale |
-| `transportFuelPer100UnitKmMilli` | 20 | thousandths of a fuel unit burnt per 100 units of cargo per km (an empty vehicle burns a quarter of a full one) |
-| `shipCapacity` | 0 | size of a ship a port starts when sea freight pays; 0 = ports start no ships |
-| `shipSpeedKmPerDay` | 450 | speed of a started ship |
-| `shipFuelUseBp` | 1500 | a ship's fuel use per unit-km against a lorry's (10000 = the same) |
-| `commodityStorageDays` | 15 | a mine or well (a recipe with a `resource`, no inputs and a good that keeps) runs at capacity and keeps every built well manned until it holds this many days of full output; 0 = it produces to orders like any firm |
-| `wageIndexationBp` | 5000 | share of local inflation a firm that is not losing money adds to pay each year (halved when unemployment is over 10%) |
-| `pairingPerYearBp` / `separationPerYearBp` | 1500 / 300 | share of single adults who find a partner, and of couples who part, in a year |
-| `sellerPreferenceBp` | 2500 | how much dearer a seller can seem to a family for being out of its way or not to its taste; each family and seller draws its own between 0 and this. 0 = every family buys from the cheapest seller it knows |
+| `lifeExpectancyYears` | 72 | average length of a life |
+| `infantMortalityBp` | 200 | share of newborns who die in their first year |
+| `fertilityX100` | 250 | children per woman over a lifetime when needs are met (x100: 250 = 2.5) |
+| `adultAge` | 18 | age at which people may work and vote |
+| `retirementAge` | 65 | age at which people stop work |
+| `schoolStartAge` | 6 | age at which school starts |
+| `schoolEndAge` | 16 | age at which school ends |
+| `educationSkillPerYearBp` | 300 | skill gained in a year at school |
+| `pairingPerYearBp` | 1500 | single adults under 60 who move in with a partner in a year |
+| `separationPerYearBp` | 300 | couples who part in a year, married or not (0: never) |
+| `leaveHomePerYearBp` | 2500 | grown children who leave home in a year |
+| `famineMortalityPerYearBp` | 10000 | extra yearly deaths when nothing people need can be had (scales with what is missing) |
+
+**Weather**
+
+| Field | Default | Meaning |
+|---|---|---|
+| `weatherPersistenceBp` | 9950 | share of today's good or bad weather still there tomorrow (9950: a spell fades over some seven months) |
+| `weatherVolatilityBp` | 1000 | most the weather changes in a day. With the defaults a crop with yieldVarianceBp 2500 varies by about a tenth from year to year, as real national cereal yields do |
+
+### settings.randomEvents
+
+Yearly chances in bp. Events are drawn from the world's seed, so a run can be repeated.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `enabled` | true | random events on or off |
+| `droughtPerYearBp` | 1200 | a drought cuts harvests |
+| `firePerYearBp` | 2500 | a fire destroys a firm's stock and equipment |
+| `epidemicPerYearBp` | 400 | an epidemic |
+| `discoveryPerYearBp` | 300 | a new deposit for a mine or well, or a better way to make something |
+| `floodPerYearBp` | 600 | a flood closes a road and damages fields |
+
+### settings.traits
+
+Every family and firm draws its own value: `{ "mean": 400, "spreadBp": 8000 }` spreads values up to 80% either side of 400, most of them near the middle.
+
+| Trait | Mean | Meaning |
+|---|---|---|
+| `patienceMonths` | 2 | months of spending a family likes to have saved |
+| `riskAversionBp` | 6000 | how much of its wealth it keeps out of ventures, and how much more than bank interest it wants from one |
+| `priceSearchBp` | 400 | daily chance of looking round for a cheaper seller |
+| `mobilityBp` | 10000 | readiness to move to another town (10000 = normal) |
+| `adaptationBp` | 800 | how fast expectations follow what happens, a day |
+| `entrepreneurshipBp` | 60 | monthly chance of looking for a business to start |
+| `reservationDecayBp` | 300 | how far a jobless person lowers the pay they ask, a week |
+| `jobSearchBp` | 500 | weekly chance that someone in work looks for a better job |
+| `inventoryDays` | 6 | days of sales a firm likes to have in stock |
+| `markupFloorBp` | 500 | least a firm likes to add to its unit cost |
+| `markupCeilingBp` | 8000 | most a firm adds to its normal unit cost, however short supply is |
 
 ### settings.war
 
@@ -206,7 +335,7 @@ A family with a mortgage does not emigrate (refugees leave the home to the bank)
 | `bankAbroadBp` | 2000 | most of a bank's assets it will hold in foreign money when that looks cheap or pays better interest |
 | `returnPerYearBp` | 2000 | how fast banks expect a currency to return to where prices at home and abroad match, a year |
 | `swingReturnBp` | 20000 | how fast they expect a short swing away from the last months' rate to pass, a year (20000: within half a year) |
-| `reservesBp` | 3000 | foreign money a central bank with a fixed rate starts with, as a share of what the exchange market holds |
+| `reservesBp` | 10000 | foreign money a central bank with a fixed rate starts with, as a share of what the exchange market holds (10000 with the default market: a fifth of the nation's money, the usual yardstick for safe reserves) |
 | `pegBandBp` | 100 | how far a fixed rate may stray before the central bank steps in |
 | `newsMovePct` | 10 | change in a currency's value over a year, in percent, that makes the news |
 
@@ -297,8 +426,8 @@ Each party in `parties`:
 |---|---|
 | `id` | unique id, used everywhere else |
 | `name` | display name (defaults to id) |
-| `basePrice` | starting reference price per unit; must be positive |
-| `spoilPerDayBp` | share of every stock of this good (tills, firms, cargo) that rots per day; 0 = keeps |
+| `basePrice` | opening price per unit; must be positive. After that, sellers set their own prices |
+| `spoilPerDayBp` | share of every stock of this good (firms, shops, pantries, cargo) that rots per day; 0 = keeps |
 
 ## recipes[]
 
@@ -310,7 +439,8 @@ Each party in `parties`:
 | `minutes` | worker-minutes per batch |
 | `seasonalityBp` | output swing over a 360-day year (0 = none). At `peakDay` output is ×(1 + swing), half a year later ×(1 − swing) |
 | `peakDay` | day of year of peak output |
-| `yieldVarianceBp` | seeded random daily yield noise, ± this much |
+| `yieldVarianceBp` | how far the weather moves output, at its best and worst (farms and fishing high, workshops 0) |
+| `resource` | optional `{ "capacity", "regrowPerDayBp" }`: a deposit in each town that has this recipe, in units; it runs out unless it regrows |
 | `buildDays` | days a newly founded firm of this recipe spends being built (wells, mines, plants) before it produces. It hires its crew and pays them meanwhile, and owners count the wait in the start-up cost. Opening firms are already built |
 
 ## needs[] and wants[]
@@ -320,9 +450,9 @@ Each party in `parties`:
 | `needs[].good` | an essential good |
 | `needs[].perHeadMilli` | thousandths of a unit per resident per day (1000 = 1 unit) |
 | `wants[].good` | a discretionary good |
-| `needs[].substitutes` | optional `[{ "good", "unitsMilli" }]`: other goods that can fill the need, with thousandths of a unit per unit of need. Households switch when a substitute is at least 10% cheaper per unit of need, or when the need good runs out |
-| `wants[].weight` | relative share of the goods part of the envelope |
-| `wants[].luxuryBp` | Engel tilt: positive = a richer-than-average stratum spends more of its envelope on it, negative = a staple of the poor |
+| `needs[].substitutes` | optional `[{ "good", "unitsMilli" }]`: other goods that can fill the need, with thousandths of a unit per unit of need. Families switch when a substitute is at least 10% cheaper per unit of need, or when the need good runs out |
+| `wants[].weight` | relative share of what is spent beyond needs |
+| `wants[].luxuryBp` | Engel tilt: positive = richer families spend more of it on this, negative = a staple of the poor |
 
 Needs and wants are **layered**: a stratum uses its own `needs`/`wants` if given, else its town's, else its nation's, else the world's. A list replaces the one above it (it is not merged), so repeat the goods you want to keep.
 
@@ -334,8 +464,8 @@ Needs and wants are **layered**: a stratum uses its own `needs`/`wants` if given
 | `name` | display name |
 | `treasury` | opening cash |
 | `taxShareBp` | share of every town tax receipt sent to the nation |
-| `reserve` | cash kept; the rest is granted to towns per head each review |
-| `tariffBp` | duty on goods a trader bought in another nation and sells here, paid to the selling town's treasury (0..50000) |
+| `reserve` | cash kept; the rest is granted to towns per head |
+| `tariffBp` | duty on goods a trader bought in another nation and sells here, paid to this nation's treasury (0..50000) |
 | `openBorders` | true: people may migrate in and out (both sides must be open) |
 | `needs`, `wants` | defaults for every town in this nation |
 | `bank` | optional `{ "name", "cash", "policyRateBp", "owner" }`: the nation's bank. It takes household deposits, lends to firms at the policy rate plus `loanSpreadBp`, pays savers interest and its profit to `owner` (`"town:stratum"`, default the nation treasury) |
@@ -355,13 +485,18 @@ You rarely need to write a town by hand: the Studio's **Nations & towns** dropdo
 | `id`, `name` | identity |
 | `nation` | id of the nation this town belongs to |
 | `wage` | opening wage per worked hour |
-| `minWage` | wage floor (default: a third of `wage`) |
+| `minWage` | wage floor, per hour (0: none) |
 | `incomeTaxBp` | withheld from every wage |
 | `salesTaxBp` | added to every retail sale |
 | `treasury` | opening treasury cash |
 | `publicMinutesPerHead` | public-service minutes the town hires per resident per day |
+| `unemploymentBenefit`, `pension` | paid per person per day |
+| `familySupport` | tops up a family that has run out of money to this much a head per day |
+| `schoolFee` | cost of a child's school per day |
+| `indexBenefits` | benefit, pension and support rise with local prices (default true) |
+| `x`, `y` | where the town is on the live map (any units; without them the map is laid out from the road distances) |
 | `needs`, `wants` | override the nation's or world's lists for this town |
-| `market` | the town's merchant till, see below |
+| `market` | the town's opening shop, see below |
 | `households` | at least one stratum, see below |
 | `firms` | producers, see below |
 | `canBuild` | extra recipe ids entrepreneurs may open firms for here (recipes of existing firms are always allowed) |
@@ -370,9 +505,9 @@ You rarely need to write a town by hand: the Studio's **Nations & towns** dropdo
 
 | Field | Meaning |
 |---|---|
-| `cash` | opening till cash |
-| `owner` | `"town"` or a household id in this town; receives the till's surplus |
-| `stock` | `{ "good": units }` opening stock; also the opening target |
+| `cash` | opening cash |
+| `owner` | `"town"` or a household id in this town; receives the profit |
+| `stock` | `{ "good": units }` opening stock |
 | `prices` | `{ "good": price }` opening going prices (default: the base price). Set them to start a world with the price gaps trade has already settled into, such as dearer oil far from the wells |
 
 ### towns[].households[] (strata)
@@ -382,11 +517,13 @@ You rarely need to write a town by hand: the Studio's **Nations & towns** dropdo
 | `id`, `name` | identity (`id` unique in the town; `"town"` is reserved) |
 | `population` | residents |
 | `workforce` | residents who can work (≤ population) |
-| `cash` | opening wallet |
-| `tasteBp` | appetite for services and luxuries (10000 = normal) |
+| `cash` | opening savings, shared out between the families |
+| `cashSpreadBp` | how unequally (default 5000) |
+| `skillBp`, `skillSpreadBp` | average skill (10000 = normal) and how far people differ (default 3000) |
+| `tasteBp` | appetite for spending beyond needs (10000 = normal) |
 | `needs`, `wants` | override the lists for this stratum only (e.g. status goods for the rich) |
 
-List strata **poorest first**: social mobility moves people between neighbouring entries. Wages are split across strata in proportion to workforce; profits go to whichever stratum owns the business. When population changes, workforce keeps its opening share of the stratum.
+A stratum is a template: the engine makes individual people and families from it, and from day 1 each lives its own life. List strata **poorest first**.
 
 ### towns[].firms[]
 
@@ -394,7 +531,8 @@ List strata **poorest first**: social mobility moves people between neighbouring
 |---|---|
 | `id`, `name` | identity (`id` unique across the world) |
 | `recipe` | recipe id |
-| `maxWorkers` | capacity, in workers |
+| `workers` | opening staff |
+| `count` | how many separate firms to make from this entry (default 1); each gets its own `workers` and `cash` |
 | `cash` | opening cash |
 | `owner` | `"town"` or a household id in this town |
 
@@ -412,7 +550,8 @@ List strata **poorest first**: social mobility moves people between neighbouring
 |---|---|
 | `id`, `name` | identity |
 | `home` | starting town |
-| `cash` | opening cash (kept as working capital; profit above it goes to the owner weekly) |
+| `cash` | opening cash |
+| `count` | how many carriers to make from this entry (default 1) |
 | `capacity` | max units per trip |
 | `speedKmPerDay` | travel speed |
 | `sea` | true for a ship (needs a sea lane from its home port) |
@@ -429,8 +568,14 @@ Applied at the start of `day`. Also usable in a separate scenario file (`{ "name
 | `tax` | `town`, `incomeTaxBp` and/or `salesTaxBp` | change tax rates from now on |
 | `stimulus` | `amount`, optional `town` | issue `amount` of new money per resident (logged; total money rises) |
 | `closeRoute` | `from`, `to`, `days` | traders cannot use the route |
-| `minWage` | `town`, `amount` | new wage floor; the wage is raised to it if lower |
-| `wage` | `town`, `amount` | set the wage now |
+| `minWage` | `amount`, optional `town`/`nation` | new wage floor; lower offers are raised to it |
+| `wage` | `amount`, optional `town`/`nation` | same as `minWage` |
+| `benefit`, `pension` | `amount`, optional `town`/`nation` | unemployment benefit or pension, per person per day |
+| `priceCap`, `priceFloor` | `good`, `amount`, optional `town`/`nation` | most or least the good may cost; `0` lifts it |
+| `ration` | `good`, `amount`, optional `town`/`nation` | most each person may buy a day, in thousandths of a unit; `0` lifts it |
+| `embargo` | `from`, `to`, `days` | stops all trade between two nations |
+| `discovery` | `recipe`, `amount`, optional `town`/`nation` | adds units to a deposit |
+| `randomEvents` | `amount` | `0` switches random world events off, `1` on |
 | `publicService` | `town`, `amount` | public-service minutes per resident per day |
 | `population` | `town`, `bp` | multiply every stratum's population by `bp`/10000 (plague, famine, baby boom); wallets stay with the survivors |
 | `tariff` | `nation`, `bp` | set the nation's tariff |
@@ -458,3 +603,26 @@ Applied at the start of `day`. Also usable in a separate scenario file (`{ "name
 | `default` | `nation`, `bp` | the nation writes off `bp` of its debts and bonds |
 
 Every event may have a `label`, shown as a marker on the report's charts. Applied events also appear in the news feed.
+
+## goals[]
+
+Something to aim for, in a world or a scenario. The live Studio shows how each one is going.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `label` | made from the rest | what the player reads |
+| `kind` | "keep" | `keep`: stay inside the limits until the last day. `reach`: get inside them before the last day and stay there for `days` days |
+| `measure` | **required** | one of the measures below |
+| `nation`, `town` | the world | where it is measured |
+| `min`, `max` | none | the limits; give one or both |
+| `from`, `until` | 1, 360 | first and last day that count |
+| `days` | 30 | `reach`: days in a row inside the limits needed to win. `keep`: days in a row outside them that are forgiven |
+
+**Measures:** `population`, `unemployment`, `inflation`, `cpi`, `wage`, `unmet`, `wealthPerHead`, `outputPerHead`, `firms`, `treasury`, `publicDebt`, `soldiers`; with housing `rent`, `homePrice`, `owners`, `homeless`, `emptyHomes`, `householdDebt`; with knowledge `knowHow`, `graduates`, `schools`; with partners `businessOwners`, `sharedJobs`; with currencies `exchangeRate`; with politics `approval`.
+
+```json
+"goals": [
+  { "label": "Keep unemployment under 8%", "measure": "unemployment", "max": 8, "until": 720 },
+  { "label": "Bring inflation back to 3%", "kind": "reach", "measure": "inflation", "max": 3, "until": 1080, "days": 60 }
+]
+```

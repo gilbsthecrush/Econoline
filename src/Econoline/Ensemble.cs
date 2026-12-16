@@ -25,7 +25,7 @@ namespace Econoline
         public sealed class Area
         {
             public string Id, Name;
-            /// <summary>Ranges by measure name (see <see cref="Report.Measures"/>).</summary>
+            /// <summary>Ranges by measure name: <see cref="Report.Measures"/>, then those of the parts that are switched on (<see cref="World.Measures"/>).</summary>
             public Dictionary<string, Range> Ranges = new Dictionary<string, Range>();
         }
 
@@ -46,7 +46,7 @@ namespace Econoline
             var e = new Ensemble { Runs = runs, FirstSeed = seed ?? def.Seed, Days = days };
             string json = WorldJson.Serialize(def); // every run gets its own copy
             int cores = Environment.ProcessorCount, atOnce = Math.Min(runs, cores);
-            int measures = Report.Measures.Length;
+            int fixedOnes = Report.Measures.Length;
             var got = new double[runs][][][]; // run, area, measure, day
             var failed = new Exception[runs];
             Parallel.For(0, runs, new ParallelOptions { MaxDegreeOfParallelism = atOnce }, (r, loop) =>
@@ -56,15 +56,16 @@ namespace Econoline
                     var w = World.FromDefinition(WorldJson.Parse(json), unchecked(e.FirstSeed + (ulong)r));
                     w.Parallelism = Math.Max(1, cores / atOnce); w.KeepHistory = r == 0;
                     var ids = new List<string> { null }; ids.AddRange(w.Nations.Select(n => n.Id));
+                    int extra = Extras(w).Count, measures = fixedOnes + extra;
                     var mine = ids.Select(_ => Enumerable.Range(0, measures).Select(__ => new double[days]).ToArray()).ToArray();
                     var prices = w.Goods.ToDictionary(g => g.Id, g => g.BasePrice);
                     for (int d = 0; d < days; d++)
                     {
                         w.StepDay();
                         var s = r == 0 ? w.History[w.History.Count - 1] : w.Snapshot(w.LastConservationError);
-                        for (int a = 0; a < ids.Count; a++) { var v = Report.Measure(s, ids[a], prices, w.Definition.Currency.MinorPerMajor); for (int m = 0; m < measures; m++) mine[a][m][d] = v[m]; }
+                        for (int a = 0; a < ids.Count; a++) { var v = Report.Measure(s, ids[a], prices, w.Definition.Currency.MinorPerMajor); for (int m = 0; m < fixedOnes; m++) mine[a][m][d] = v[m]; for (int m = 0; m < extra; m++) mine[a][fixedOnes + m][d] = s.Modules[a][m]; }
                     }
-                    foreach (var area in mine) for (int m = 0; m < measures; m++) Report.Finish(m, area[m]);
+                    foreach (var area in mine) for (int m = 0; m < fixedOnes; m++) Report.Finish(m, area[m]);
                     got[r] = mine; if (r == 0) e.First = w;
                 }
                 catch (Exception x) { failed[r] = x; loop.Stop(); }
@@ -73,9 +74,9 @@ namespace Econoline
 
             e.Areas.Add(new Area { Name = "Whole world" });
             foreach (var n in e.First.Nations) e.Areas.Add(new Area { Id = n.Id, Name = n.Name });
-            var sorted = new double[runs];
+            var sorted = new double[runs]; var names = Report.Measures.Concat(Extras(e.First).Select(x => x.Name)).ToArray();
             for (int a = 0; a < e.Areas.Count; a++)
-                for (int m = 0; m < measures; m++)
+                for (int m = 0; m < names.Length; m++)
                 {
                     var q = new Range { Low = new double[days], Middle = new double[days], High = new double[days], Final = got.Select(x => x[a][m][days - 1]).ToArray() };
                     for (int d = 0; d < days; d++)
@@ -84,10 +85,13 @@ namespace Econoline
                         Array.Sort(sorted);
                         q.Low[d] = Quantile(sorted, 0.1); q.Middle[d] = Quantile(sorted, 0.5); q.High[d] = Quantile(sorted, 0.9);
                     }
-                    e.Areas[a].Ranges[Report.Measures[m]] = q;
+                    e.Areas[a].Ranges[names[m]] = q;
                 }
             return e;
         }
+
+        /// <summary>Measures of the parts of the simulation that are on, in the order of <see cref="DaySnapshot.Modules"/>.</summary>
+        internal static List<MeasureInfo> Extras(World w) => w.Measures.Where(m => m.Module != null).ToList();
 
         /// <summary>The value a share <paramref name="q"/> of the sorted numbers lie below, with straight lines between neighbours.</summary>
         public static double Quantile(double[] sorted, double q)

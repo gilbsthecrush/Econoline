@@ -11,7 +11,7 @@ namespace Econoline.Tests
     {
         static World Riverland(Action<WorldDefinition> setup = null, ulong seed = 5)
         {
-            var d = WorldJson.Load(TestWorlds.RiverlandPath); d.Settings.Knowledge = new KnowledgeSettingsDefinition(); setup?.Invoke(d);
+            var d = TestWorlds.PlainRiverland(); d.Settings.Knowledge = new KnowledgeSettingsDefinition(); setup?.Invoke(d);
             var errors = WorldJson.Validate(d); Assert.True(errors.Count == 0, string.Join("\n", errors));
             return World.FromDefinition(d, seed);
         }

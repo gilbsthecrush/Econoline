@@ -1,0 +1,11 @@
+{
+  // Lesson: two answers to dear housing. Millbrook caps rents, Saltmouth builds homes to let. Watch rents, builders and empty homes over the years.
+  "name": "Rent cap or building",
+  "description": "From day 360 Millbrook lets no rent rise and Saltmouth builds 40 homes a year for three years. Needs the housing module.",
+  "events": [
+    { "day": 360,  "type": "rentCap",    "town": "millbrook", "amount": 0, "label": "Rent cap" },
+    { "day": 360,  "type": "buildHomes", "town": "saltmouth", "amount": 40, "label": "Town building" },
+    { "day": 720,  "type": "buildHomes", "town": "saltmouth", "amount": 40 },
+    { "day": 1080, "type": "buildHomes", "town": "saltmouth", "amount": 40 }
+  ]
+}

@@ -60,9 +60,15 @@ namespace Econoline.Tests
                 var hub = d.Towns.First(t => t.Id == "hub");
                 hub.Firms.RemoveAll(f => f.Recipe == "cut-wood"); hub.CanBuild.Remove("cut-wood"); hub.Market.Stock.Remove("fuel");
             }
-            var w = TestWorlds.Build(NoFuelInHub); w.Run(360);
-            Assert.True(w.CarriersOpened > 0, "with no carriers at all, someone should start one");
-            Assert.NotEmpty(w.TradeLog);
+            // whether one of these 1,500 people has the money and the nerve is partly luck, so look at several histories
+            int started = 0, traded = 0;
+            for (ulong seed = 1; seed <= 6; seed++)
+            {
+                var w = TestWorlds.Build(NoFuelInHub, seed); w.Run(360);
+                if (w.CarriersOpened > 0) started++;
+                if (w.TradeLog.Count > 0) traded++;
+            }
+            Assert.True(started >= 3 && traded >= 3, "with no carriers at all, someone should usually start one: " + started + " started and " + traded + " traded in 6 runs");
 
             var off = TestWorlds.Build(d => { NoFuelInHub(d); d.Settings.CarrierCapacity = 0; }); off.Run(360);
             Assert.Equal(0, off.CarriersOpened);

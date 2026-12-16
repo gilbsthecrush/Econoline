@@ -59,11 +59,15 @@
       var t = el('title', {}, band); t.textContent = 'War: ' + w.attacker + ' against ' + w.defender + ', day ' + w.start + (w.ongoing ? ' onwards' : '-' + w.end);
     });
     var seen = {}, row = 0;
-    (D.events || []).forEach(function (ev) {
+    // what the world file or a scenario planned is marked; chance events and what governments decide are in the table and the news
+    var marks = (D.events || []).filter(function (e) { return e.planned; });
+    marks.forEach(function (ev) {
       var i = days.indexOf(ev.day); if (i < 0 || seen[ev.day]) return; seen[ev.day] = 1;
       el('line', { x1: x(i), x2: x(i), y1: T, y2: H - B, stroke: 'var(--muted)', 'stroke-width': 1, 'stroke-dasharray': '3 3' }, svg);
-      var lab = D.events.filter(function (e) { return e.day === ev.day && e.label; }).map(function (e) { return e.label; }).join(' + ');
-      if (lab) { el('text', { x: x(i) + 3, y: T + 8 + (row % 3) * 11 }, svg).textContent = lab; row++; }
+      var lab = marks.filter(function (e) { return e.day === ev.day && e.label; }).map(function (e) { return e.label; });
+      if (!lab.length) return;
+      var late = x(i) > W * 0.6, tx = el('text', { x: x(i) + (late ? -3 : 3), y: T + 8 + (row % 3) * 11, 'text-anchor': late ? 'end' : 'start' }, svg); row++;
+      tx.textContent = lab.length > 2 ? lab[0] + ' and ' + (lab.length - 1) + ' more' : lab.join(' + '); el('title', {}, tx).textContent = lab.join(', ');
     });
     if (band) { // the range the runs fall in, drawn under the lines
       var up = band.high.map(function (v, i) { return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); }).join('');
@@ -185,7 +189,7 @@
         b.addEventListener('click', function () { rangeArea = a.id; var y = window.scrollY, at = sec.nextSibling; sec.remove(); root.insertBefore(rangeSection(D, root), at); window.scrollTo(0, y); });
       });
     }
-    var ms = MEASURES.concat([{ k: 'population', name: 'Population', unit: '', sub: 'Births, deaths and migration' }]), one = 'This run (seed ' + Rg.firstSeed + ')';
+    var ms = MEASURES.concat([{ k: 'population', name: 'Population', unit: '', sub: 'Births, deaths and migration' }], Rg.extras || []), one = 'This run (seed ' + Rg.firstSeed + ')';
     table(sec, ['Final day, ' + area.name, 'Typical (median)', '8 in 10 runs', 'Lowest', 'Highest', one], ms.map(function (m) {
       var q = area.measures[m.k], f = function (v) { return Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('en-US') : num(v, m.unit); };
       return [m.name, f(q.middle[last]), f(q.low[last]) + ' to ' + f(q.high[last]), f(Math.min.apply(null, q.final)), f(Math.max.apply(null, q.final)), f(q.first[last])];

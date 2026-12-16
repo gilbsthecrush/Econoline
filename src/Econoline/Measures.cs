@@ -39,7 +39,7 @@ namespace Econoline
             new MeasureInfo("schools", "Knowledge", "School staffing", "%", "Teachers against what the children need"),
             new MeasureInfo("businessOwners", "Ownership", "Families with a share in a business", "%", "Alone or with partners"),
             new MeasureInfo("sharedJobs", "Ownership", "Jobs in shared businesses", "%", "Working for a business that several families own"),
-            new MeasureInfo("exchangeRate", "Currencies", "Value of the currency", "", "Against the other currencies; 100 on day 0"),
+            new MeasureInfo("exchangeRate", "Currencies", "Value of the currency", "", "Against the other currencies, averaged over about a week; 100 on day 0"),
             new MeasureInfo("approval", "Politics", "Approval of the government", "%", "Share of adults"),
         };
         internal double approval;
@@ -139,7 +139,7 @@ namespace Econoline
             foreach (var f in t.families) x.wealth += f.Wealth;
             if (PartnersOn) { x.stakes = t.stakeBp / 100.0 * t.Population; x.sharedJobs = t.sharedJobsBp / 100.0 * t.Population; }
             if (KnowledgeOn) { x.knowHow = t.knowHowBp / 100.0 * t.Population; x.graduates = t.graduatesBp / 100.0 * t.Population; x.schools = t.schoolBp / 100.0 * t.Population; }
-            if (CurrenciesOn) x.exchange = ValuePpm(Ledger.Currencies[t.currency]) / 10000.0 * t.Population;
+            if (CurrenciesOn) x.exchange = Ledger.Currencies[t.currency].week / 10000.0 * t.Population;
             if (PoliticsOn) x.approval = (double)t.approvalBp * t.Population;
             if (HousingOn)
             {

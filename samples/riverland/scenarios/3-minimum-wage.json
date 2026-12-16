@@ -1,0 +1,10 @@
+{
+  // Lesson: the minimum wage debate. Millbrook sets a high floor, Saltmouth a moderate one, Greenfield and Ironhill none.
+  // Compare jobs, savings of the poor and local prices in the four towns.
+  "name": "Minimum wage",
+  "description": "From day 360: a minimum of 5.00 an hour in Millbrook (high) and 3.80 in Saltmouth (moderate).",
+  "events": [
+    { "day": 360, "type": "minWage", "town": "millbrook", "amount": 500, "label": "Minimum wage" },
+    { "day": 360, "type": "minWage", "town": "saltmouth", "amount": 380 }
+  ]
+}

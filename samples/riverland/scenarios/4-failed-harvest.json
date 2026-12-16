@@ -1,0 +1,7 @@
+{
+  // Lesson: a supply shock in something nobody can do without. Grain, then bread, gets dear; the poor go short first;
+  // carriers, stocks and (with politics on) the government decide how bad it gets.
+  "name": "Failed harvest",
+  "description": "Grain at 35% of normal for half a year from day 400.",
+  "events": [ { "day": 400, "type": "yield", "recipe": "grow-grain", "bp": 3500, "days": 180, "label": "Failed harvest" } ]
+}

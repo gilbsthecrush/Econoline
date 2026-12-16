@@ -1,0 +1,10 @@
+{
+  // Lesson: paying for the future. Free college and support for research cost the towns money now and workers while they study;
+  // the return comes years later, as skills and better ways of working. Run it for at least eight years.
+  "name": "Knowledge economy",
+  "description": "From day 180 college is free and the towns pay 40% of research. Needs the education and technology module.",
+  "events": [
+    { "day": 180, "type": "collegeFee",      "bp": 0,    "label": "Free college" },
+    { "day": 180, "type": "researchSupport", "bp": 4000, "label": "Research support" }
+  ]
+}

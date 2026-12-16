@@ -26,6 +26,22 @@ namespace Econoline.Tests
         }
 
         [Fact]
+        public void A_jump_of_many_days_gives_every_day_its_own_figures()
+        {
+            string Rows(params int[] jumps)
+            {
+                var live = new Cli.LiveSession(TestWorlds.TestvaleDef(), 5); var all = new System.Collections.Generic.List<string>();
+                foreach (int days in jumps)
+                {
+                    using var j = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(live.Handle("step", new Cli.LiveSession.Request { Days = days })));
+                    foreach (var r in j.RootElement.GetProperty("rows").EnumerateArray()) all.Add(r.GetRawText());
+                }
+                return string.Join("\n", all);
+            }
+            Assert.Equal(Rows(1, 1, 1, 1, 1, 1), Rows(6));
+        }
+
+        [Fact]
         public void Goals_and_followed_people_change_nothing_in_the_world()
         {
             var plain = TestWorlds.Build(); plain.Run(200);
@@ -70,11 +86,21 @@ namespace Econoline.Tests
         public void A_followed_persons_story_matches_their_life()
         {
             var w = TestWorlds.Build(); w.Run(5);
-            var p = w.People.First(x => x.Employer != null && x.AgeYears < 40 && x.Employer.Kind == FirmKind.Producer);
-            var life = w.Follow(p); var at = p.Employer;
-            Assert.Same(life, w.Follow(p));
-            for (int i = 0; i < 720 && p.Employer == at && p.Alive; i++) w.StepDay();
-            Assert.NotEmpty(life.Story); Assert.Equal(w.Day, life.Story.Last().Day);
+            // twenty people, because any one of them may well keep the same job for years
+            var picked = w.People.Where(x => x.Employer != null && x.AgeYears < 40 && x.Employer.Kind == FirmKind.Producer).Take(20).ToList();
+            var lives = picked.Select(p => (person: p, life: w.Follow(p), at: p.Employer)).ToList();
+            Assert.Same(lives[0].life, w.Follow(picked[0]));
+            int changed = 0;
+            for (int i = 0; i < 360; i++)
+            {
+                w.StepDay();
+                foreach (var x in lives.Where(x => x.person.Employer != x.at || !x.person.Alive).ToList())
+                {
+                    Assert.NotEmpty(x.life.Story); Assert.Equal(w.Day, x.life.Story.Last().Day);
+                    changed++; lives.Remove(x);
+                }
+            }
+            Assert.True(changed > 0, "in a year some of twenty people should change jobs");
         }
 
         [Fact]

@@ -1,4 +1,6 @@
-# Econoline design
+# The v0.3 engine (history)
+
+> This page describes the first engine, which v0.4 replaced. The current model is in [rlife-design.md](rlife-design.md).
 
 ## Principles
 

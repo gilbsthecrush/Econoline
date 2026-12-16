@@ -1,0 +1,10 @@
+{
+  // Lesson: interest rates and the credit cycle. While money is cheap, loans, mortgages and new businesses swell; then comes the squeeze:
+  // firms pay down debt instead of paying dividends, builders stop, and whoever borrowed too much goes under.
+  "name": "Easy money, then a squeeze",
+  "description": "The central bank cuts its rate to 0.5% on day 360 and raises it to 12% on day 1080.",
+  "events": [
+    { "day": 360,  "type": "interestRate", "nation": "riverland", "bp": 50,   "label": "Rate cut" },
+    { "day": 1080, "type": "interestRate", "nation": "riverland", "bp": 1200, "label": "Rate rise" }
+  ]
+}

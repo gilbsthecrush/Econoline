@@ -1,0 +1,10 @@
+{
+  // Lesson: technology. The same people make far more: prices fall and pay buys more, while some jobs go
+  // until new businesses take those people on.
+  "name": "Industrial revolution",
+  "description": "Weaving output doubles on day 360; all production gains a quarter on day 720.",
+  "events": [
+    { "day": 360, "type": "productivity", "recipe": "weave", "bp": 20000, "label": "Power loom" },
+    { "day": 720, "type": "productivity", "bp": 12500, "label": "Steam engine" }
+  ]
+}

@@ -29,7 +29,7 @@ namespace Econoline
         internal readonly long[] valueByMonth = new long[12];
         internal int lastNews = -999;
         /// <summary>What it has been worth lately (about the last three months).</summary>
-        internal long usual = 1000000;
+        internal long usual = 1000000, week = 1000000;
         public override string ToString() => Name;
     }
 
@@ -151,7 +151,7 @@ namespace Econoline
         /// <summary>After the day's trade: central banks defend the rates they have fixed, and once a month the papers look at the others.</summary>
         void ExchangeDay()
         {
-            foreach (var c in Ledger.Currencies) c.usual += (ValuePpm(c) - c.usual) / 90;
+            foreach (var c in Ledger.Currencies) { c.usual += (ValuePpm(c) - c.usual) / 90; c.week += (ValuePpm(c) - c.week) / 7; }
             foreach (var b in banks) Invest(b);
             foreach (var c in Ledger.Currencies) if (c.PegTo != null) Defend(c);
             foreach (var b in banks) { b.foreignValue = 0; foreach (var a in b.abroad) if (a != null) b.foreignValue += Ledger.Convert(a.Balance, a.Currency, b.Cash.Currency); }

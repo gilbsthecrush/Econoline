@@ -1,0 +1,9 @@
+{
+  // Lesson: a sudden loss of people. Hands become scarce and wages rise, homes stand empty and rents fall, and the survivors inherit.
+  "name": "Plague",
+  "description": "A quarter of Millbrook and a fifth of Ironhill die on day 360.",
+  "events": [
+    { "day": 360, "type": "population", "town": "millbrook", "bp": 7500, "label": "Plague" },
+    { "day": 360, "type": "population", "town": "ironhill",  "bp": 8000 }
+  ]
+}

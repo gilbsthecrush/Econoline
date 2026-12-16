@@ -1,0 +1,11 @@
+{
+  // Lesson: what happens when a government prints money and hands it out? Families spend more before businesses can make more,
+  // so prices climb. Compare prices and output with an undisturbed run.
+  "name": "Money printing",
+  "description": "Three handouts of new money, 300 per person, a month apart from day 360.",
+  "events": [
+    { "day": 360, "type": "stimulus", "amount": 30000, "label": "Handout 1" },
+    { "day": 390, "type": "stimulus", "amount": 30000, "label": "Handout 2" },
+    { "day": 420, "type": "stimulus", "amount": 30000, "label": "Handout 3" }
+  ]
+}

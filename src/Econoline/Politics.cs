@@ -222,12 +222,17 @@ namespace Econoline
         /// <summary>One decision a month at most: the purse first, then whatever worries voters most, weighed by what the party stands for.</summary>
         void Govern(Nation n)
         {
-            var g = n.Government; long purse = 0, spend = 0; foreach (var t in n.towns) { purse += t.Treasury.Balance; spend += t.spendEma; }
+            // the budget is drawn up on what the services promised cost, not on what is paid out while posts stand empty for want of money
+            var g = n.Government; long purse = 0, spend = 1, income = 0; foreach (var t in n.towns) { purse += t.Treasury.Balance; spend += Promised(t); income += t.taxEma; }
+            if (n.capped >= 0 && LiftCap(n)) return;
             if (Answer(n)) return;
-            long months = (purse - n.PublicDebt) / Math.Max(1, spend * 30);
+            // months of spending that would be left a year from now if nothing changed: a full purse is no reason to give money away when it is draining
+            long months = (purse - n.PublicDebt + Math.Min(0, income - spend) * 360) / (spend * 30);
             // states borrow through lean times; they tighten when the debt has grown too large for the party's taste, or the money has run out
-            long owed = n.PublicDebt / Math.Max(1, spend * 30);
-            if (Day >= 180 && (owed >= (g.Spends ? 24 : 12) || purse * 3 < spend * 30) && Balance(n, g, owed >= 12 ? "the state owes " + owed + " months of spending" : "the towns have hardly any money left")) return;
+            long jobless = 0, force = 0; foreach (var t in n.towns) { jobless += (long)t.UnemploymentBp * t.Population; force += t.Population; }
+            bool slump = jobless > (long)S.BorrowAboveUnemploymentBp * force;
+            long owed = n.PublicDebt / (spend * 30); bool broke = purse * 3 < spend * 30, draining = income * 10 < spend * 9 && purse < spend * 90 && !slump; // a deficit in a slump is what the borrowing is for
+            if (Day >= 180 && (owed >= (g.Spends ? 24 : 12) || broke || draining) && Balance(n, g, owed >= 12 ? "the state owes " + owed + " months of spending" : broke ? "the towns have hardly any money left" : "taxes cover only " + Near(income * 10000 / spend) + " of what the towns spend")) return;
 
             // an unpopular government, or one that faces the voters soon, listens to worries that are not its own
             int listens = 1 + (n.nextElection - Day < 360 ? 2 : 0) + (n.ApprovalBp < 3500 ? 2 : 0);
@@ -257,11 +262,15 @@ namespace Econoline
             }
         }
 
+        /// <summary>What a town's services and payments cost a day with every post filled, after the tax its own staff pay back.</summary>
+        long Promised(Town t) => (long)t.PublicMinutesPerHead * t.Population / Math.Max(1, S.WorkMinutesPerDay) * DailyWage(Math.Max(1, t.Public.WageOffer)) * (10000 - t.IncomeTaxBp) / 10000 + t.benefitsEma;
+
         bool Tackle(Nation n, Party g, Issue issue, long months, string why)
         {
             // it spends from its purse, or borrows if its debt is small and the bank has money to lend
-            long month = 1; foreach (var t in n.towns) month += t.spendEma * 30;
-            bool canSpend = months >= 2 || n.Bank != null && n.PublicDebt < month * 6 && n.Bank.Cash.Balance - n.Bank.Deposits * S.BankReserveRatioBp / 10000 > month; var first = n.towns[0];
+            long month = 1, income = 0; foreach (var t in n.towns) { month += Promised(t) * 30; income += t.taxEma * 30; }
+            // (governments commonly borrow up to about a tenth of what they spend, a deficit of some 3% of output)
+            bool canSpend = months >= 2 || n.Bank != null && income * 10 >= month * 9 && n.PublicDebt < month * 6 && n.Bank.Cash.Balance - n.Bank.Deposits * S.BankReserveRatioBp / 10000 > month; var first = n.towns[0];
             switch (issue)
             {
                 case Issue.Jobs:
@@ -286,6 +295,15 @@ namespace Econoline
                 case Issue.Peace: return SeekPeace(n, why);
             }
             return false;
+        }
+
+        /// <summary>A capped good that has gone from the shops: the government backs down within weeks, as governments do when the queues form.</summary>
+        bool LiftCap(Nation n)
+        {
+            int g = n.capped; long missing = 0, sold = 0; foreach (var t in n.towns) { missing += t.unmetEmaMilli[g]; sold += t.salesEmaMilli[g]; }
+            if (missing * 5 < sold + missing) return false; // a fifth of what people want to buy cannot be had
+            n.decided.Remove("priceCap"); n.capped = -1;
+            return Order(n, new EventDefinition { Type = "priceCap", Nation = n.Id, Good = goods[g].Id, Amount = 0 }, Near(missing * 10000 / (sold + missing)) + " of the " + Low(goods[g]) + " people want cannot be had at the capped price");
         }
 
         /// <summary>Freezes the price of the everyday good that has gone up most. Popular, and if it bites, sellers make less of it.</summary>

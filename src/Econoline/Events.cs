@@ -32,8 +32,8 @@ namespace Econoline
             commonWeather = (int)Clamp((long)commonWeather * keep / 10000 + (long)vol * (rng.Bp() + rng.Bp() - 9999) / 10000, -10000, 10000);
             foreach (var t in towns)
             {
-                long own = (long)t.WeatherBp * keep / 10000 + (long)vol * (rng.Bp() + rng.Bp() - 9999) / 10000;
-                t.WeatherBp = (int)Clamp((own + commonWeather) / 2 + own / 2, -10000, 10000);
+                t.localWeather = (int)Clamp((long)t.localWeather * keep / 10000 + (long)vol * (rng.Bp() + rng.Bp() - 9999) / 10000, -10000, 10000);
+                t.WeatherBp = (int)Clamp((t.localWeather + commonWeather) * 707L / 1000, -10000, 10000); // half of what makes a season good or bad is shared by the whole region
                 foreach (var r in recipes.Values)
                     if (r.Resource != null && r.Resource.Capacity > 0 && r.Resource.RegrowPerDayBp > 0)
                         t.resource[r.Id] = Math.Min(r.Resource.Capacity, t.resource[r.Id] + (r.Resource.Capacity - t.resource[r.Id]) * r.Resource.RegrowPerDayBp / 10000 + 1);

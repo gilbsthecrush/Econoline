@@ -258,11 +258,13 @@ namespace Econoline
         /// What buying from a seller costs a family, trouble included: the price, plus how far out of its way the shop is and how little it
         /// likes the place. Each family sees each seller differently, so a seller a coin cheaper does not win the whole town.
         /// </summary>
-        long Trouble(Family f, Firm s, int g)
+        long Trouble(Family f, Firm s, int g) => Trouble(f.Number, s, g, S.SellerPreferenceBp);
+
+        long Trouble(int buyer, Firm s, int g, int pickyBp)
         {
-            if (S.SellerPreferenceBp <= 0) return s.Price[g];
-            uint h = (uint)(f.Number * 73856093) ^ (uint)(s.slot * 19349663); h = (h ^ (h >> 15)) * 2246822519u; h ^= h >> 13;
-            return s.Price[g] * 64 * (10000 + h % (uint)S.SellerPreferenceBp) / 10000;
+            if (pickyBp <= 0) return s.Price[g];
+            uint h = (uint)(buyer * 73856093) ^ (uint)(s.slot * 19349663); h = (h ^ (h >> 15)) * 2246822519u; h ^= h >> 13;
+            return s.Price[g] * 64 * (10000 + h % (uint)pickyBp) / 10000;
         }
 
         long KnownPrice(Family f, int g)
@@ -655,7 +657,7 @@ namespace Econoline
 
         void StartDay(Town t)
         {
-            t.spendEma = Ema(t.spendEma, t.publicPayToday + t.benefitsToday, 300);
+            t.spendEma = Ema(t.spendEma, t.publicPayToday + t.benefitsToday, 300); t.taxEma = Ema(t.taxEma, t.taxToday, 300); t.benefitsEma = Ema(t.benefitsEma, t.benefitsToday, 300);
             t.needMonth += t.needToday; t.unmetMonth += t.unmetNeedToday;
             t.taxToday = 0; t.publicPayToday = 0; t.benefitsToday = 0; t.birthsToday = 0; t.deathsToday = 0; t.hungerDeathsToday = 0; t.needToday = 0; t.unmetNeedToday = 0;
             Array.Clear(t.unmetToday, 0, t.unmetToday.Length); Array.Clear(t.salesUnits, 0, t.salesUnits.Length); Array.Clear(t.salesValue, 0, t.salesValue.Length);
@@ -682,7 +684,11 @@ namespace Econoline
                 }
             t.Population = pop; t.Workforce = wf; t.Employed = Math.Min(emp, wf);
             long wsum = 0, wn = 0; int vac = 0;
-            foreach (var f in t.firms) { wsum += f.WageOffer * Math.Max(1, f.workers.Count); wn += Math.Max(1, f.workers.Count); vac += f.Vacancies; }
+            foreach (var f in t.firms)
+            {
+                vac += f.Vacancies; if (f.OwnAccount) continue; // lives on the profit, so its "wage" says nothing about pay
+                wsum += f.WageOffer * Math.Max(1, f.workers.Count); wn += Math.Max(1, f.workers.Count);
+            }
             vac += t.Public.Vacancies;
             if (wn > 0) t.Wage = wsum / wn;
             t.OpenVacancies = vac;

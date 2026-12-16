@@ -94,8 +94,8 @@ namespace Econoline.Cli
         {
             day = world.Day,
             world = Values(world.TallyOf()),
-            nations = world.Nations.Select(n => Values(world.TallyOf(n))),
-            towns = world.Towns.Select(t => Values(world.TallyOf(t))),
+            nations = world.Nations.Select(n => Values(world.TallyOf(n))).ToArray(), // worked out now: a later day must not change this row
+            towns = world.Towns.Select(t => Values(world.TallyOf(t))).ToArray(),
         };
 
         object State(List<object> rows)

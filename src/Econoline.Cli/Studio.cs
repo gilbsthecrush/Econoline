@@ -27,7 +27,7 @@ namespace Econoline.Cli
         public Studio(string worldPath, int port)
         {
             this.worldPath = worldPath;
-            worldJson = worldPath != null ? File.ReadAllText(worldPath) : Resource("samples/oil-shock-1973/world.json");
+            worldJson = worldPath != null ? File.ReadAllText(worldPath) : Resource("samples/riverland/world.json");
             WorldJson.Parse(worldJson); // fail early on a bad file
             Port = port;
             listener.Prefixes.Add(Url);
@@ -55,6 +55,7 @@ namespace Econoline.Cli
                 if (req.HttpMethod == "POST" && !string.IsNullOrEmpty(origin) && origin + "/" != Url && origin != "http://127.0.0.1:" + Port) { Send(res, 403, "text/plain", "The Studio only answers its own page."); return; }
                 if (req.HttpMethod == "GET" && (path == "/" || path == "/index.html")) Send(res, 200, "text/html; charset=utf-8", Page());
                 else if (req.HttpMethod == "GET" && path == "/api/world") Send(res, 200, "application/json", WorldJson.Serialize(WorldJson.Parse(worldJson)));
+                else if (req.HttpMethod == "GET" && path == "/api/defaults") Send(res, 200, "application/json", Defaults());
                 else if (req.HttpMethod == "GET" && path == "/api/samples") Send(res, 200, "application/json", JsonSerializer.Serialize(Samples()));
                 else if (req.HttpMethod == "GET" && path == "/api/scenarios") Send(res, 200, "application/json", JsonSerializer.Serialize(Scenarios(), WorldJson.Options));
                 else if (req.HttpMethod == "POST" && path == "/api/parse") Send(res, 200, "application/json", WorldJson.Serialize(WorldJson.Parse(Body(req))));
@@ -77,6 +78,17 @@ namespace Econoline.Cli
             {
                 Send(res, 400, "application/json", JsonSerializer.Serialize(new { errors = new[] { e.Message } }));
             }
+        }
+
+        /// <summary>The engine's default settings, and those of every part that can be switched on.</summary>
+        static string Defaults()
+        {
+            var s = new SettingsDefinition();
+            return JsonSerializer.Serialize(new
+            {
+                settings = s,
+                modules = new { housing = new HousingSettingsDefinition(), politics = new PoliticsSettingsDefinition(), currencies = new CurrencySettingsDefinition(), knowledge = new KnowledgeSettingsDefinition(), partners = new PartnerSettingsDefinition(), war = s.War, randomEvents = s.RandomEvents },
+            }, WorldJson.Options);
         }
 
         readonly Dictionary<string, LiveSession> live = new Dictionary<string, LiveSession>();
@@ -155,7 +167,7 @@ namespace Econoline.Cli
         {
             var list = new List<Dictionary<string, string>>();
             if (worldPath != null) list.Add(new Dictionary<string, string> { ["id"] = "file", ["name"] = Path.GetFileName(worldPath) + " (your file)", ["json"] = WorldJson.Serialize(WorldJson.Parse(worldJson)) });
-            foreach (var name in ResourceNames().Where(n => n.StartsWith("samples/") && n.EndsWith("/world.json")).OrderBy(n => n.Contains("/oil-shock-1973/") ? 0 : n.Contains("/five-nations/") ? 1 : n.Contains("/riverland/") ? 2 : n.Contains("/border-war/") ? 3 : 4))
+            foreach (var name in ResourceNames().Where(n => n.StartsWith("samples/") && n.EndsWith("/world.json")).OrderBy(n => n.Contains("/riverland/") ? 0 : n.Contains("/five-nations/") ? 1 : n.Contains("/border-war/") ? 2 : n.Contains("/oil-shock-1973/") ? 3 : 4))
             {
                 string id = name.Split('/')[1];
                 list.Add(new Dictionary<string, string> { ["id"] = id, ["name"] = id + " (sample)", ["json"] = WorldJson.Serialize(WorldJson.Parse(Resource(name))) });

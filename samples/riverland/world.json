@@ -9,7 +9,8 @@
   "settings": {
     "capitalGood": "tools",
     "capitalBoostBp": 4000,
-    "productivityGrowthPerYearBp": 100,
+    // the optional parts, with their default settings: take one out (or set "enabled": false) for a simpler world
+    "housing": {}, "politics": {}, "knowledge": {}, "partners": {},
     "subsistence": { "good": "food", "perIdleAdultMilli": 800 },
     "automaticRate": true,
     "moneyGrowthPerYearBp": 300

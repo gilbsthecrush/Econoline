@@ -1,34 +1,33 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 - 2026-12-16
+
+The largest update so far: a world you can play live, news that explains itself, five new optional parts, war, and a faster and steadier engine.
+
+Results for a given seed differ from 0.4. Worlds made for 0.4 still load; the new parts stay off until you switch them on.
+
+### Playing and reading
+
+- **Live Studio.** A *Live* button plays the world day by day: play, pause, four speeds, a map (towns, roads, sea lanes, lorries, ships, armies, sieges), live charts, and orders such as taxes, interest rates, tariffs, embargoes or a war that take effect the next day. *Open as report* repeats the same run exactly and shows the full report. In the library: `World.Enact` and `World.Enacted`. Towns can be given a place on the map with `x` and `y`.
+- **News says why.** Monthly headlines about prices, jobs and hunger, and every closure, carry the cause found in the engine's own books, traced back to a shock or policy where there is one (`NewsItem.Cause`, the `cause` column of `news.csv`). People and families have names.
+- **Goals** in a world or scenario file (`goals`): keep a measure within limits, or reach them, by a given day.
+- **Follow people** (`World.Follow`, the Studio's *People* tab): one person's work, family, savings, business and hard times as they happen.
+- **Nations and towns from a population.** The Studio's new *Nations & towns* dropdown adds a town to a nation, or a whole nation of several towns, from nothing but populations. `WorldGenerator` scales the closest town in size: classes, workforce share, savings a head, firms per head, market stock, treasury and carriers; it adds roads to nearby towns, a sea lane for a port, and the nation's bank and army. Removing a town or nation also removes its routes, carriers and events, and moves an army base or bank owner that pointed there. The Studio serves it at `POST /api/edit`.
+- **Studio:** a switch for each optional part, levers for every setting the engine uses (old v0.3 levers that did nothing are gone), and a *Number of firms* lever for each firm template. It opens with Riverland.
+- **Report:** a section per optional part, and *Likely range* covers their measures too. Charts mark only planned events, so they stay readable.
+- The Studio refuses requests sent from other web pages.
+
+### Optional parts
 
 - **Housing** (`settings.housing`, off unless the block is there). Every family rents, owns or is without a home. Landlords set rents by how full the town is, families save for deposits and take mortgages, builders build when it pays, and missed payments end in eviction or repossession. New events `rentCap`, `propertyTax` and `buildHomes`; new measures `rent`, `homePrice`, `owners`, `homeless`, `emptyHomes` and `householdDebt`; `modules.csv`.
 - **Politics** (`settings.politics`, off unless the block is there). Families judge their government by their own jobs, pay, prices, hunger, housing and taxes; they vote, and strike when they have had enough. Governments react to what worries their voters, within what their party stands for and the state can pay, answer each other's tariffs, and give the reason for every decision in the news. New events `election`, `govern` and `familySupport`; new measure `approval`.
 - **Currencies** (`settings.currencies`, off unless the block is there). Each nation has its own money, and nations can share one. Exchange rates move with trade, migration and bank money in search of a bargain or better interest. A nation can hold its rate fixed while its reserves last (`pegTo`, event `exchangeRate`). Money is conserved in each currency separately.
 - **Education and technology** (`settings.knowledge`, off unless the block is there). Schools are as good as their staffing, young people decide whether to go to college, and people out of work retrain. Firms do research out of profit, copy better practice, and founders take know-how with them. New events `collegeFee` and `researchSupport`; new measures `knowHow`, `graduates`, `schools`.
 - **Partners** (`settings.partners`, off unless the block is there). Families pool savings to start or buy a business, a lorry or a ship that none could pay for alone, share the profit, and leave their share to their children. New measures `businessOwners` and `sharedJobs`.
-- **Couples part as well as pair** (`separationPerYearBp` 300, `pairingPerYearBp` now 1500). Before, households only ever grew, so their number fell year after year. This shifts the results of every world.
-- **Live Studio.** A *Live* button plays the world day by day: play, pause, four speeds, a map (towns, roads, sea lanes, lorries, ships, armies, sieges), live charts, and orders such as taxes, interest rates, tariffs, embargoes or a war that take effect the next day. *Open as report* repeats the same run exactly and shows the full report. In the library: `World.Enact` and `World.Enacted`. Towns can be given a place on the map with `x` and `y`.
-- **News says why.** Monthly headlines about prices, jobs and hunger, and every closure, carry the cause found in the engine's own books, traced back to a shock or policy where there is one (`NewsItem.Cause`, the `cause` column of `news.csv`). People and families have names.
-- **Goals** in a world or scenario file (`goals`): keep a measure within limits, or reach them, by a given day.
-- **Follow people** (`World.Follow`, the Studio's *People* tab): one person's work, family, savings, business and hard times as they happen.
-- The Studio refuses requests sent from other web pages.
-- **Faster: towns run side by side.** On a 12-core computer a simulated day of `five-nations` (64,500 people, 16 towns) takes 13 ms instead of 65, `oil-shock-1973` 10 instead of 35, `border-war` 7 instead of 23 and `riverland` (4 towns, so little to share out) 7 instead of 9. With history kept for a report, the whole `run` command on `five-nations` for a year goes from 32 to 11 seconds. The result is identical for any number of threads (`World.Parallelism`). Books of families and firms that no longer exist are cleared away monthly. Each town now has its own random stream, so a given seed gives a different history than before; averages over seeds are unchanged.
-- **Many seeds at once.** `econoline run --runs N`, **Runs** in the Studio and `Ensemble.Run` in the library repeat a world with N seeds and show the median and the range that 8 in 10 runs fall in, for the world and each nation. New `ranges.csv`. The command line and Studio now use .NET's server garbage collector, which roughly halves the time of 24 runs of `five-nations` and uses more memory.
-- **Long runs hold together better.** Over 8 years in Riverland (12 seeds, random events off), hunger deaths fall from 7.9 to 2.8 per 1,000 people a year, the worst month's unmet needs from 26% to 12%, unemployment from 12.2% to 8.7%, and the peak of consumer prices from 137 to 112. Results for a given seed differ from 0.5.0. What changed:
-  - Orders from other firms that nobody in town can fill now count as missed sales for the local makers, so they expand. Before, only families' and export orders did.
-  - Banks judge start-up loans by their recent record: what they learnt fades over about two years. Before, one bad wave could end lending to new firms for good.
-  - Growers of a seasonal good that keeps hold back enough of the harvest to last until the next one.
-  - A closed firm's stock of a good that keeps is auctioned to the shops, makers and users in town instead of mostly being thrown away.
-  - Families weigh distance and taste as well as price (`settings.sellerPreferenceBp`, 2500; 0 = price alone), so one slightly cheaper firm no longer takes over a town.
-  - Nobody can start a project that takes months to build on their own account, and a site with no crew and no money is given up. Before, such dead sites could block the line for months.
-- **Oil benchmark remeasured** on 48 seeds. Prices respond in the right direction, though less than in 1974. Unemployment rises by about 1 point in the first half of 1975 and then falls back, far less than the real slump.
-- **Nations and towns from a population.** The Studio's new *Nations & towns* dropdown adds a town to a nation, or a whole nation of several towns, from nothing but populations. `WorldGenerator` scales the closest town in size: classes, workforce share, savings a head, firms per head, market stock, treasury and carriers; it adds roads to nearby towns, a sea lane for a port, and the nation's bank and army. Removing a town or nation also removes its routes, carriers and events, and moves an army base or bank owner that pointed there. The Studio serves it at `POST /api/edit`.
-- **Studio:** a *Number of firms* lever for each firm template.
 
-## 0.5.0 - 2026-12-13
+### War
 
-War, built from parts that each work on their own. See [docs/war-design.md](docs/war-design.md).
+See [docs/war-design.md](docs/war-design.md). Each part works on its own, and the module does nothing until an army exists.
 
 - **Armies** (`nations[].army`, the `mobilize` and `demobilize` events, `World.Mobilise`). Soldiers are drafted from the nation's own people and leave the labour market. Their pay goes to their families. The army buys rations, arms and munitions in the nation's markets at market prices and keeps a depot and a field store joined by a supply line.
 - **War finance** (`warFinance`, `warBonds`, `default`). The treasury pays first, then taxes on the towns, war loans and bond drives that families buy from their savings, or new money (logged). Debt interest that cannot be paid is added to the debt; long arrears end in default.
@@ -39,6 +38,41 @@ War, built from parts that each work on their own. See [docs/war-design.md](docs
 - **New sample** `border-war` with eight lessons: guns versus butter, a war paid by taxes, by borrowing and by printing, a blockade, a refugee crisis, a war of attrition and post-war recovery.
 - **Report and Studio.** A War section (soldiers, war spending, morale, supplies, casualties, refugees, war debt, money printed, town damage and war news). Every chart shades the periods of war. New `war.csv`.
 - **Settings** in `settings.war` (all optional, with real-world defaults); `enabled: false` switches the module off. The module draws no random numbers until an army exists, so worlds without war run as before.
+
+### Speed
+
+- **Faster: towns run side by side.** On a 12-core computer a simulated day of `five-nations` (64,500 people, 16 towns) takes 13 ms instead of 65, `oil-shock-1973` 10 instead of 35, `border-war` 7 instead of 23 and `riverland` (4 towns, so little to share out) 7 instead of 9. With history kept for a report, the whole `run` command on `five-nations` for a year goes from 32 to 11 seconds. The result is identical for any number of threads (`World.Parallelism`). Books of families and firms that no longer exist are cleared away monthly. Each town now has its own random stream, so a given seed gives a different history than before; averages over seeds are unchanged.
+- **Many seeds at once.** `econoline run --runs N`, **Runs** in the Studio and `Ensemble.Run` in the library repeat a world with N seeds and show the median and the range that 8 in 10 runs fall in, for the world and each nation. New `ranges.csv`. The command line and Studio now use .NET's server garbage collector, which roughly halves the time of 24 runs of `five-nations` and uses more memory.
+
+### A steadier, more realistic economy
+
+- Orders from other firms that nobody in town can fill now count as missed sales for the local makers, so they expand. Before, only families' and export orders did.
+- Banks judge start-up loans by their recent record: what they learnt fades over about two years. Before, one bad wave could end lending to new firms for good.
+- Growers of a seasonal good that keeps hold back enough of the harvest to last until the next one.
+- A closed firm's stock of a good that keeps is auctioned to the shops, makers and users in town instead of mostly being thrown away.
+- Families weigh distance and taste as well as price (`settings.sellerPreferenceBp`, 2500; 0 = price alone), so one slightly cheaper firm no longer takes over a town.
+- Nobody can start a project that takes months to build on their own account, and a site with no crew and no money is given up. Before, such dead sites could block the line for months.
+- Businesses keep to regular suppliers, as families keep to shops, so one slightly cheaper mill no longer takes every order and then runs out.
+- Weather matters: with the defaults a harvest varies by about a tenth from year to year (`weatherVolatilityBp`, now 1000). Before, it hardly moved.
+- Growers raise prices as soon as their stock falls behind what the lean months need.
+- Founders count the idle staff of existing firms before opening, start with half the crew they plan for, and can fall back to working alone instead of closing.
+- People who work for themselves compare wage offers with what their business brings in, and pay a real wage when they take on staff.
+- Nobody works for less than the food they could grow at home is worth (where `subsistence` is set).
+- A plant under construction replaces workers who leave and keeps up with local pay. Before, it could open with nobody in it.
+- Towns fill public posts from their tax income, and share any shortage of workers evenly at the start, so schools are no longer left without teachers.
+- Governments budget for the services they have promised, borrow in a slump, and lift their own price cap when the shelves empty.
+- Couples part as well as pair (`separationPerYearBp` 300, `pairingPerYearBp` now 1500).
+
+### Samples and documentation
+
+- **Riverland** has eight new lessons, and **Five Nations** a currency crisis. Both, and Border War, use every optional part.
+- The v0.3 samples `two-nations` and `three-towns` are retired.
+- The README is shorter. The Studio, the command line and the library have their own pages, and the world-format reference is rewritten from the code.
+
+### Fixed
+
+- Live charts showed the last day's figure for every day of a multi-day jump.
+- Roads were shown as closed on day 0.
 
 ## 0.4.0 (RLife) - 2026-12-13
 

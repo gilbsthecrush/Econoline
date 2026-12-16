@@ -180,7 +180,7 @@ namespace Econoline
                 long sum = 0, bigV = 0; Town big = null;
                 foreach (var t in ts)
                 {
-                    if (t.basketMilli[g] <= 0 || t.priceByMonth[m][g] <= 0) continue;
+                    if (t.basketMilli[g] <= 0 || t.priceByMonth[m][g] <= 0 || t.paidPrice[g] <= 0) continue;
                     long v = t.basketMilli[g] * (t.paidPrice[g] - t.priceByMonth[m][g]) / Math.Max(1, goods[g].BasePrice) * t.Population; if (!up) v = -v;
                     sum += v; if (v > bigV) { bigV = v; big = t; }
                 }

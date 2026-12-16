@@ -10,7 +10,8 @@
   "settings": {
     "capitalGood": "tools",
     "capitalBoostBp": 4000,
-    "productivityGrowthPerYearBp": 100,
+    // the optional parts, with their default settings: take one out (or set "enabled": false) for a simpler world
+    "housing": {}, "politics": {}, "currencies": {}, "knowledge": {}, "partners": {},
     "subsistence": { "good": "food", "perIdleAdultMilli": 800 },
     "automaticRate": true,
     "moneyGrowthPerYearBp": 300,
@@ -54,13 +55,13 @@
     { "good": "tools",    "weight": 1, "luxuryBp": 4000 }
   ],
   "nations": [
-    { "id": "riverland", "name": "Riverland", "treasury": 50000000, "taxShareBp": 2000, "reserve": 20000000,
+    { "id": "riverland", "name": "Riverland", "currencyName": "Riverland crown", "treasury": 50000000, "taxShareBp": 2000, "reserve": 20000000,
       "bank": { "name": "Riverland Bank", "cash": 200000000, "policyRateBp": 400, "owner": "millbrook:rich" },
       "army": { "name": "Riverland Army", "home": "millbrook", "soldiersBp": 100 } },
-    { "id": "eastmark", "name": "Eastmark", "treasury": 50000000, "taxShareBp": 2000, "reserve": 20000000,
+    { "id": "eastmark", "name": "Eastmark", "currencyName": "Eastmark thaler", "treasury": 50000000, "taxShareBp": 2000, "reserve": 20000000,
       "bank": { "name": "Eastmark Bank", "cash": 200000000, "policyRateBp": 400, "owner": "stonebridge:rich" },
       "army": { "name": "Eastmark Army", "home": "stonebridge", "soldiersBp": 100 } },
-    { "id": "freeport", "name": "Freeport", "treasury": 10000000, "taxShareBp": 2000, "reserve": 4000000,
+    { "id": "freeport", "name": "Freeport", "currencyName": "Freeport guilder", "treasury": 10000000, "taxShareBp": 2000, "reserve": 4000000,
       "bank": { "name": "Freeport Bank", "cash": 40000000, "policyRateBp": 400, "owner": "freeport:rich" } }
   ],
   "towns": [

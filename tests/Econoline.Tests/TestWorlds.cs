@@ -26,7 +26,15 @@ namespace Econoline.Tests
             return World.FromDefinition(d, seed);
         }
 
-        public static World Riverland(ulong? seed = null) => World.Load(RiverlandPath, seed);
+        /// <summary>Riverland with every optional part off, so a test can switch on only what it is about.</summary>
+        public static WorldDefinition PlainRiverland() => Plain(WorldJson.Load(RiverlandPath));
+        public static World Riverland(ulong? seed = null) => World.FromDefinition(PlainRiverland(), seed);
+
+        /// <summary>Takes every optional part out of a world.</summary>
+        public static WorldDefinition Plain(WorldDefinition d)
+        {
+            var s = d.Settings; s.Housing = null; s.Politics = null; s.Currencies = null; s.Knowledge = null; s.Partners = null; return d;
+        }
 
         public static Town TownById(this World w, string id) => w.Towns.First(t => t.Id == id);
         public static Good GoodById(this World w, string id) => w.Goods.First(g => g.Id == id);

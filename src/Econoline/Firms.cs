@@ -59,7 +59,9 @@ namespace Econoline
             for (int round = 0; round < list.Count && got < qty; round++)
             {
                 Firm best = null;
-                foreach (var s in list) if (s != buyer && s.Open && Spare(s) > 0 && (best == null || s.Price[g] < best.Price[g])) best = s;
+                // a business has its regular suppliers too: terms, delivery and habit are worth something to it, about half as much as to a family
+                long least = long.MaxValue;
+                foreach (var s in list) if (s != buyer && s.Open && Spare(s) > 0) { long c = buyer == null ? s.Price[g] : Trouble(buyer.slot, s, g, S.SellerPreferenceBp / 2); if (c < least) { least = c; best = s; } }
                 if (best == null)
                 {
                     // an order from a business that nobody can fill is a lost sale for the makers in town, just like a family's
@@ -158,9 +160,12 @@ namespace Econoline
             for (int i = seekers.Count - 1; i > 0; i--) { int j = rng.Range(0, i); var x = seekers[i]; seekers[i] = seekers[j]; seekers[j] = x; }
             int k = 0;
             t.Public.Vacancies = (int)PublicTarget(t, CountPeople(t));
+            // with more posts than people, every employer opens equally short of staff: the last in line is not left with nobody
+            long posts = t.Public.Vacancies, filled = 0, passed = 0; foreach (var f in t.firms) posts += f.Vacancies;
             foreach (var f in t.firms.Concat(new[] { t.Public }))
             {
-                while (f.Vacancies > 0 && k < seekers.Count) Hire(f, seekers[k++]);
+                passed += f.Vacancies; long upTo = posts <= seekers.Count ? passed : passed * seekers.Count / posts;
+                for (; filled < upTo; filled++) Hire(f, seekers[k++]);
                 f.Vacancies = 0;
             }
         }
@@ -207,9 +212,12 @@ namespace Econoline
         long PublicTarget(Town t, int population)
         {
             long want = (long)t.PublicMinutesPerHead * population / Math.Max(1, S.WorkMinutesPerDay);
-            long dw = DailyWage(Math.Max(1, t.Public.WageOffer));
-            long afford = t.Treasury.Balance / Math.Max(1, dw * 60);
-            return Math.Max(0, Math.Min(want, afford + t.Public.workers.Count / 2));
+            // posts are filled as far as taxes pay for them after benefits (less what the nation takes), with the treasury to draw on over
+            // the next months; what staff pay back in tax does not count as a cost
+            long dw = Math.Max(1, DailyWage(Math.Max(1, t.Public.WageOffer)) * (10000 - t.IncomeTaxBp) / 10000);
+            if (Day == 0) return t.Treasury.Balance >= want * dw * 30 ? want : t.Treasury.Balance / (dw * 30); // the first taxes are still to come in
+            long income = t.taxEma * (10000 - (t.Nation?.TaxShareBp ?? 0)) / 10000 - t.benefitsEma;
+            return Math.Max(0, Math.Min(want, (Math.Max(0, income) * 60 + t.Treasury.Balance) / (dw * 60)));
         }
 
         void Hire(Firm f, Person p)
@@ -238,7 +246,10 @@ namespace Econoline
             var openings = new List<Firm>();
             foreach (var f in t.firms) if (f.Open && f.Vacancies > 0) openings.Add(f);
             if (pub.Vacancies > 0) openings.Add(pub);
-            long floorWage = Math.Max(t.MinWage, t.UnemploymentBenefit * 60 / Math.Max(1, S.WorkMinutesPerDay));
+            // nobody works for less than they get for staying at home: benefit, or the food they would grow and make themselves
+            long atHome = 0; var sub = S.Subsistence;
+            if (sub != null && sub.PerIdleAdultMilli > 0 && !string.IsNullOrEmpty(sub.Good)) { var g = Good(sub.Good); atHome = sub.PerIdleAdultMilli * (t.avgPrice[g.Index] > 0 ? t.avgPrice[g.Index] : g.BasePrice) / 1000; }
+            long floorWage = Math.Max(t.MinWage, (t.UnemploymentBenefit + atHome) * 60 / Math.Max(1, S.WorkMinutesPerDay));
             foreach (var fam in t.families)
             {
                 foreach (var p in fam.members)
@@ -259,7 +270,9 @@ namespace Econoline
                     else if (openings.Count > 0 && rng.Chance(fam.JobSearchBp / 7))
                     {
                         var f = openings[rng.Range(0, openings.Count - 1)];
-                        if (f != p.Employer && f.Vacancies > 0 && f.WageOffer > p.Employer.WageOffer * (10000 + S.SwitchCostBp) / 10000) Hire(f, p);
+                        // someone who works for themselves compares an offer with what the business brings in
+                        long now = p.Employer.OwnAccount ? Math.Max(p.Employer.WageOffer, p.Employer.profitEma * 60 / Math.Max(1, S.WorkMinutesPerDay) * 10000 / Math.Max(1, p.SkillBp)) : p.Employer.WageOffer;
+                        if (f != p.Employer && f.Vacancies > 0 && f.WageOffer > now * (10000 + S.SwitchCostBp) / 10000) Hire(f, p);
                     }
                 }
                 if (openings.Count > 0 && (Day & 1) == 0) openings.RemoveAll(o => o.Vacancies <= 0);
@@ -565,7 +578,8 @@ namespace Econoline
             if (canMake && shortage) p += step * (1 + Math.Min(3, f.missedToday[g] / Math.Max(1, f.soldToday[g])));
             // a maker with no staff that is asked for its good quotes up to its normal cost plus its top markup: enough to make hiring pay
             else if (f.Kind == FirmKind.Producer && shortage && p < ceiling) p = Math.Min(ceiling, p + step);
-            else if (canMake && p < ceiling && stock * 2 < target) p = Math.Min(ceiling, p + step);
+            // growers with a lean season ahead ration what they hold by price as soon as it falls behind what those months will need
+            else if (canMake && p < ceiling && (stock * 2 < target || f.Kind == FirmKind.Producer && f.Recipe.MainOutput.Index == g && SeasonCover(f.Recipe) > 0 && stock * 10 < target * 8)) p = Math.Min(ceiling, p + step);
             // cost push: a firm losing money because a unit now costs more to make (dearer pay or inputs) passes the rise on, unless it is overstocked
             else if (canMake && f.profitEma < 0 && normal > 0 && p < normal * (10000 + f.MarkupFloorBp) / 10000 && stock <= target * 3 / 2) p = Math.Min(ceiling, p + step);
             else if (p > ceiling * 11 / 10) p -= step;
@@ -584,24 +598,40 @@ namespace Econoline
             f.Price[g] = Math.Max(1, p);
         }
 
+        /// <summary>The pay in one unit when the firm's staff are fully used.</summary>
+        long NormalPay(Firm f) { long opw = OutputPerWorkerMilli(f.Town, f.Recipe, f); return opw <= 0 ? 0 : DailyWage(f.WageOffer) * 1000 / opw; }
+
         /// <summary>What a unit costs to make at full use of the firm's staff: pay at its offer plus inputs (for a shop, what it paid).</summary>
         long NormalUnitCost(Firm f, int g)
         {
             if (f.Kind != FirmKind.Producer || f.Recipe == null || f.Recipe.MainOutput.Index != g) return f.costEma[g];
             var t = f.Town; var r = f.Recipe;
             long opw = OutputPerWorkerMilli(t, r, f); if (opw <= 0) return 0;
-            long unit = DailyWage(f.WageOffer) * 1000 / opw;
+            long unit = NormalPay(f);
             long inputs = 0; foreach (var inp in r.Inputs) inputs += (long)inp.Value * (f.costEma[inp.Key.Index] > 0 ? f.costEma[inp.Key.Index] : t.avgPrice[inp.Key.Index] > 0 ? t.avgPrice[inp.Key.Index] : inp.Key.BasePrice);
             return unit + inputs / Math.Max(1, r.MainQty);
         }
 
         void Staffing(Firm f)
         {
-            if (Building(f)) return; // while it is built, the firm hires its planned crew and lays nobody off
             var t = f.Town;
+            if (Building(f))
+            {
+                // while it is built, the firm hires its planned crew, replaces those who leave and lays nobody off; posts nobody
+                // takes go up in pay, as long as the money lasts until the opening
+                long days = f.Recipe.BuildDays - (Day - f.FoundedDay) + 30;
+                if (f.lastVacancies > 0 && f.hiresWeek < f.lastVacancies)
+                {
+                    long bid = Math.Max(t.Wage, f.WageOffer + Math.Max(1, f.WageOffer * ((long)S.WageStepBp * (rng.Bp() + 1) / 10000) * 3 / 10000));
+                    if (bid > f.WageOffer && DailyWage(bid) * f.builtCrew * days < f.Cash.Balance) f.WageOffer = bid;
+                }
+                f.Vacancies = f.lastVacancies = Math.Max(0, f.builtCrew - f.workers.Count); f.hiresWeek = 0; return;
+            }
             int n = f.workers.Count;
             long avgSkill = 10000; if (n > 0) { long s = 0; foreach (var w in f.workers) s += w.SkillBp; avgSkill = s / n; }
-            long wage = DailyWage(f.WageOffer) * avgSkill / 10000;
+            // someone working for themselves who thinks of taking on staff must reckon with the going wage
+            long offer = f.OwnAccount ? Math.Max(f.WageOffer, Math.Max(t.MinWage, t.Wage)) : f.WageOffer;
+            long wage = DailyWage(offer) * avgSkill / 10000;
             long desired; long mrpDaily = long.MaxValue;
             if (f.Kind == FirmKind.Producer)
             {
@@ -646,22 +676,26 @@ namespace Econoline
                     f.newCapacity.Enqueue(new[] { Day + f.Recipe.BuildDays, (int)Math.Min(desired - f.builtCrew - ordered, Math.Max(1, f.builtCrew * 7 / f.Recipe.BuildDays)) });
                 desired = Math.Min(desired, Math.Max(n, f.builtCrew));
             }
-            desired = Math.Max(0, desired);
+            desired = Math.Max(f.OwnAccount && n > 0 && f.profitEma >= 0 ? 1 : 0, desired); // they do not sack themselves while it pays
             int prevVac = f.lastVacancies, hires = f.hiresWeek;
             if (desired > n)
             {
                 long bill = f.wageBillEma;
-                long afford = wage <= 0 ? 0 : (f.Cash.Balance - bill * 14) / (wage * 14);
+                // someone working alone takes on a first employee only with three months' pay for both of them in the till
+                long afford = wage <= 0 ? 0 : f.OwnAccount ? f.Cash.Balance / (wage * 180) : (f.Cash.Balance - bill * 14) / (wage * 14);
                 f.Vacancies = (int)Math.Max(0, Math.Min(Math.Min(desired - n, afford), Math.Max(3, n / 3 + 1)));
+                if (f.OwnAccount && f.Vacancies > 0) { f.OwnAccount = false; f.WageOffer = offer; } // from now on an employer, on the same pay scale as the staff
             }
             else f.Vacancies = 0;
             if (desired < n)
             {
                 // hiring and firing are costly, so firms close only part of the gap each week (labour hoarding), unless money is running out
                 bool distress = f.Cash.Balance < f.wageBillEma * 14 || f.unpaidDays > 0;
-                long fire = ((n - desired) * (distress ? 5000 : S.LayoffShareBp) + 9999) / 10000;
+                // part of a person left over is a chance of one more: a small firm with one hand too many keeps them for weeks, not days
+                long share = (n - desired) * (distress ? 5000 : S.LayoffShareBp), fire = share / 10000 + (rng.Chance(share % 10000) ? 1 : 0);
                 for (int i = 0; i < fire && f.workers.Count > 0; i++) Quit(f.workers[f.workers.Count - 1]);
             }
+            if (f.OwnAccount) { f.lastVacancies = 0; f.hiresWeek = 0; return; } // no pay to set
             // wage offer: raise when vacancies went unfilled; trim when losing money in a slack labour market
             long stepBp = (long)S.WageStepBp * (rng.Bp() + 1) / 10000;
             // a firm bids more for staff only while another worker still earns it more than they cost (a shop: while it makes a profit)
@@ -732,13 +766,15 @@ namespace Econoline
                     f.dividendsPaid += div;
                 }
             }
+            if (f.OwnAccount && f.workers.Count == 0) { CloseFirm(f, "closed", "its owner gave it up"); return; }
             // a business with nobody working for three months and no money to hire anyone is given up, finished or not
             if (f.Kind == FirmKind.Producer && f.workers.Count == 0 && f.Cash.Balance < DailyWage(f.WageOffer) * 30) f.idleDays += 30; else f.idleDays = 0;
+            if (f.idleDays >= 30 && GoSolo(f)) return;
             if (f.idleDays >= 90) { CloseFirm(f, "closed", "no staff"); return; }
             if (Building(f)) { f.lossDays = 0; return; } // owners expected to lose money while it is built
             // owners close a business that keeps losing money once its cushion is gone, or that has no customers
             if (f.profitEma < 0) f.lossDays += 30; else f.lossDays = 0;
-            if (f.lossDays >= 180 && f.Cash.Balance < reserve) { CloseFirm(f, "closed", "losses"); return; }
+            if (f.lossDays >= 180 && f.Cash.Balance < reserve) { if (GoSolo(f)) return; CloseFirm(f, "closed", "losses"); return; }
             if (f.revenueEma == 0 && Day - f.FoundedDay > 90 + (f.Recipe?.BuildDays ?? 0) && f.Stock.Owner != null)
             {
                 bool any = false; for (int g = 0; g < goods.Count; g++) if (f.Stock[g] > 0) any = true;
@@ -845,7 +881,7 @@ namespace Econoline
             if (free > 0 && f.Owner != null && f.Owner.members.Count > 0) PayOwners(f.Cash, f.Owner, f.partners, free, "sale proceeds", false);
             f.Owner = buyer; f.partners.Clear(); f.partners.AddRange(stakes);
             f.lossDays = 0; f.unpaidDays = 0; f.idleDays = 0; f.profitEma = 0;
-            f.WageOffer = Math.Max(t.MinWage, t.Wage);
+            f.WageOffer = Math.Max(t.MinWage, t.Wage); f.OwnAccount = false;
             t.FirmsSold++;
             AddNews("sold", t, f.Name + " in " + t.Name + " was sold to the " + buyer.Surname + " family" + With(f.partners) + (f.partners.Count > 0 ? "," : "") + " instead of closing (" + why + ").", cause);
             return true;
@@ -987,15 +1023,20 @@ namespace Econoline
                 long marginPerWorker = (price - inputPerUnit) * opw / 1000 - dailyWage;
                 if (marginPerWorker <= 0) continue;
                 // founders look at how the businesses already in this line are doing here: entry follows their profits, or plain unmet demand
-                long incProfit = 0, incWorkers = 0; int inc = 0;
-                foreach (var x in t.firms) if (x.Open && x.Recipe == r) { inc++; incProfit += x.profitEma; incWorkers += x.workers.Count; }
-                if (inc > 0 && t.unmetEmaMilli[g.Index] < opw)
+                long incProfit = 0, incWorkers = 0, spare = 0; int inc = 0;
+                foreach (var x in t.firms) if (x.Open && x.Recipe == r)
+                {
+                    inc++; incProfit += x.profitEma; incWorkers += x.workers.Count;
+                    if (x.UtilisationBp < 9000) spare += (long)x.workers.Count * opw * (9000 - x.UtilisationBp) / 10000; // staff with time on their hands would serve new customers first
+                }
+                long open = Math.Max(0, t.unmetEmaMilli[g.Index] - spare);
+                if (inc > 0 && open < opw)
                 {
                     if (incProfit <= 0) continue;
                     marginPerWorker = Math.Min(marginPerWorker, incProfit / Math.Max(1, incWorkers));
                 }
                 int sellers = t.sellers[g.Index].Count;
-                long demandMilli = t.unmetEmaMilli[g.Index] + t.salesEmaMilli[g.Index] / (sellers + 1) - claimed[g.Index];
+                long demandMilli = open + t.salesEmaMilli[g.Index] / (sellers + 1) - claimed[g.Index];
                 // new firms start small and grow by hiring (US Census BDS: start-ups average about six employees)
                 long workers = Clamp(Math.Min(demandMilli / opw, free), 0, S.StartupMaxWorkers);
                 if (workers <= 0) continue;
@@ -1025,11 +1066,11 @@ namespace Econoline
                     // the bank said no: start with what the founder's own money pays for, or give up
                     int afford = (int)(f.Cash.Balance / Math.Max(1, perWorker));
                     if (afford <= 0) { PayOwners(f.Cash, fam, f.partners, f.Cash.Balance, "founding abandoned", false); f.partners.Clear(); f.ClosedDay = Math.Max(1, Day); t.firms.Remove(f); t.sellersDirty = true; continue; }
-                    f.Vacancies = Math.Min(f.Vacancies, afford); workers = f.Vacancies;
+                    f.Vacancies = Math.Min(f.Vacancies, afford); workers = f.Vacancies; if (r.BuildDays > 0 && !f.prebuilt) f.builtCrew = afford;
                 }
                 claimed[g.Index] += workers * opw; free -= workers;
                 t.FirmsOpened++;
-                AddNews("founded", t, "The " + fam.Surname + " family" + With(f.partners) + (f.partners.Count > 0 ? "," : "") + " started " + f.Name + " in " + t.Name + " (" + r.Id + ", " + workers + (workers == 1 ? " job)." : " jobs)."), WhyFounded(t, g, inc));
+                AddNews("founded", t, "The " + fam.Surname + " family" + With(f.partners) + (f.partners.Count > 0 ? "," : "") + " started " + f.Name + " in " + t.Name + " (" + r.Id + ", " + f.Vacancies + (f.Vacancies == 1 ? " job)." : " jobs)."), WhyFounded(t, g, inc));
             }
         }
 
@@ -1075,7 +1116,7 @@ namespace Econoline
                     var f = NewFirm("f" + (firmCounter + 1) + "-" + r.Id, p.FirstName + " " + fam.Surname + ", " + r.MainOutput.Name, t, r, FirmKind.Producer, fam);
                     PrimeNewFirm(f, bestPrice, bestOpw, 1);
                     if (r.BuildDays > 0 && t.mothballed.TryGetValue(r.Id, out int shut1) && shut1 > 0) { f.prebuilt = true; f.builtCrew = shut1; t.mothballed[r.Id] = shut1 - 1; } // takes over a shut-in plant
-                    f.WageOffer = Math.Max(1, t.MinWage); // the owner pays themself the least and keeps the rest as profit
+                    f.OwnAccount = true; f.Vacancies = 0; f.WageOffer = Math.Max(1, t.MinWage); // the owner pays themself the least and keeps the rest as profit
                     TakeFromFamily(fam, f.Cash, startup, "own-account start");
                     int idle = p.UnemployedDays;
                     Hire(f, p);
@@ -1086,13 +1127,35 @@ namespace Econoline
             }
         }
 
+        /// <summary>
+        /// A small business that cannot carry its staff: an owner (or a grown child) without other work lets them go and runs it alone,
+        /// as most real businesses are run. Only where one pair of hands can do it, and while it brings in more than not working.
+        /// </summary>
+        bool GoSolo(Firm f)
+        {
+            var t = f.Town; if (S.SelfEmploymentPerMonthBp <= 0 || f.OwnAccount || f.Kind != FirmKind.Producer || f.Recipe.BuildDays > 0 || f.Loan != null || f.workers.Count > 4) return false;
+            var fam = f.Owner; if (fam == null || fam.Town != t) return false;
+            Person p = null; foreach (var m in fam.members) if (m.WantsWork && (m.Employer == null || m.Employer == f) && m.army == null && m.AgeYears >= S.AdultAge && m.AgeYears < S.RetirementAge && (p == null || m.SkillBp > p.SkillBp)) p = m;
+            if (p == null) return false;
+            var r = f.Recipe; int g = r.MainOutput.Index; long opw = OutputPerWorkerMilli(t, r, f) * p.SkillBp / 10000, price = t.avgPrice[g] > 0 ? t.avgPrice[g] : goods[g].BasePrice;
+            long inputs = NormalUnitCost(f, g) - NormalPay(f), sells = Math.Min(opw, t.unmetEmaMilli[g] + t.salesEmaMilli[g] / Math.Max(1, t.sellers[g].Count));
+            if ((price - inputs) * sells / 1000 <= Math.Max(t.UnemploymentBenefit, DailyWage(t.MinWage))) return false;
+            foreach (var w in f.workers.ToArray()) if (w != p) Quit(w);
+            f.OwnAccount = true; f.WageOffer = Math.Max(1, t.MinWage); f.lossDays = 0; f.idleDays = 0; f.unpaidDays = 0;
+            if (p.Employer != f) Hire(f, p);
+            f.Vacancies = 0; f.lastVacancies = 0; f.Price[g] = Math.Max(1, price);
+            return true;
+        }
+
         void PrimeNewFirm(Firm f, long price, long demandMilli, int workers)
         {
             f.slot = firmCounter++;
             var g = f.Recipe.MainOutput;
             f.Price[g.Index] = Math.Max(1, price);
             f.salesEmaMilli[g.Index] = demandMilli;
-            f.Vacancies = workers; f.lastVacancies = 0;
+            if (f.Recipe.BuildDays > 0) f.Vacancies = f.builtCrew = workers; // a mine or a mill is built for its full crew
+            else f.Vacancies = (workers + 1) / 2; // others open with half the crew they plan for and take on the rest as orders come
+            f.lastVacancies = 0;
             f.WageOffer = Math.Max(f.Town.MinWage, f.Town.Wage * 105 / 100);
             f.costEma[g.Index] = price * 8 / 10;
             if (capitalIdx >= 0) f.Equipment = GoodsLedger.Open(f.Id + ":equipment");

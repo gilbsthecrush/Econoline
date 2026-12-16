@@ -1,6 +1,6 @@
 # RLife: Econoline v0.4 (design draft)
 
-Status: **largely built** on the `rlife` branch (phases 1–4 and most of 5 of section 11; life stories, the realism-checks panel and the real-world toolkit of phase 6 are not built yet, apart from the 1973 sample). The decisions are recorded in section 13; the README describes what exists today. RLife is the name of the v0.4 pivot, not a rename: the project, package and command stay **Econoline** / `econoline`.
+Status: **built**, apart from the realism-checks panel and the calibration toolkit of section 10a. This is the design as agreed for v0.4, kept for its reasoning; the [README](../README.md) describes what exists today, and the parts added in v0.5 (housing, politics, currencies, knowledge, partners) are explained in [world-format.md](world-format.md). RLife is the name of the agent-based engine: the project, package and command are **Econoline** / `econoline`.
 
 **RLife** is the name of Econoline v0.4. It pivots Econoline from a rule-driven economy toy to a **natural simulation of real socioeconomics**: individual people, families and firms making their own decisions, from which prices, jobs, firms, inequality and cycles emerge. The aim is a tool people can **use and apply to real places and real questions**. Students, teachers, local councils, NGOs, small businesses, researchers and game makers would load real data, test a policy or a shock, and see a range of plausible outcomes with the reasons behind them.
 
@@ -367,7 +367,7 @@ To be applied in the real world, a model has to start from real data, show how w
 ### Responsible use
 
 - No single-number forecasts in the default report; ranges and assumptions are always shown.
-- A plain-language "limits of this model" panel: what it leaves out (for example housing, informal work and politics in v0.4) and why that matters for the question.
+- A plain-language "limits of this model" panel: what it leaves out (for example a shadow economy, or housing and politics when those parts are off) and why that matters for the question.
 - Data stays on the user's machine: calibration reads local files, and nothing is uploaded.
 
 ## 10b. Historical replication: the 1973 oil shock

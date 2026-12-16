@@ -329,18 +329,22 @@ namespace Econoline
         static Dictionary<string, object> RangeData(Ensemble e)
         {
             var w = e.First; double major = w.Definition.Currency.MinorPerMajor; var basePrice = w.Goods.ToDictionary(g => g.Id, g => g.BasePrice);
+            var extras = Ensemble.Extras(w);
             return new Dictionary<string, object>
             {
+                ["extras"] = extras.Select(x => new { k = x.Name, name = x.Title, unit = x.Unit, sub = x.Note }).ToArray(),
                 ["runs"] = e.Runs, ["firstSeed"] = e.FirstSeed,
-                ["areas"] = e.Areas.Select(a =>
+                ["areas"] = e.Areas.Select((a, at) =>
                 {
                     var days = w.History.Select(d => Measure(d, a.Id, basePrice, major)).ToArray();
                     return new Dictionary<string, object>
                     {
                         ["id"] = a.Id ?? "", ["name"] = a.Name,
-                        ["measures"] = Measures.Select((name, m) =>
+                        ["measures"] = Measures.Concat(extras.Select(x => x.Name)).Select((name, m) =>
                         {
-                            var first = days.Select(d => d[m]).ToArray(); Finish(m, first); var q = a.Ranges[name]; int k = Decimals[m];
+                            double[] first; int k = 2; var q = a.Ranges[name];
+                            if (m < Measures.Length) { first = days.Select(d => d[m]).ToArray(); Finish(m, first); k = Decimals[m]; }
+                            else first = w.History.Select(d => d.Modules[at][m - Measures.Length]).ToArray();
                             return (name, v: new Dictionary<string, object>
                             {
                                 ["low"] = q.Low.Select(x => Math.Round(x, k)).ToArray(), ["middle"] = q.Middle.Select(x => Math.Round(x, k)).ToArray(), ["high"] = q.High.Select(x => Math.Round(x, k)).ToArray(),

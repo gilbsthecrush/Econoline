@@ -31,7 +31,7 @@ code{font-size:12px}
 table.scorecard td b{display:block;font-size:14px}table.scorecard td .chg{display:block;font-size:11px;color:var(--muted)}table.scorecard td .chg.bad{color:var(--bad)}table.scorecard td .chg.ok{color:var(--good)}
 table.scorecard b.best{color:var(--good)}table.scorecard b.worst{color:var(--bad)}.spark{display:block;margin-top:2px}
 table.scorecard a,table.towns a{color:var(--text);font-weight:600;text-decoration:none}table.scorecard a:hover,table.towns a:hover{text-decoration:underline}
-.note{color:var(--muted);font-size:12px;margin:6px 0 12px}.grid.compact{grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr))}
+.note{color:var(--muted);font-size:12px;margin:6px 0 12px}.grid.compact{grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr))}
 table.towns{margin:0 0 10px}table.towns td.bad{color:var(--bad);font-weight:600}
 details.town{background:var(--surface);border-radius:10px;padding:10px 14px;margin:8px 0;box-shadow:0 1px 2px rgba(0,0,0,.06)}details.town>summary{font-size:15px;color:var(--text)}details.town>summary span{color:var(--muted);font-size:12px;margin-left:10px}
 details.town[open]>summary{margin-bottom:10px}details.town .card{box-shadow:none;border:1px solid var(--grid)}

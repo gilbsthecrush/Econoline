@@ -9,7 +9,7 @@ namespace Econoline.Tests
     /// <summary>Separate currencies: exchange, fixed rates, accounts in each money (settings.currencies).</summary>
     public class CurrencyTests
     {
-        static WorldDefinition BorderWar() => WorldJson.Load(System.IO.Path.Combine(ParallelTests.Root(), "samples", "border-war", "world.json"));
+        static WorldDefinition BorderWar() => TestWorlds.Plain(WorldJson.Load(System.IO.Path.Combine(ParallelTests.Root(), "samples", "border-war", "world.json")));
 
         static World Build(Action<WorldDefinition> setup = null, ulong seed = 3)
         {

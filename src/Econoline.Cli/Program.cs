@@ -19,8 +19,8 @@ Usage:
                                              simulate and write CSVs + report.html; --runs repeats it with N seeds
                                              at once and charts the likely range
   econoline validate <world.json>            check a world file and list every problem
-  econoline new <dir> [--sample NAME]        write a sample world with its scenarios: oil-shock-1973, five-nations,
-                                             riverland, border-war (war, v0.5); two-nations, three-towns
+  econoline new <dir> [--sample NAME]        write a sample world with its scenarios: riverland (default),
+                                             five-nations, border-war, oil-shock-1973
 
 Defaults: --days 365, --seed from the world file, --runs 1, --out ./out, --port 5170.
 --scenario may be given several times; --scenario-start moves the scenario so its first event lands on DAY.";
@@ -123,7 +123,7 @@ Defaults: --days 365, --seed from the world file, --runs 1, --out ./out, --port 
         static int NewCommand(string[] args, TextWriter o, TextWriter e)
         {
             if (args.Length < 2 || args[1].StartsWith("--")) { e.WriteLine("new: missing <dir>."); return 1; }
-            string sample = Opt(args, "--sample", "oil-shock-1973");
+            string sample = Opt(args, "--sample", "riverland");
             var files = Samples().Where(n => n.StartsWith("samples/" + sample + "/")).ToList();
             if (files.Count == 0) { e.WriteLine("Unknown sample '" + sample + "'. Try: " + string.Join(", ", Samples().Where(n => n.EndsWith("/world.json")).Select(n => n.Split('/')[1]))); return 1; }
             string path = Path.Combine(args[1], "world.json");
@@ -140,7 +140,7 @@ Defaults: --days 365, --seed from the world file, --runs 1, --out ./out, --port 
 
         static IEnumerable<string> Samples() => Assembly.GetExecutingAssembly().GetManifestResourceNames().Select(n => n.Replace('\\', '/')).Where(n => n.StartsWith("samples/"));
 
-        /// <summary>A bundled sample world (default: three-towns).</summary>
-        public static string SampleWorld(string name = "three-towns") => Studio.Resource("samples/" + name + "/world.json");
+        /// <summary>A bundled sample world (default: riverland).</summary>
+        public static string SampleWorld(string name = "riverland") => Studio.Resource("samples/" + name + "/world.json");
     }
 }

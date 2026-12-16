@@ -27,6 +27,11 @@ button.on{background:var(--grid)}
 .panel details details{border:0;padding:2px 0 2px 12px}
 .panel summary{font-weight:600;font-size:13px;color:var(--text);padding:3px 0}
 .panel details details summary{font-weight:500;color:var(--muted)}
+.mod summary{display:flex;gap:8px;align-items:flex-start}
+.panel .mod>summary{color:var(--text);padding:4px 0}
+.mod summary input{margin:2px 0 0;accent-color:var(--s1)}
+.mod summary b{display:block;font-weight:600}
+.mod summary small{font-weight:400;color:var(--muted)}
 .lever{display:grid;grid-template-columns:1fr 150px 74px;gap:8px;align-items:center;font-size:12px;padding:3px 0 3px 4px}
 .lever span.v{text-align:right;font-variant-numeric:tabular-nums;color:var(--text)}
 .lever input[type=range]{width:100%;accent-color:var(--s1)}
@@ -67,7 +72,7 @@ button.on{background:var(--grid)}
     <div class="panel" id="levers">
       <h4>Levers</h4>
       <p class="hint">Every important number in the world. Changes re-run the simulation. Blue labels differ from the loaded world.</p>
-      <input class="search" id="search" placeholder="Filter levers (e.g. tax, wage, grain, Saltmere)">
+      <input class="search" id="search" placeholder="Filter levers (e.g. tax, wage, rent, grain)">
       <div class="row"><button id="resetAll">Reset all levers</button></div>
       <div id="leverTree"></div>
     </div>
@@ -124,48 +129,61 @@ button.on{background:var(--grid)}
   var base = null, def = null, samples = [], scenarios = [], last = null, baseline = null, timer = null, auto = true, busy = false, again = false;
 
   // ------------------------------------------------------------------ lever specs
+  // [setting, label, min, max, step, kind]; what a setting does is explained in docs/world-format.md
   var SETTINGS = [
-    ['Markets & prices', [
-      ['retailMarkupBp', 'Retail markup', 0, 5000, 50, 'bp'], ['bidDiscountBp', 'Market bid discount', 0, 5000, 50, 'bp'],
-      ['handlingFeeBp', 'Wholesale handling fee', 0, 3000, 25, 'bp'], ['targetCoverDays', 'Stock cover the market aims for (days)', 1, 20, 1, ''],
-      ['targetStepBp', 'Max daily change of stock target', 100, 5000, 50, 'bp'], ['salesTrendDays', 'Sales trend window (days)', 1, 30, 1, ''],
-      ['priceElasticityBp', 'Price sensitivity to stock', 0, 30000, 250, 'bp'], ['minPriceBp', 'Price floor (share of reference)', 500, 10000, 100, 'bp'],
-      ['maxPriceBp', 'Price cap (share of reference)', 10000, 100000, 1000, 'bp'], ['priceDriftBp', 'Inflation speed (weekly reference drift)', 0, 2000, 25, 'bp']]],
-    ['Labour & wages', [
-      ['workMinutesPerDay', 'Working minutes per day', 120, 720, 10, ''], ['reviewDays', 'Review period (days)', 1, 30, 1, ''],
-      ['wageStepBp', 'Wage change per review', 0, 2000, 25, 'bp'], ['targetUnemploymentBp', 'Target unemployment', 0, 5000, 50, 'bp']]],
-    ['Households', [
-      ['savingsDays', 'Savings buffer (days of needs)', 0, 60, 1, ''], ['alphaBp', 'Spend share of surplus income (alpha)', 0, 10000, 100, 'bp'],
-      ['lambdaBp', 'Spend share of savings per day (lambda)', 0, 5000, 50, 'bp'], ['servicesShareBp', 'Share of spending on local services', 0, 10000, 100, 'bp']]],
+    ['Markets and prices', [
+      ['priceStepBp', 'Most a price moves in a day', 0, 1000, 10, 'bp'], ['knownSellers', 'Sellers a family knows for each good', 1, 12, 1, ''],
+      ['sellerPreferenceBp', 'How picky buyers are beyond price', 0, 10000, 100, 'bp'], ['merchantMarginBp', 'Margin merchants want', 0, 6000, 50, 'bp']]],
+    ['Work and wages', [
+      ['workMinutesPerDay', 'Working minutes a day', 120, 720, 10, ''], ['wageStepBp', 'Most a wage offer moves in a week', 0, 1000, 10, 'bp'],
+      ['layoffShareBp', 'Surplus staff let go each week', 0, 10000, 100, 'bp'], ['wageIndexationBp', 'Pay keeps up with prices', 0, 10000, 100, 'bp'],
+      ['switchCostBp', 'Better offer needed to change job', 0, 5000, 50, 'bp'], ['applicationsPerDay', 'Job applications a day', 1, 10, 1, ''],
+      ['skillGrowthPerYearBp', 'Skill gained a year on the job', 0, 2000, 10, 'bp'], ['skillDecayPerYearBp', 'Skill lost a year out of work', 0, 3000, 10, 'bp']]],
+    ['Families', [
+      ['spendSurplusBp', 'Share of spare income spent', 0, 10000, 100, 'bp'], ['wealthAdjustPerMonthBp', 'Speed of running savings up or down (a month)', 0, 10000, 100, 'bp'],
+      ['cashBufferDays', 'Days of spending kept in cash', 1, 90, 1, '']]],
     ['Businesses', [
-      ['firmReserveDays', 'Firm cash reserve (days of costs)', 0, 60, 1, ''], ['firmMinMarginBp', 'Firm minimum margin to produce', 0, 5000, 50, 'bp'],
-      ['tillReserveDays', 'Market cash reserve (days of purchases)', 0, 30, 1, ''], ['payoutDays', 'Dividend & rebate interval (days)', 1, 30, 1, '']]],
-    ['Firms: entry, growth & exit', [
-      ['firmDynamics', 'Firms open, grow, shrink and close', 0, 1, 1, 'bool'], ['entryMarginBp', 'Profit margin that attracts a new firm', 0, 10000, 100, 'bp'],
-      ['entryCoverBp', 'Shortage needed for entry (stock vs target)', 0, 10000, 100, 'bp'], ['newFirmWorkers', 'Workers a new firm starts with', 1, 50, 1, ''],
-      ['maxFirmsPerRecipe', 'Max firms per recipe per town', 1, 12, 1, ''], ['expandUtilisationBp', 'Busy share at which firms expand', 5000, 10000, 100, 'bp'],
-      ['shrinkUtilisationBp', 'Busy share below which firms shrink', 0, 8000, 100, 'bp'], ['expandStepBp', 'Growth per step', 500, 10000, 100, 'bp'],
-      ['exitLossDays', 'Days of losses before a firm closes', 7, 365, 7, ''], ['founderEquityBp', 'Share of start-up cost the founder pays', 0, 10000, 100, 'bp']]],
-    ['Capital & technology', [
-      ['capitalBoostBp', 'Output boost from full equipment', 0, 20000, 250, 'bp'], ['capitalPerWorker', 'Equipment units per worker', 0, 5, 1, ''],
-      ['depreciationPerYearBp', 'Equipment wear per year', 0, 10000, 100, 'bp'], ['startingEquipmentBp', 'Opening equipment (share of full)', 0, 10000, 100, 'bp'],
-      ['productivityGrowthPerYearBp', 'Technology growth per year', 0, 2000, 10, 'bp']]],
-    ['Banking & credit', [
-      ['depositShareBp', 'Share of spare cash households save', 0, 10000, 100, 'bp'], ['loanSpreadBp', 'Loan rate above the policy rate', 0, 3000, 25, 'bp'],
-      ['loanTermDays', 'Loan term (days)', 30, 1440, 30, ''], ['loanGraceDays', 'Days in arrears before bankruptcy', 0, 180, 5, ''],
-      ['bankReserveRatioBp', 'Reserve ratio (share of deposits kept)', 0, 10000, 100, 'bp'], ['loanCoverBp', 'Profit cover needed for a loan', 0, 50000, 500, 'bp']]],
-    ['Government', [
-      ['treasuryReserveDays', 'Treasury reserve (days of payroll)', 0, 120, 1, ''], ['rebateShareBp', 'Share of surplus rebated to residents', 0, 10000, 100, 'bp']]],
-    ['Trade', [
-      ['haulMinutesPer100UnitKm', 'Hauling labour (min per 100 units·km)', 0, 200, 1, ''], ['traderMinMarginBp', 'Trader minimum margin', 0, 5000, 50, 'bp']]],
-    ['Population', [
-      ['populationDynamics', 'Population changes (births, deaths, migration, mobility)', 0, 1, 1, 'bool'],
-      ['birthRatePerYearBp', 'Birth rate per year', 0, 2000, 10, 'bp'], ['deathRatePerYearBp', 'Death rate per year', 0, 2000, 10, 'bp'],
-      ['famineDeathPerYearBp', 'Extra deaths per year at total famine', 0, 100000, 1000, 'bp'], ['migrationBp', 'Migration speed', 0, 2000, 10, 'bp'],
-      ['migrationGapBp', 'Prospect gap before people migrate', 0, 10000, 100, 'bp'], ['mobilityBp', 'Social mobility speed', 0, 500, 5, 'bp'],
-      ['mobilityThresholdBp', 'Wealth (share of stratum above) needed to rise', 0, 10000, 100, 'bp']]]
+      ['firmDynamics', 'Firms open and close', 0, 1, 1, 'bool'], ['firmReserveDays', 'Cash reserve (days of costs)', 0, 120, 1, ''], ['startupMaxWorkers', 'Most workers a new firm starts with', 1, 200, 1, ''],
+      ['startupMonths', 'Months of costs a founder sets aside', 0, 12, 1, ''], ['selfEmploymentPerMonthBp', 'Jobless who start alone, a month', 0, 1000, 10, 'bp'], ['commodityStorageDays', 'Storage at mines and wells (days)', 0, 120, 1, '']]],
+    ['Machines and technology', [
+      ['capitalBoostBp', 'Extra output from full equipment', 0, 20000, 250, 'bp'], ['capitalPerWorker', 'Equipment per worker', 0, 5, 1, ''], ['depreciationPerYearBp', 'Equipment wear a year', 0, 10000, 100, 'bp'],
+      ['startingEquipmentBp', 'Equipment at the start (share of full)', 0, 10000, 100, 'bp'], ['productivityGrowthPerYearBp', 'Growth in output per worker from outside, a year', 0, 1000, 10, 'bp']]],
+    ['Banks and money', [
+      ['loanSpreadBp', 'Loan rate above the policy rate', 0, 3000, 25, 'bp'], ['loanTermDays', 'Loan term (days)', 30, 3600, 30, ''], ['loanGraceDays', 'Days in arrears before bankruptcy', 0, 360, 5, ''],
+      ['bankReserveRatioBp', 'Deposits a bank keeps in cash', 0, 10000, 100, 'bp'], ['riskPremiumBp', 'Extra interest for risky firms', 0, 10000, 100, 'bp'], ['automaticRate', 'Central bank sets the rate itself', 0, 1, 1, 'bool'],
+      ['inflationTargetBp', 'Inflation target', -200, 2000, 25, 'bp'], ['neutralRateBp', 'Normal interest rate', 0, 2000, 25, 'bp'], ['moneyGrowthPerYearBp', 'New money a year', 0, 5000, 25, 'bp'], ['publicBorrowing', 'Towns borrow in a slump', 0, 1, 1, 'bool']]],
+    ['Transport', [
+      ['haulMinutesPer100UnitKm', 'Crew time (minutes per 100 units and km)', 0, 50, 1, ''], ['carrierCapacity', 'Load of a new lorry (0: no new ones)', 0, 20000, 100, ''], ['carrierSpeedKmPerDay', 'Speed of a new lorry (km a day)', 5, 1000, 5, ''],
+      ['shipCapacity', 'Load of a new ship (0: no new ones)', 0, 200000, 1000, ''], ['transportFuelPer100UnitKmMilli', 'Fuel burnt (thousandths per 100 units and km)', 0, 200, 1, '']]],
+    ['People', [
+      ['populationDynamics', 'Births, ageing and deaths', 0, 1, 1, 'bool'], ['migration', 'Families move between towns', 0, 1, 1, 'bool'], ['lifeExpectancyYears', 'Life expectancy', 30, 100, 1, ''],
+      ['fertilityX100', 'Children per woman (hundredths)', 0, 800, 5, ''], ['adultAge', 'Age people start work', 12, 25, 1, ''], ['retirementAge', 'Retirement age', 45, 90, 1, ''], ['schoolEndAge', 'School leaving age', 6, 18, 1, ''],
+      ['educationSkillPerYearBp', 'Skill gained by a year at school', 0, 2000, 10, 'bp'], ['famineMortalityPerYearBp', 'Deaths a year among the starving', 0, 30000, 500, 'bp'], ['movingCostPerKm', 'Cost of moving home (per person and km)', 0, 1000, 5, 'money']]],
+    ['Weather', [
+      ['weatherVolatilityBp', 'How much the weather changes from day to day', 0, 1000, 10, 'bp'], ['weatherPersistenceBp', 'How long good or bad weather lasts', 9000, 10000, 5, 'bp']]]
   ];
-  var DEFAULTS = { workMinutesPerDay: 480, retailMarkupBp: 800, bidDiscountBp: 800, handlingFeeBp: 200, targetCoverDays: 4, targetStepBp: 1000, salesTrendDays: 7, minPriceBp: 3000, maxPriceBp: 40000, priceElasticityBp: 10000, reviewDays: 7, wageStepBp: 200, targetUnemploymentBp: 1000, savingsDays: 5, alphaBp: 8500, lambdaBp: 1000, firmReserveDays: 3, firmMinMarginBp: 0, firmDynamics: true, entryMarginBp: 2500, entryCoverBp: 8000, newFirmWorkers: 10, maxFirmsPerRecipe: 4, expandUtilisationBp: 9000, shrinkUtilisationBp: 3000, expandStepBp: 2000, exitLossDays: 84, founderEquityBp: 5000, capitalBoostBp: 5000, capitalPerWorker: 1, depreciationPerYearBp: 2000, startingEquipmentBp: 6000, productivityGrowthPerYearBp: 0, depositShareBp: 3000, loanSpreadBp: 300, loanTermDays: 360, loanGraceDays: 30, bankReserveRatioBp: 2000, loanCoverBp: 15000, tillReserveDays: 2, treasuryReserveDays: 14, rebateShareBp: 8000, haulMinutesPer100UnitKm: 20, traderMinMarginBp: 500, priceDriftBp: 200, servicesShareBp: 3000, payoutDays: 1, populationDynamics: true, birthRatePerYearBp: 250, deathRatePerYearBp: 200, famineDeathPerYearBp: 40000, migrationBp: 150, migrationGapBp: 1500, mobilityBp: 20, mobilityThresholdBp: 4000 };
+  // the parts of the simulation that can be switched on and off
+  var MODULES = [
+    ['housing', 'Housing', 'Rents, home ownership, mortgages, builders, evictions', false, [
+      ['vacancyBp', 'Homes standing empty at the start', 0, 5000, 50, 'bp'], ['ownersBp', 'Families who own their home at the start', 0, 10000, 100, 'bp'], ['socialBp', 'Homes let cheaply by the town at the start', 0, 10000, 100, 'bp'],
+      ['maxLoanToValueBp', 'Most of a price a bank lends', 0, 10000, 100, 'bp'], ['maxPaymentShareBp', 'Most of its income a family may owe each month', 500, 10000, 100, 'bp'], ['mortgageMonths', 'Mortgage term (months)', 60, 480, 12, ''],
+      ['evictionDays', 'Days behind with the rent before eviction', 15, 360, 5, ''], ['buildDays', 'Days to build a home', 30, 720, 10, ''], ['trendBeliefBp', 'Buyers expect price rises to go on', 0, 10000, 100, 'bp']]],
+    ['politics', 'Politics', 'Approval, elections, strikes, governments that react', true, [
+      ['reacts', 'Governments change policy by themselves', 0, 1, 1, 'bool'], ['termDays', 'Days between elections', 90, 2880, 30, ''], ['firstElectionDay', 'Day of the first election', 1, 2880, 1, ''], ['turnoutBp', 'Turnout', 0, 10000, 100, 'bp'],
+      ['policyDays', 'Days before the same policy changes again', 30, 720, 30, ''], ['strikeApprovalBp', 'Approval below which people strike', 0, 10000, 100, 'bp'], ['strikeChanceBp', 'Chance of a strike then, a month', 0, 10000, 100, 'bp'], ['fallMonths', 'Months of very low approval before a government falls', 0, 36, 1, '']]],
+    ['currencies', 'Currencies', 'Each nation its own money, with exchange rates', true, [
+      ['marketDepthBp', 'Size of the exchange market', 100, 20000, 100, 'bp'], ['bankAbroadBp', 'Bank money that may go abroad', 0, 10000, 100, 'bp'], ['reservesBp', 'Reserves behind a fixed rate', 0, 20000, 100, 'bp'], ['pegBandBp', 'How far a fixed rate may stray', 0, 1500, 25, 'bp']]],
+    ['knowledge', 'Education and technology', 'College, research, know-how that spreads', false, [
+      ['collegeYears', 'Years of college', 0, 10, 1, ''], ['collegeFeeBp', 'Yearly fee (share of a year\'s pay)', 0, 20000, 100, 'bp'], ['collegeSkillPerYearBp', 'Pay gained by each year of it', 0, 3000, 50, 'bp'], ['pupilsPerTeacher', 'Children one teacher can teach well', 5, 60, 1, ''],
+      ['researchBp', 'Work that goes into research at a healthy profit', 0, 2000, 25, 'bp'], ['ideasPerYearBp', 'Chance a year that it finds something', 0, 10000, 100, 'bp'], ['ideaGainBp', 'What an idea adds to output', 0, 2000, 25, 'bp'], ['diffusionPerYearBp', 'Speed of copying better firms, a year', 0, 10000, 100, 'bp']]],
+    ['partners', 'Partners', 'Families pool savings to start and own businesses', false, [
+      ['maxPartners', 'Most families in one business', 2, 20, 1, ''], ['asked', 'Families a founder asks', 0, 100, 1, ''], ['mostOfSavingsBp', 'Most of its savings a partner puts in', 0, 10000, 100, 'bp'], ['leadStakeBp', 'Least the founder must put in', 0, 10000, 100, 'bp'], ['partnerPremiumBp', 'Extra return partners want', 0, 3000, 25, 'bp']]],
+    ['war', 'War', 'Armies, sieges, refugees and war debt, when a war breaks out', true, [
+      ['warDraftBp', 'Workforce called up in a war', 0, 4000, 50, 'bp'], ['payBp', 'Soldiers\' pay (share of a worker\'s)', 0, 20000, 100, 'bp'], ['marchKmPerDay', 'March (km a day)', 5, 100, 1, ''], ['defenceBonusBp', 'Strength of defenders', 10000, 60000, 500, 'bp'],
+      ['casualtyPerDayBp', 'Losses on a day of battle', 0, 1000, 10, 'bp'], ['siegeDays', 'Days a besieged town holds out', 5, 360, 5, ''], ['damagePerDayBp', 'Damage to a town a day', 0, 1000, 10, 'bp']]],
+    ['randomEvents', 'Random events', 'Droughts, fires, epidemics, floods, discoveries', false, []]
+  ];
+  var DEFAULTS = {}, MODULE_DEFAULTS = {}; // the engine's own, from /api/defaults
 
   function minor() { return (def && def.currency && def.currency.minorPerMajor) || 100; }
   function show(kind, v) {
@@ -178,12 +196,43 @@ button.on{background:var(--grid)}
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function get(o, path) { return path.reduce(function (a, k) { return a == null ? a : a[k]; }, o); }
 
+  function defaultOf(path, other) {
+    if (path[0] !== 'settings') return other;
+    var v = path.length === 2 ? DEFAULTS[path[1]] : (MODULE_DEFAULTS[path[1]] || {})[path[2]];
+    return v === undefined || v === null ? other : v;
+  }
+  function isOn(key) { var m = def.settings[key]; return !!m && m.enabled !== false; }
+
+  // a part of the simulation: a switch, what it adds, and its own settings when it is on
+  function moduleRow(parent, m) {
+    var key = m[0], needsNation = m[3] && !nationsOf(def).length, g = group(parent, m[1]), head = g.querySelector('summary');
+    g.className = 'mod'; g.dataset.text += ' ' + m[2].toLowerCase(); head.textContent = '';
+    var box = document.createElement('input'); box.type = 'checkbox'; box.checked = isOn(key) && !needsNation; box.disabled = needsNation; box.setAttribute('aria-label', m[1]);
+    var t = document.createElement('span'); t.innerHTML = '<b></b><small></small>'; t.firstChild.textContent = m[1]; t.lastChild.textContent = needsNation ? 'Needs a nation' : m[2];
+    head.appendChild(box); head.appendChild(t);
+    box.addEventListener('click', function (e) { e.stopPropagation(); });
+    box.addEventListener('change', function () {
+      var st = def.settings;
+      if (box.checked) { if (!st[key]) st[key] = clone((base.settings[key]) || MODULE_DEFAULTS[key]); st[key].enabled = true; }
+      else if (st[key]) st[key].enabled = false;
+      var open = g.open; fill(); g.open = open || box.checked; schedule();
+    });
+    function fill() {
+      Array.prototype.slice.call(g.querySelectorAll('.lever, .hint')).forEach(function (x) { x.remove(); });
+      if (!isOn(key)) { var p = document.createElement('p'); p.className = 'hint'; p.textContent = 'Switched off.'; g.appendChild(p); return; }
+      if (key === 'randomEvents') { Object.keys(MODULE_DEFAULTS[key]).forEach(function (k) { if (k !== 'enabled') lever(g, words(k), ['settings', key, k], 0, countMax(MODULE_DEFAULTS[key][k], 100), 1, ''); }); return; }
+      m[4].forEach(function (s) { lever(g, s[1], ['settings', key, s[0]], s[2], s[3], s[4], s[5]); });
+    }
+    fill();
+  }
+  function words(k) { var w = k.replace(/([A-Z])/g, ' $1').toLowerCase(); return w.charAt(0).toUpperCase() + w.slice(1); }
+
   // one slider row; path is the location inside the world definition
   function lever(parent, label, path, min, max, step, kind) {
     var obj = get(def, path.slice(0, -1)), key = path[path.length - 1];
     if (obj == null) return;
-    if (obj[key] == null && kind !== 'bool') obj[key] = path[0] === 'settings' ? DEFAULTS[key] : 0;
-    var orig = get(base, path); if (orig == null) orig = path[0] === 'settings' ? DEFAULTS[key] : obj[key];
+    if (obj[key] == null && kind !== 'bool') obj[key] = defaultOf(path, 0);
+    var orig = get(base, path); if (orig == null) orig = defaultOf(path, obj[key]);
     var row = document.createElement('div'); row.className = 'lever'; row.dataset.text = (parent.dataset.text || '') + ' ' + label.toLowerCase();
     var n = document.createElement('span'); n.className = 'n'; n.textContent = label;
     var input = document.createElement('input'); input.type = 'range'; input.min = min; input.max = max; input.step = step;
@@ -212,7 +261,9 @@ button.on{background:var(--grid)}
 
   function buildLevers() {
     var tree = $('leverTree'); tree.innerHTML = ''; tree.dataset.text = '';
-    var gs = group(tree, 'Global settings', true);
+    var gm = group(tree, 'Parts of the simulation', true);
+    MODULES.forEach(function (m) { moduleRow(gm, m); });
+    var gs = group(tree, 'Global settings');
     SETTINGS.forEach(function (sec) { var g = group(gs, sec[0]); sec[1].forEach(function (s) { lever(g, s[1], ['settings', s[0]], s[2], s[3], s[4], s[5]); }); });
 
     var nations = (def.nations || []).map(function (n, i) { return { n: n, path: ['nations', i] }; });
@@ -519,6 +570,14 @@ button.on{background:var(--grid)}
     document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
 
+  // an open dropdown sits under its button, moved sideways as far as it must to stay on screen
+  function place() {
+    document.querySelectorAll('.panel.open').forEach(function (p) {
+      var w = document.documentElement.clientWidth, at = p.parentNode.getBoundingClientRect().left;
+      p.style.right = 'auto'; p.style.left = (Math.max(8, Math.min(at, w - p.offsetWidth - 8)) - at) + 'px';
+    });
+  }
+  window.addEventListener('resize', place);
   // dropdowns: one open at a time, close on outside click
   ['levers', 'map', 'scenarios', 'more'].forEach(function (id) {
     var btn = $(id === 'levers' ? 'leversBtn' : id === 'map' ? 'mapBtn' : id === 'scenarios' ? 'scenBtn' : 'moreBtn');
@@ -526,7 +585,7 @@ button.on{background:var(--grid)}
       e.stopPropagation();
       var open = !$(id).classList.contains('open');
       document.querySelectorAll('.panel').forEach(function (p) { p.classList.remove('open'); });
-      if (open) $(id).classList.add('open');
+      if (open) { $(id).classList.add('open'); place(); }
     });
     $(id).addEventListener('click', function (e) { e.stopPropagation(); });
   });
@@ -557,7 +616,7 @@ button.on{background:var(--grid)}
       .then(function (r) { return r.text(); }).then(function (html) { download('report.html', html, 'text/html'); });
   });
 
-  Promise.all([fetch('/api/samples').then(function (r) { return r.json(); }), fetch('/api/scenarios').then(function (r) { return r.json(); })])
+  fetch('/api/defaults').then(function (r) { return r.json(); }).then(function (d) { DEFAULTS = d.settings; MODULE_DEFAULTS = d.modules; return Promise.all([fetch('/api/samples').then(function (r) { return r.json(); }), fetch('/api/scenarios').then(function (r) { return r.json(); })]); })
     .then(function (x) {
       samples = x[0]; scenarios = x[1];
       samples.forEach(function (s) { var o = document.createElement('option'); o.textContent = s.name; $('world').appendChild(o); });
@@ -566,7 +625,7 @@ button.on{background:var(--grid)}
       // deep links: #levers or #scenarios opens that dropdown (handy for docs and teaching handouts)
       var hash = location.hash.replace('#', '');
       if (hash === 'live') mode(true);
-      if (hash === 'levers' || hash === 'map' || hash === 'scenarios') $(hash).classList.add('open');
+      if (hash === 'levers' || hash === 'map' || hash === 'scenarios') { $(hash).classList.add('open'); place(); }
     })
     .catch(function (e) { showErrors(['Could not load the studio: ' + e.message]); });
 })();

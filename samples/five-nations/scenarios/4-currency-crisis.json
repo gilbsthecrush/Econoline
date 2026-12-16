@@ -1,0 +1,15 @@
+{
+  // Meridia fixes its peso to the Aldmark mark, then pays its bills with new money. Prices at home climb, the fixed peso looks dearer by the
+  // month, and the central bank sells reserves to hold it. Banks see it coming. When the reserves are gone the peso falls.
+  // What happens to the price of imports, to exports, and to the government?
+  "name": "Currency crisis",
+  "description": "Meridia fixes its exchange rate on day 30 and prints money every three months from day 180 to 540. Needs the currencies module.",
+  "events": [
+    { "day": 30, "type": "exchangeRate", "nation": "meridia", "to": "aldmark", "goal": "peg", "bp": 10000, "label": "Fixed peso" },
+    { "day": 180, "type": "stimulus", "nation": "meridia", "amount": 60000, "label": "New money" },
+    { "day": 270, "type": "stimulus", "nation": "meridia", "amount": 60000 },
+    { "day": 360, "type": "stimulus", "nation": "meridia", "amount": 60000 },
+    { "day": 450, "type": "stimulus", "nation": "meridia", "amount": 60000 },
+    { "day": 540, "type": "stimulus", "nation": "meridia", "amount": 60000 }
+  ]
+}

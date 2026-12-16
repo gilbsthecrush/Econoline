@@ -15,7 +15,7 @@
   }; // a world's switched-on modules add theirs when it starts
   var NOISY = { unemployment: 1, unmet: 1, outputPerHead: 1 };
   var CHARTS = ['unemployment', 'cpi', 'unmet', 'wage', 'wealthPerHead', 'firms'];
-  var KIND = { policy: 'Government', election: 'Election', strike: 'Strike', homes: 'Housing', prices: 'Prices', jobs: 'Jobs', famine: 'Hunger', recovered: 'Recovery', goal: 'Goal', bankrun: 'Bank run', event: 'Policy', random: 'Nature', war: 'War', battle: 'Battle', captured: 'Captured', seized: 'Seized', destroyed: 'Destroyed',
+  var KIND = { policy: 'Government', election: 'Election', strike: 'Strike', homes: 'Housing', currency: 'Exchange', invention: 'Invention', schools: 'Schools', default: 'Default', prices: 'Prices', jobs: 'Jobs', famine: 'Hunger', recovered: 'Recovery', goal: 'Goal', bankrun: 'Bank run', event: 'Policy', random: 'Nature', war: 'War', battle: 'Battle', captured: 'Captured', seized: 'Seized', destroyed: 'Destroyed',
     founded: 'New firm', closed: 'Closure', bankrupt: 'Bankruptcy', sold: 'Takeover' };
   var BUSINESS = { founded: 1, closed: 1, bankrupt: 1, sold: 1, destroyed: 1, seized: 1 };
   var SPEEDS = [['1 day/s', 1, 1000], ['5', 1, 200], ['20', 4, 200], ['Fast', 10, 0]];
@@ -158,7 +158,7 @@
     });
     var key = $('mapkey'); key.innerHTML = '';
     map.nations.forEach(function (n, i) { var s = h('button', null, null, key); s.style.cssText = 'border:0;padding:0;background:none;font-size:12px'; var d = h('i', null, null, s); d.style.borderColor = slot(i); s.appendChild(document.createTextNode(n.name)); s.title = 'Show ' + n.name; s.onclick = function () { choose(sel && sel.n === i ? null : { n: i }); }; });
-    h('span', null, '● lorry   ■ ship   dashed line: sea lane   red line: closed', key);
+    h('span', null, '● lorry  ·  ■ ship  ·  dashed line: sea lane  ·  red line: closed', key);
   }
   function drawMap() {
     if (!nodes) return; var vals = map.towns.map(function (_, i) { return recent({ t: i }, shade); }), lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
@@ -212,7 +212,7 @@
     else if (sel || map.nations.length < 2) lines = map.towns.map(function (t, i) { return { name: t.name, w: { t: i }, c: i, size: recent({ t: i }, 'population'), n: nationAt(i) }; }).filter(function (l) { return !sel || l.n === sel.n; }).sort(function (a, b) { return b.size - a.size; }).slice(0, 8).map(function (l, i, all) { l.c = all.map(function (x) { return x.w.t; }).sort(function (a, b) { return a - b; }).indexOf(l.w.t); return l; });
     else lines = map.nations.map(function (n, i) { return { name: n.name, w: { n: i }, c: i }; }).slice(0, 8);
     var D = { days: at.map(function (i) { return rows[i].day; }), events: [] };
-    st.orders.forEach(function (o) { var d = D.days.reduce(function (a, b) { return Math.abs(b - o.day) < Math.abs(a - o.day) ? b : a; }); if (Math.abs(d - o.day) <= every) D.events.push({ day: d, label: o.label || o.type }); });
+    st.orders.forEach(function (o) { var d = D.days.reduce(function (a, b) { return Math.abs(b - o.day) < Math.abs(a - o.day) ? b : a; }); if (Math.abs(d - o.day) <= every) D.events.push({ day: d, label: o.label || (spec(o.type) || [0, o.type])[1] }); });
     CHARTS.concat(map.extra).forEach(function (m) {
       Econoline.chart(host, D, MEASURE[m][0], MEASURE[m][2] + (NOISY[m] ? ' · 7-day average' : ''), lines.map(function (l) {
         return { name: l.name, c: l.c, dash: l.dash, v: at.map(function (i) { if (!NOISY[m]) return value(rows[i], l.w, m); var s = 0, k = 0; for (var j = Math.max(0, i - 6); j <= i; j++) { s += value(rows[j], l.w, m); k++; } return s / k; }) };
@@ -260,7 +260,7 @@
       ['collegeFee', 'College fees', 'any', [['bp', 'A year\'s fee as % of a year\'s pay', 0, 'pc']], 'collegeFeeBp'], ['researchSupport', 'Pay towards research', 'any', [['bp', 'Share of the cost the state pays (%)', 30, 'pc']], 'researchSupportBp']], 'knowledge'],
     ['Trade and prices', [
       ['tariff', 'Tariff on imports', 'nation', [['bp', 'New rate (%)', 10, 'pc']], 'tariffBp'], ['borders', 'Open or close the borders', 'nation', [['amount', 'Borders', 0, 'yes']], 'openBorders'], ['embargo', 'Embargo', 'pair', [DAYS]], ['closeRoute', 'Close a road', 'road', [DAYS]],
-      ['priceCap', 'Price cap', 'any', [['good'], ['amount', 'Highest price (0 lifts it)', 5, 'money']]], ['ration', 'Ration a good', 'any', [['good'], ['amount', 'Thousandths of a unit per person per day (0 lifts it)', 500]]], ['exportPrice', 'Export price', 'nation', [['good'], ['amount', 'Price abroad (0 lifts it)', 10, 'money']]]]],
+      ['priceCap', 'Price cap', 'any', [['good'], ['amount', 'Highest price (0 lifts it)', 5, 'money']]], ['ration', 'Ration a good', 'any', [['good'], ['amount', 'Units per person per day (0 lifts it)', 0.5, 'milli']]], ['exportPrice', 'Export price', 'nation', [['good'], ['amount', 'Price abroad (0 lifts it)', 10, 'money']]]]],
     ['Shocks', [
       ['yield', 'Change output', 'any', [['recipe'], ['bp', 'Output as % of normal', 50, 'pc'], DAYS]], ['productivity', 'Lasting change in productivity', 'world', [['recipe'], ['bp', 'New level as % of today', 120, 'pc']]], ['population', 'Epidemic or influx', 'any', [['bp', 'People as % of today', 95, 'pc']]]]],
     ['War', [
@@ -298,7 +298,8 @@
       e.preventDefault(); var v = {}, minor = (map.currency && map.currency.minorPerMajor) || 100; Array.prototype.forEach.call(form.elements, function (x) { if (x.name) v[x.name] = x.value; });
       var ev = { type: a[5] || a[0] }; if (v.where) ev[v.where[0] === 'n' ? 'nation' : 'town'] = v.where.slice(2); ['nation', 'town', 'from', 'to', 'good', 'recipe', 'goal'].forEach(function (k) { if (v[k]) ev[k] = v[k]; });
       if (v.road) { var r = map.routes[+v.road.slice(1)]; ev.from = r.a; ev.to = r.b; }
-      a[3].forEach(function (f) { if (v[f[0]] == null || f[0] === 'good' || f[0] === 'recipe' || f[0] === 'goal') return; ev[f[0]] = Math.round(+v[f[0]] * (f[3] === 'pc' ? 100 : f[3] === 'money' ? minor : 1)); });
+      if (ev.type === 'exchangeRate') { ev.nation = ev.from; delete ev.from; } // only one side acts
+      a[3].forEach(function (f) { if (v[f[0]] == null || f[0] === 'good' || f[0] === 'recipe' || f[0] === 'goal') return; ev[f[0]] = Math.round(+v[f[0]] * (f[3] === 'pc' ? 100 : f[3] === 'milli' ? 1000 : f[3] === 'money' ? minor : 1)); });
       post('order', { event: ev }).then(function (s) { showErrors([]); take(s); $('actNow').textContent = 'Ordered. It takes effect tomorrow' + (playing ? '.' : ': press Play.'); drawOrders(); }).catch(function (x) { if (x.message) showErrors([x.message]); });
     };
     h('ul', 'orders', null, b).id = 'orders'; drawNow(); drawOrders();
@@ -309,7 +310,7 @@
     var seen = {}; list.forEach(function (x) { var v = x[k]; if (v == null) return; seen[k === 'openBorders' ? (v ? 'open' : 'closed') : k === 'runsItself' ? (v ? 'the government decides' : 'you decide') : /Bp$/.test(k) ? (v < 0 ? 'none' : v / 100 + '%') : k === 'service' ? String(v) : Econoline.money(v)] = 1; });
     var all = Object.keys(seen); p.textContent = all.length ? 'Now: ' + all.slice(0, 5).join(', ') + (all.length > 5 ? '…' : '') : '';
   }
-  function drawOrders() { var u = $('orders'); if (!u) return; u.innerHTML = ''; st.orders.slice().reverse().forEach(function (o) { h('li', null, 'Day ' + o.day + ': ' + o.type + [o.nation, o.town, o.from, o.to].filter(Boolean).map(function (x) { return ' · ' + nameOf(x); }).join('') + (o.good ? ' · ' + o.good : ''), u); }); }
+  function drawOrders() { var u = $('orders'); if (!u) return; u.innerHTML = ''; st.orders.slice().reverse().forEach(function (o) { h('li', null, 'Day ' + o.day + ': ' + (o.label || (spec(o.type) || [0, o.type])[1]) + [o.nation, o.town, o.from, o.to].filter(Boolean).map(function (x) { return ' · ' + nameOf(x); }).join('') + (o.good ? ' · ' + o.good : ''), u); }); }
 
   function drawFollow(b) {
     b.innerHTML = ''; var f = h('form', 'finder', null, b);

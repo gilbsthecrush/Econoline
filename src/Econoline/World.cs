@@ -171,7 +171,7 @@ namespace Econoline
                 t.Public = pub;
             }
             InitWar();
-            foreach (var t in towns) { OpeningHires(t); RefreshStats(t); }
+            foreach (var t in towns) { OpeningHires(t); if (KnowledgeOn) Practice(t); RefreshStats(t); }
             foreach (var t in towns) foreach (var f in t.firms) { OpeningKnowHow(f); PrimeFirm(f); }
             foreach (var t in towns) { RebuildSellers(t); foreach (var fam in t.families) PrimeFamily(fam); }
             foreach (var b in banks)
@@ -385,7 +385,7 @@ namespace Econoline
             foreach (var p in GoodsLedger.Piles) { sb.Append(p.Owner).Append(':'); for (int g = 0; g < goods.Count; g++) sb.Append(p[g]).Append(','); }
             foreach (var t in towns)
             {
-                sb.Append(t.Id).Append(t.WeatherBp).Append('/').Append(t.rng.State).Append('/');
+                sb.Append(t.Id).Append(t.WeatherBp).Append('/').Append(t.localWeather).Append('/').Append(t.rng.State).Append('/');
                 for (int g = 0; g < goods.Count; g++) sb.Append(t.avgPrice[g]).Append('.').Append(t.unmetEmaMilli[g]).Append(',');
                 foreach (var f in t.families)
                 {
@@ -395,7 +395,7 @@ namespace Econoline
                 }
                 foreach (var f in t.firms)
                 {
-                    sb.Append(f.Id).Append(f.WageOffer).Append('.').Append(f.Vacancies).Append('.').Append(f.profitEma).Append('.').Append(f.batchCarryMilli).Append('.').Append(f.Debt);
+                    sb.Append(f.Id).Append(f.OwnAccount ? "o" : "").Append(f.WageOffer).Append('.').Append(f.Vacancies).Append('.').Append(f.builtCrew).Append('.').Append(f.profitEma).Append('.').Append(f.batchCarryMilli).Append('.').Append(f.Debt);
                     for (int g = 0; g < goods.Count; g++) sb.Append(f.Price[g]).Append('/').Append(f.salesEmaMilli[g]).Append(',');
                 }
             }

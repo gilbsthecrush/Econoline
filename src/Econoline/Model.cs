@@ -226,6 +226,8 @@ namespace Econoline
         public IReadOnlyList<Person> Workers => workers;
         /// <summary>Hourly wage offered for average skill (each worker earns this x their skill).</summary>
         public long WageOffer { get; internal set; }
+        /// <summary>One person working for themselves, who lives on what the business makes rather than on a wage. Ends when they take on staff.</summary>
+        public bool OwnAccount { get; internal set; }
         public int Vacancies { get; internal set; }
         /// <summary>Posted price per good (0 = does not sell it).</summary>
         internal readonly long[] Price;
@@ -341,7 +343,9 @@ namespace Econoline
         public long WarDamage { get; internal set; }
         public int FirmsDestroyed { get; internal set; }
         /// <summary>Today's weather in bp (0 = normal, +/-10000 = extreme).</summary>
+        /// <summary>How good the growing weather is: -10000 (worst) to 10000 (best), 0 = normal.</summary>
         public int WeatherBp { get; internal set; }
+        internal int localWeather;
 
         // statistics, refreshed daily
         public int Population { get; internal set; }
@@ -419,7 +423,7 @@ namespace Econoline
         public long Deaths { get; internal set; }
         public long MigratedIn { get; internal set; }
         public long MigratedOut { get; internal set; }
-        internal long spendEma, rebatesTotal;
+        internal long spendEma, taxEma, benefitsEma, rebatesTotal;
         internal long taxToday, publicPayToday, benefitsToday, birthsToday, deathsToday, hungerDeathsToday, needToday, unmetNeedToday;
         public long TaxToday => taxToday;
         public long PublicPayrollToday => publicPayToday;
@@ -535,7 +539,7 @@ namespace Econoline
         public int SeizeBp { get; internal set; }
         public bool Blockaded(int day) => BlockadedBy != null && BlockadeUntilDay >= day;
         /// <summary>Closed to trade and migration on this day: a flood or closure order, a front line, a siege or a full blockade.</summary>
-        public bool Closed(int day) => ClosedUntilDay >= day || Front || cutUntilDay >= day || (Blockaded(day) && SeizeBp >= 10000);
+        public bool Closed(int day) => ClosedUntilDay >= Math.Max(1, day) || Front || cutUntilDay >= Math.Max(1, day) || (Blockaded(day) && SeizeBp >= 10000);
         public Town Other(Town t) => t == A ? B : t == B ? A : null;
     }
 
