@@ -98,7 +98,7 @@ namespace Econoline
     {
         public string Id, Town, Recipe, Good, Name, Kind, Owner;
         public long Batches, Output, Minutes, Revenue, Cost, Cash, Unsold, Price, Profit;
-        public int Workers, Vacancies, ProductivityBp, UtilisationBp, FoundedDay;
+        public int Workers, Vacancies, ProductivityBp, UtilisationBp, FoundedDay, Owners, KnowHowBp;
         public long WageOffer, Equipment, Debt;
     }
 
@@ -229,7 +229,7 @@ namespace Econoline
                         Id = f.Id, Town = t.Id, Recipe = f.Recipe?.Id ?? "shop", Good = g?.Id ?? "", Name = f.Name, Kind = f.Kind.ToString().ToLowerInvariant(), Owner = f.OwnerId,
                         Batches = f.BatchesToday, Output = f.OutputToday, Minutes = f.MinutesToday, Revenue = f.RevenueToday, Cost = f.CostToday, Cash = f.Cash.Balance, Unsold = unsold,
                         Price = g != null ? f.Price[g.Index] : 0, Profit = f.profitEma, Workers = f.workers.Count, Vacancies = f.Vacancies, ProductivityBp = f.ProductivityBp, UtilisationBp = f.UtilisationBp,
-                        FoundedDay = f.FoundedDay, WageOffer = f.WageOffer, Equipment = f.EquipmentUnits(capitalIdx), Debt = f.Debt,
+                        FoundedDay = f.FoundedDay, WageOffer = f.WageOffer, Equipment = f.EquipmentUnits(capitalIdx), Debt = f.Debt, Owners = f.partners.Count + 1, KnowHowBp = f.KnowHowBp,
                     });
                 }
             });

@@ -175,7 +175,7 @@ namespace Econoline.Cli
                 id = p.Id, name = p.FirstName + " " + f.Surname, age = p.AgeYears, alive = p.Alive, work = p.Alive ? Work(p) : "died", town = f.Town.Id, town_name = f.Town.Name,
                 cls = f.Class, savings = M(f.Wealth), income = M(f.ExpectedIncome), hunger = p.HungerBp / 100, home = HomeOf(f), studies = p.Student, degree = p.Graduate, approves = world.PoliticsOn ? f.ApprovalBp / 100 : -1,
                 family = f.Members.Where(x => x != p).Select(x => new { id = x.Id, name = x.FirstName, age = x.AgeYears, partner = x == p.Partner, work = Work(x) }),
-                firms = w.Owned().Select(x => x.Name + " (" + x.Workers.Count + (x.Workers.Count == 1 ? " worker)" : " workers)")),
+                firms = w.Owned().Select(x => x.Name + " (" + x.Workers.Count + (x.Workers.Count == 1 ? " worker" : " workers") + (x.Partners.Count > 0 ? ", " + world.ShareBp(w.Family, x) / 100 + "% share)" : ")")),
                 story = w.Story.Skip(Math.Max(0, w.Story.Count - 60)).Select(x => new { day = x.Day, kind = x.Kind, text = x.Text }),
             };
         }
@@ -184,7 +184,7 @@ namespace Econoline.Cli
         List<object> Find(Request q)
         {
             int adult = world.Settings.AdultAge; string name = q.Name?.Trim();
-            var owners = new HashSet<Family>(); if (q.Kind == "owner") foreach (var t in world.Towns) foreach (var f in t.Firms) if (f.Owner != null) owners.Add(f.Owner);
+            var owners = new HashSet<Family>(); if (q.Kind == "owner") foreach (var t in world.Towns) foreach (var f in t.Firms) { if (f.Owner != null) owners.Add(f.Owner); foreach (var s in f.Partners) owners.Add(s.Family); }
             var fits = new List<Person>();
             foreach (var t in world.Towns)
             {
@@ -194,7 +194,7 @@ namespace Econoline.Cli
                 foreach (var f in fams)
                     foreach (var p in f.Members)
                     {
-                        if (q.Kind == "student" ? p.AgeYears < world.Settings.SchoolStartAge || p.AgeYears >= adult : p.AgeYears < adult) continue;
+                        if (q.Kind == "student" ? !p.Student && (p.AgeYears < world.Settings.SchoolStartAge || p.AgeYears >= adult) : p.AgeYears < adult) continue;
                         if (q.Kind == "jobless" && (p.Employer != null || !p.WantsWork || p.Soldier || p.AgeYears >= world.Settings.RetirementAge)) continue;
                         if (q.Kind == "soldier" && !p.Soldier) continue;
                         if (q.Kind == "owner" && !owners.Contains(f)) continue;

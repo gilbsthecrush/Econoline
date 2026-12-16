@@ -236,6 +236,23 @@ Education and technology. Leave the block out and everybody leaves school for wo
 | `breakthroughBp` | 300 | ideas that turn out to be five times as good, and make the news |
 | `diffusionPerYearBp` | 1500 | how much of the gap to the best business in town a firm closes in a year by copying (half that for the towns it trades with) |
 
+### settings.partners
+
+Families own businesses together. Leave the block out and every business belongs to one family or to its town; `"partners": {}` switches it on.
+
+A founder who cannot put up enough alone asks relatives and other families in town. They join when the business should earn clearly more than one of their own would have to, put in a limited part of their savings, and get a share in proportion. The founder runs it and needs at least `leadStakeBp` of the money. Groups also buy businesses that would otherwise close, and lorries and ships. Profits, and what is left when a business closes, are paid by share; a share passes to the heir, and when the family in charge dies out the largest partner takes over. From the start the larger businesses and the banks belong to several families.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `enabled` | true | false switches the module off |
+| `maxPartners` | 5 | most families that own one business together |
+| `asked` | 20 | families a founder asks, relatives first |
+| `partnerPremiumBp` | 300 | extra yearly return a partner wants over what a business of its own would have to earn, since somebody else runs it |
+| `mostOfSavingsBp` | 2500 | most of its savings a family puts into somebody else's business (less for the cautious) |
+| `smallestStakeBp` | 500 | smallest part of the money needed that a partner brings |
+| `leadStakeBp` | 2000 | least the family in charge must put up itself before others trust it with their money |
+| `openingSharedFrom` | 20 | businesses with at least this many workers belong to several families from the start |
+
 ### settings.politics
 
 Public opinion, elections, strikes and governments that react. Leave the block out and policy changes only when an event says so; `"politics": {}` switches it on. It needs at least one nation.

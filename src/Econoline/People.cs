@@ -498,9 +498,9 @@ namespace Econoline
                 long u = f.Pantry[g]; if (u <= 0) continue;
                 if (heir != null) GoodsLedger.Move(f.Pantry, heir.Pantry, g, u); else ConsumeGoods(f.Pantry, g, u);
             }
-            foreach (var tt in towns) foreach (var firm in tt.firms) if (firm.Owner == f) firm.Owner = heir;
-            foreach (var b in banks) if (b.Owner == f) b.Owner = heir;
-            foreach (var tr in traders) if (tr.Owner == f) tr.Owner = heir;
+            foreach (var tt in towns) foreach (var firm in tt.firms) if (firm.Owner == f || firm.partners.Count > 0) firm.Owner = PassOn(f, heir, firm.Owner, firm.partners);
+            foreach (var b in banks) if (b.Owner == f || b.partners.Count > 0) b.Owner = PassOn(f, heir, b.Owner, b.partners);
+            foreach (var tr in traders) if (tr.Owner == f || tr.partners.Count > 0) { tr.Owner = PassOn(f, heir, tr.Owner, tr.partners); if (tr.stall != null && PartnersOn) tr.stall.Owner = tr.Owner; }
             foreach (var p in f.members.ToArray()) { if (heir != null) { f.members.Remove(p); Join(heir, p); } }
             t.families.Remove(f);
             Ledger.Close(f.Wallet); f.Pantry.Closed = true;

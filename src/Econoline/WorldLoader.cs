@@ -114,6 +114,10 @@ namespace Econoline
                 if (kn.PupilsPerTeacher < 1 || kn.ResearchMinWorkers < 1 || kn.CollegeFeeBp < 0 || kn.CollegeSkillPerYearBp < 0 || kn.OpeningSpreadBp < 0 || kn.OpeningSpreadBp > 5000 || kn.IdeasPerYearBp < 0 || kn.IdeaGainBp < 0 || kn.IdeaGainBp > 2000)
                     e.Add("settings.knowledge: pupilsPerTeacher and researchMinWorkers must be positive, the rest non-negative (openingSpreadBp up to 5000, ideaGainBp up to 2000).");
             }
+            var pa = s.Partners;
+            if (pa != null && pa.Enabled && (pa.MaxPartners < 2 || pa.MaxPartners > 100 || pa.Asked < 0 || pa.Asked > 1000 || pa.PartnerPremiumBp < 0 || pa.MostOfSavingsBp < 0 || pa.MostOfSavingsBp > 10000
+                || pa.SmallestStakeBp < 1 || pa.SmallestStakeBp > 10000 || pa.LeadStakeBp < 0 || pa.LeadStakeBp > 10000 || pa.OpeningSharedFrom < 1))
+                e.Add("settings.partners: maxPartners must be 2..100, asked 0..1000, mostOfSavingsBp and leadStakeBp 0..10000, smallestStakeBp 1..10000, openingSharedFrom at least 1.");
             var cu = s.Currencies;
             if (cu != null && cu.Enabled)
             {

@@ -24,7 +24,7 @@ namespace Econoline
                 if (Day % 30 == 0 && tr.Cash.Balance > capital * 3 / 2)
                 {
                     long div = (tr.Cash.Balance - capital) / 2;
-                    if (tr.Owner != null && tr.Owner.members.Count > 0) PayOwner(tr.Cash, tr.Owner, div, "trade profit");
+                    if (tr.Owner != null && tr.Owner.members.Count > 0) PayOwners(tr.Cash, tr.Owner, tr.partners, div, "trade profit", true);
                     else Ledger.Transfer(tr.Cash, tr.Home.Treasury, div, "trade profit");
                 }
             }
@@ -188,7 +188,7 @@ namespace Econoline
                 bool loaded = false; for (int g = 0; g < goods.Count; g++) if (tr.Cargo[g] > 0) loaded = true;
                 if (loaded || tr.OnRoad) continue;
                 if (tr.idle < 90 && tr.Cash.Balance * 4 >= Ledger.Convert(tr.openingCash, tr.Home.currency, tr.Cash.Currency)) continue;
-                if (tr.Cash.Balance > 0) { if (tr.Owner != null && tr.Owner.members.Count > 0) PayOwner(tr.Cash, tr.Owner, tr.Cash.Balance, "carrier wound up"); else Ledger.Transfer(tr.Cash, tr.Home.Treasury, tr.Cash.Balance, "carrier wound up"); }
+                if (tr.Cash.Balance > 0) { if (tr.Owner != null && tr.Owner.members.Count > 0) PayOwners(tr.Cash, tr.Owner, tr.partners, tr.Cash.Balance, "carrier wound up", true); else Ledger.Transfer(tr.Cash, tr.Home.Treasury, tr.Cash.Balance, "carrier wound up"); }
                 traders.Remove(tr); Ledger.Close(tr.Cash); tr.Cargo.Closed = true; if (tr.tank != null) tr.tank.Closed = true; tr.Location.sellersDirty = true; CarriersClosed++;
             }
             foreach (var t in towns)
@@ -207,13 +207,21 @@ namespace Econoline
                 if (perDay < DailyWage(t.Wage) * 2 * capacity / Math.Max(1, S.CarrierCapacity) || perDay * 360 < cash) return;
                 Family owner = null; long bestStake = 0;
                 foreach (var fam in t.families) { if (fam.members.Count == 0) continue; long stake = fam.Wealth * (10000 - fam.RiskAversionBp / 2) / 20000; if (stake >= cash && stake > bestStake && rng.Chance(fam.EntrepreneurshipBp * 20)) { bestStake = stake; owner = fam; } }
+                var group = new List<(Family family, long amount)>(); long own = cash;
+                if (owner == null && PartnersOn)
+                {
+                    // a lorry or a ship has always been something to own in shares
+                    foreach (var fam in t.families) { if (fam.members.Count == 0) continue; long stake = fam.Wealth * (10000 - fam.RiskAversionBp / 2) / 20000; if (stake * 10000 >= cash * Q.LeadStakeBp && stake > bestStake && rng.Chance(fam.EntrepreneurshipBp * 20)) { bestStake = stake; owner = fam; } }
+                    if (owner != null) { group = Gather(t, owner, cash - bestStake, perDay * 360 * 10000 / Math.Max(1, cash)); own = bestStake; if (bestStake + Sum(group) < cash) owner = null; }
+                }
                 if (owner == null) return;
                 string id = (sea ? "ship" : "carrier") + (++carrierCounter) + "-" + t.Id;
                 var tr = new Trader(id, t.Name + (sea ? " shipping line " : " carrier ") + carrierCounter, t, Ledger.Open("trader:" + id, AccountKind.Trader, t.currency), GoodsLedger.Open("trader:" + id), capacity, speed, owner) { Sea = sea, FuelUseBp = fuelUseBp };
                 tr.stall = new Firm("stall:" + id, tr.Name + " stall", t, null, FirmKind.Shop, tr.Cash, tr.Cargo, goods.Count) { Owner = owner }; tr.unitCost = new long[goods.Count];
-                tr.openingCash = TakeFromFamily(owner, tr.Cash, cash, "carrier start");
+                tr.openingCash = TakeFromFamily(owner, tr.Cash, own, "carrier start");
+                if (group.Count > 0) tr.openingCash += JoinIn(group, tr.Cash, tr.openingCash, tr.partners, "partner's stake");
                 traders.Add(tr); CarriersOpened++;
-                AddNews("founded", t, "The " + owner.Surname + " family started " + tr.Name + " in " + t.Name + " (haulage).");
+                AddNews("founded", t, "The " + owner.Surname + " family" + With(tr.partners) + (tr.partners.Count > 0 ? "," : "") + " started " + tr.Name + " in " + t.Name + " (haulage).");
             }
         }
 

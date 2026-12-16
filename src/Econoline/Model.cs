@@ -219,6 +219,9 @@ namespace Econoline
         /// <summary>The owning family (null: owned by the town).</summary>
         public Family Owner { get; internal set; }
         public string OwnerId => Owner?.Id ?? "town";
+        internal readonly List<Stake> partners = new List<Stake>();
+        /// <summary>The other families with a share in it (with settings.partners).</summary>
+        public IReadOnlyList<Stake> Partners => partners;
         internal readonly List<Person> workers = new List<Person>();
         public IReadOnlyList<Person> Workers => workers;
         /// <summary>Hourly wage offered for average skill (each worker earns this x their skill).</summary>
@@ -383,6 +386,7 @@ namespace Econoline
         public long HomesBuilt => homesBuilt;
         public long HomesSold => homesSold;
         // politics (see Politics.cs)
+        internal int stakeBp, sharedJobsBp;
         internal long[] practice, bestPractice, heardPractice;
         internal long knowHowBp = 10000;
         internal int schoolBp = 10000, graduatesBp, students, graduated, droppedOut, retrained, collegeFeeBp, researchSupportBp;
@@ -471,6 +475,8 @@ namespace Econoline
         public int SpeedKmPerDay { get; }
         public Family Owner { get; internal set; }
         public string OwnerId => Owner?.Id ?? "town";
+        internal readonly List<Stake> partners = new List<Stake>();
+        public IReadOnlyList<Stake> Partners => partners;
         internal long openingCash, askPrice;
         internal int stuckDays, idle;
         internal Town loadedIn;
@@ -609,6 +615,8 @@ namespace Econoline
         public Account Cash { get; }
         public int PolicyRateBp { get; internal set; }
         public Family Owner { get; internal set; }
+        internal readonly List<Stake> partners = new List<Stake>();
+        public IReadOnlyList<Stake> Partners => partners;
         internal readonly List<Loan> loans = new List<Loan>();
         internal readonly List<Family> depositors = new List<Family>();
         internal void List(Family f) { if (f.listedAt == this) return; f.listedAt?.depositors.Remove(f); f.listedAt = this; depositors.Add(f); }

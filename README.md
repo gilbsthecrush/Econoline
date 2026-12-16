@@ -116,6 +116,9 @@ Econoline comes in four parts:
 - Schools are as good as their staffing. Young people go to college if it should pay and their family can carry it.
 - Firms spend part of their profit on research. Better ways of working spread to competitors and along trade routes, and leave with staff who start up alone.
 
+**Partners (optional, `"partners": {}`)**
+- Families pool their savings to start or rescue businesses none could pay for alone, share the profit and leave their share to their children.
+
 **Politics (optional, `"politics": {}`)**
 
 - Families approve or disapprove of their government by what has happened to them, vote for the party that cares about their worries, and strike when they have had enough.
@@ -414,7 +417,7 @@ dotnet tool install -g Econoline.Cli --add-source nupkg
 | `households.csv` | per class: population, cash, deposits, income, spending, unmet needs, births, deaths, migration and mobility |
 | `treasury.csv` | town treasury, taxes, public payroll |
 | `nations.csv` | national treasury, population, tariff, borders, tariffs and export levies collected, public debt |
-| `firms.csv` | per firm: workers, vacancies, wage offer, price, output, revenue, cost, profit, cash, equipment, productivity, utilisation, debt, founding day |
+| `firms.csv` | per firm: workers, vacancies, wage offer, price, output, revenue, cost, profit, cash, equipment, productivity, utilisation, debt, founding day, owners, know-how |
 | `banks.csv` | each bank's cash, deposits, loans, equity, interest rate, lending, write-offs and defaults |
 | `trades.csv` | every carrier purchase and sale |
 | `traders.csv` | carrier position, cash, cargo and fuel in the tank |

@@ -73,7 +73,7 @@ namespace Econoline
                     {
                         // a bank well above the capital its loans call for has no reason to keep its profits
                         long div = HousingOn && b.Equity * 100 > b.LoansOutstanding * 12 ? b.profitMonth : b.profitMonth / 2;
-                        if (b.Owner != null && b.Owner.members.Count > 0) PayOwner(b.Cash, b.Owner, div, "bank dividend");
+                        if (b.Owner != null && b.Owner.members.Count > 0) PayOwners(b.Cash, b.Owner, b.partners, div, "bank dividend", true);
                         else Ledger.Transfer(b.Cash, b.Nation.Treasury, div, "bank dividend");
                     }
                     b.profitMonth = 0;

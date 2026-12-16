@@ -134,7 +134,7 @@ namespace Econoline
         /// <summary>What a person earns in a day at their job, before tax.</summary>
         public long PayPerDay(Person p) => p.Employer == null ? 0 : DailyPay(p.Employer, p);
         /// <summary>Whether a family owns a firm, alone or with others.</summary>
-        public bool Owns(Family fam, Firm f) => fam != null && f.Owner == fam;
+        public bool Owns(Family fam, Firm f) => fam != null && (f.Owner == fam || f.partners.Exists(s => s.Family == fam));
     }
 
     /// <summary>Names for people and families, read off each one's number, so they cost nothing and never change the simulation.</summary>

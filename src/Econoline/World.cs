@@ -198,6 +198,7 @@ namespace Econoline
             }
             foreach (var t in towns) { BasketWeights(t); t.Cpi = 10000; for (int m = 0; m < 12; m++) t.cpiByMonth[m] = 10000; }
             foreach (var t in towns) for (int m = 0; m < 12; m++) { t.wageByMonth[m] = t.Wage; t.unempByMonth[m] = t.UnemploymentBp; for (int g = 0; g < goods.Count; g++) t.priceByMonth[m][g] = t.avgPrice[g] > 0 ? t.avgPrice[g] : goods[g].BasePrice; }
+            InitPartners();
             InitHousing();
             InitCurrencies();
             InitPolitics();
@@ -332,6 +333,7 @@ namespace Econoline
             {
                 if (KnowledgeOn) KnowledgeMonth();
                 if (S.FirmDynamics) { foreach (var t in towns) { Founding(t); SelfEmployment(t); } CarrierEntryAndExit(); }
+                if (PartnersOn) EachTown(CountStakes);
                 if (S.Migration) Migration();
                 Government();
                 if (PoliticsOn) PoliticsMonth();
@@ -412,6 +414,7 @@ namespace Econoline
                 foreach (var c in Ledger.Currencies) sb.Append(c.PegTo?.Index).Append('.').Append(c.pegPpm).Append('.').Append(c.soldEma).Append('.').Append(c.boughtEma).Append('.').Append(c.usual);
                 foreach (var a in Ledger.Accounts) sb.Append(a.Currency);
             }
+            if (PartnersOn) HashPartners(sb);
             if (KnowledgeOn) HashKnowledge(sb);
             if (PoliticsOn) HashPolitics(sb);
             foreach (var tr in traders) sb.Append(tr.Id).Append(tr.Location.Id).Append(tr.Destination?.Id).Append(tr.DaysLeft).Append(tr.askPrice);

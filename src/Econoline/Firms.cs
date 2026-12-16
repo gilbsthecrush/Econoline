@@ -727,7 +727,7 @@ namespace Econoline
                 long div = (f.Cash.Balance - reserve - due) / 2;
                 if (div > 0)
                 {
-                    if (f.Owner != null && f.Owner.members.Count > 0) PayOwner(f.Cash, f.Owner, div, "dividend");
+                    if (f.Owner != null && f.Owner.members.Count > 0) PayOwners(f.Cash, f.Owner, f.partners, div, "dividend", true);
                     else { Ledger.Transfer(f.Cash, t.Treasury, div, "public dividend"); t.taxToday += div; }
                     f.dividendsPaid += div;
                 }
@@ -811,19 +811,26 @@ namespace Econoline
             long working = 30L * dailyWage * keep;
             long cost = assets + margin * keep * 60 + working;
             int policy = BankOf(t)?.PolicyRateBp ?? 0;
-            Family buyer = null; long best = 0;
+            Family buyer = null; long best = 0, returnBp = margin * keep * 360 * 10000 / Math.Max(1, cost);
+            Family leader = null; long most = 0;
             foreach (var fam in t.families)
             {
                 if (fam == f.Owner || fam.members.Count == 0) continue;
                 long stake = fam.Wealth * (10000 - fam.RiskAversionBp / 2) / 20000;
-                if (stake < cost) continue;
-                long returnBp = margin * keep * 360 * 10000 / Math.Max(1, cost);
+                if (stake < cost && (!PartnersOn || stake <= most)) continue;
                 long hurdle = Math.Max(0, policy - 100) + fam.RiskAversionBp * 4 / 10 + 500;
-                if (returnBp >= hurdle && stake > best) { best = stake; buyer = fam; }
+                if (returnBp < hurdle) continue;
+                if (stake > most) { most = stake; leader = fam; }
+                if (stake >= cost && stake > best) { best = stake; buyer = fam; }
+            }
+            var group = new List<(Family family, long amount)>(); var stakes = new List<Stake>();
+            if (buyer == null && leader != null && most * 10000 >= cost * Q.LeadStakeBp) // nobody can pay for it alone: a few families may together
+            {
+                group = Gather(t, leader, cost - most, returnBp); if (most + Sum(group) >= cost) buyer = leader;
             }
             if (buyer == null) return false;
-            long paid = TakeFromFamily(buyer, f.Cash, cost, "business purchase");
-            if (paid < cost) { Ledger.Transfer(f.Cash, buyer.Wallet, paid, "business purchase cancelled"); return false; }
+            long paid = TakeFromFamily(buyer, f.Cash, group.Count == 0 ? cost : most, "business purchase"); if (group.Count > 0) paid += JoinIn(group, f.Cash, paid, stakes, "partner's stake");
+            if (paid < cost) { PayOwners(f.Cash, buyer, stakes, paid, "business purchase cancelled", false); return false; }
             string cause = WhyFailing(f);
             // the old creditors and owner are paid out of what the firm holds, leaving the working capital in the business
             long free = Math.Max(0, f.Cash.Balance - working);
@@ -835,12 +842,12 @@ namespace Econoline
                 if (loss > 0) { l.Bank.WrittenOff += loss; l.Bank.writtenOffToday += loss; l.Bank.Defaults++; }
                 l.Principal = 0; EndLoan(l);
             }
-            if (free > 0 && f.Owner != null && f.Owner.members.Count > 0) PayFamily(f.Cash, f.Owner, free, "sale proceeds");
-            var old = f.Owner; f.Owner = buyer;
+            if (free > 0 && f.Owner != null && f.Owner.members.Count > 0) PayOwners(f.Cash, f.Owner, f.partners, free, "sale proceeds", false);
+            f.Owner = buyer; f.partners.Clear(); f.partners.AddRange(stakes);
             f.lossDays = 0; f.unpaidDays = 0; f.idleDays = 0; f.profitEma = 0;
             f.WageOffer = Math.Max(t.MinWage, t.Wage);
             t.FirmsSold++;
-            AddNews("sold", t, f.Name + " in " + t.Name + " was sold to the " + buyer.Surname + " family instead of closing (" + why + ").", cause);
+            AddNews("sold", t, f.Name + " in " + t.Name + " was sold to the " + buyer.Surname + " family" + With(f.partners) + (f.partners.Count > 0 ? "," : "") + " instead of closing (" + why + ").", cause);
             return true;
         }
 
@@ -907,7 +914,7 @@ namespace Econoline
             }
             if (f.Cash.Balance > 0)
             {
-                if (f.Owner != null && f.Owner.members.Count > 0) PayFamily(f.Cash, f.Owner, f.Cash.Balance, "liquidation");
+                if (f.Owner != null && f.Owner.members.Count > 0) PayOwners(f.Cash, f.Owner, f.partners, f.Cash.Balance, "liquidation", false);
                 else Ledger.Transfer(f.Cash, t.Treasury, f.Cash.Balance, "liquidation");
             }
             Ledger.Close(f.Cash); f.Stock.Closed = true; if (f.Equipment != null) f.Equipment.Closed = true;
@@ -996,6 +1003,9 @@ namespace Econoline
                 long perWorker = (S.StartupMonths * 30L + r.BuildDays) * dailyWage + equipPrice * S.CapitalPerWorker + inputPerUnit * opw / 1000 * 7;
                 // most businesses start small: as many jobs as the founder can put 30% down on
                 long canStake = fam.Wealth * (10000 - fam.RiskAversionBp / 2) / 20000;
+                var partners = new List<(Family family, long amount)>();
+                if (PartnersOn && canStake * 10 / 3 < workers * perWorker && canStake * 10000 >= perWorker * 3 / 10 * Q.LeadStakeBp) partners = Gather(t, fam, workers * perWorker * 3 / 10 - canStake, marginPerWorker * 360 * 10000 / Math.Max(1, perWorker));
+                canStake += Sum(partners);
                 workers = Math.Min(workers, canStake * 10 / 3 / Math.Max(1, perWorker));
                 if (workers <= 0) continue;
                 long startup = workers * perWorker;
@@ -1004,21 +1014,22 @@ namespace Econoline
                 long hurdle = Math.Max(0, policy - 100) + fam.RiskAversionBp * 4 / 10 + 500;
                 if (returnBp < hurdle) continue;
                 long equity = Math.Min(startup, fam.Wealth * (10000 - fam.RiskAversionBp / 2) / 20000);
-                if (equity < startup * 3 / 10) continue;
+                if (equity + Sum(partners) < startup * 3 / 10) continue;
                 var f = NewFirm("f" + (firmCounter + 1) + "-" + r.Id, fam.Surname + " " + g.Name, t, r, FirmKind.Producer, fam);
                 PrimeNewFirm(f, price, demandMilli, (int)workers);
                 if (r.BuildDays > 0 && t.mothballed.TryGetValue(r.Id, out int shut) && shut > 0) { f.prebuilt = true; f.builtCrew = shut; t.mothballed[r.Id] = Math.Max(0, shut - (int)workers); } // reopening a shut plant needs no building
                 long paid = TakeFromFamily(fam, f.Cash, equity, "founding equity");
+                if (partners.Count > 0) paid += JoinIn(partners, f.Cash, paid, f.partners, "partner's stake");
                 if (startup - paid > 0 && !Lend(f, startup - paid, marginPerWorker * workers))
                 {
                     // the bank said no: start with what the founder's own money pays for, or give up
                     int afford = (int)(f.Cash.Balance / Math.Max(1, perWorker));
-                    if (afford <= 0) { Ledger.Transfer(f.Cash, fam.Wallet, f.Cash.Balance, "founding abandoned"); f.ClosedDay = Math.Max(1, Day); t.firms.Remove(f); t.sellersDirty = true; continue; }
+                    if (afford <= 0) { PayOwners(f.Cash, fam, f.partners, f.Cash.Balance, "founding abandoned", false); f.partners.Clear(); f.ClosedDay = Math.Max(1, Day); t.firms.Remove(f); t.sellersDirty = true; continue; }
                     f.Vacancies = Math.Min(f.Vacancies, afford); workers = f.Vacancies;
                 }
                 claimed[g.Index] += workers * opw; free -= workers;
                 t.FirmsOpened++;
-                AddNews("founded", t, "The " + fam.Surname + " family started " + f.Name + " in " + t.Name + " (" + r.Id + ", " + workers + (workers == 1 ? " job)." : " jobs)."), WhyFounded(t, g, inc));
+                AddNews("founded", t, "The " + fam.Surname + " family" + With(f.partners) + (f.partners.Count > 0 ? "," : "") + " started " + f.Name + " in " + t.Name + " (" + r.Id + ", " + workers + (workers == 1 ? " job)." : " jobs)."), WhyFounded(t, g, inc));
             }
         }
 

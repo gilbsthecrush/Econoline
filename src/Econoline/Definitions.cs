@@ -187,6 +187,9 @@ namespace Econoline
         /// <summary>College, retraining, research and the spread of better ways of working (off unless given; <c>"knowledge": {}</c> turns it on).</summary>
         public KnowledgeSettingsDefinition Knowledge { get; set; }
 
+        /// <summary>Families pool their savings to start, buy and own businesses together (off unless given; <c>"partners": {}</c> turns it on).</summary>
+        public PartnerSettingsDefinition Partners { get; set; }
+
         /// <summary>Approval, elections, strikes and governments that react (off unless given; <c>"politics": {}</c> turns it on).</summary>
         public PoliticsSettingsDefinition Politics { get; set; }
 
@@ -321,6 +324,26 @@ namespace Econoline
         public int BreakthroughBp { get; set; } = 300;
         /// <summary>How much of the gap to the best business in town a firm closes in a year by copying (half that for the towns it trades with).</summary>
         public int DiffusionPerYearBp { get; set; } = 1500;
+    }
+
+    /// <summary>The partners module (settings.partners).</summary>
+    public sealed class PartnerSettingsDefinition
+    {
+        public bool Enabled { get; set; } = true;
+        /// <summary>Most families that own one business together.</summary>
+        public int MaxPartners { get; set; } = 5;
+        /// <summary>Families a founder asks, relatives first.</summary>
+        public int Asked { get; set; } = 20;
+        /// <summary>Extra yearly return a partner wants over what a business of its own would have to earn, since somebody else runs it.</summary>
+        public int PartnerPremiumBp { get; set; } = 300;
+        /// <summary>Most of its savings a family puts into somebody else's business (less for the cautious).</summary>
+        public int MostOfSavingsBp { get; set; } = 2500;
+        /// <summary>Smallest part of the money needed that a partner brings.</summary>
+        public int SmallestStakeBp { get; set; } = 500;
+        /// <summary>Least the family in charge must put up itself before others trust it with their money.</summary>
+        public int LeadStakeBp { get; set; } = 2000;
+        /// <summary>Businesses with at least this many workers belong to several families from the start.</summary>
+        public int OpeningSharedFrom { get; set; } = 20;
     }
 
     /// <summary>The politics module (settings.politics). Needs nations.</summary>
