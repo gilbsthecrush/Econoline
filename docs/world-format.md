@@ -210,6 +210,32 @@ A family with a mortgage does not emigrate (refugees leave the home to the bank)
 | `pegBandBp` | 100 | how far a fixed rate may stray before the central bank steps in |
 | `newsMovePct` | 10 | change in a currency's value over a year, in percent, that makes the news |
 
+### settings.knowledge
+
+Education and technology. Leave the block out and everybody leaves school for work at the same age and every firm works equally well; `"knowledge": {}` switches it on.
+
+**Education.** Teachers are part of the public staff, so a town that cuts its services has fuller classes, and its children learn less. At `adultAge` young people weigh `collegeYears` of study against work: the fees and the pay they give up, against better pay for the rest of their working lives, at what their savings could earn and their own dislike of risk. The family must be able to carry it, and those who cannot keep up the fees leave without a degree. People out of work for three months can take courses.
+
+**Technology.** Every producer has its own know-how (10000 at the start, with some spread), which multiplies what its people make. Profitable firms put some of their working time into research, which now and then finds a better way; graduates make that likelier. Others copy what they see working better in town, and half as fast from towns a road or sea lane leads to. A new business starts with the usual practice in town, or with what its founders learnt working in that trade. `productivityGrowthPerYearBp` still adds growth from outside; leave it at 0 to let know-how do the work.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `enabled` | true | false switches the module off |
+| `teacherShareBp` | 2500 | share of the public staff who teach (about a quarter in most rich countries) |
+| `pupilsPerTeacher` | 15 | children one teacher can teach well; with more, they learn less |
+| `collegeYears` | 4 | years of study after coming of age (0: nobody studies on) |
+| `collegeSkillPerYearBp` | 900 | pay and output gained by each year of it (studies of many countries find 8-10%) |
+| `collegeFeeBp` | 1500 | yearly fee as a share of a year's average pay. Events can change it |
+| `openingGraduatesBp` | 3000 | adults with a degree at the start |
+| `retrainPerMonthBp` | 1000 | people out of work for three months who take a month's course, of those who can afford it |
+| `openingSpreadBp` | 1000 | how much firms differ at the start in how well they work |
+| `researchBp` | 200 | share of its work a business with a 10% profit margin puts into research (more with more profit, up to three times this) |
+| `researchMinWorkers` | 5 | smallest staff with which a business does research |
+| `ideasPerYearBp` | 2000 | chance in a year that such research finds a better way of working |
+| `ideaGainBp` | 350 | what an idea adds to output on average |
+| `breakthroughBp` | 300 | ideas that turn out to be five times as good, and make the news |
+| `diffusionPerYearBp` | 1500 | how much of the gap to the best business in town a firm closes in a year by copying (half that for the towns it trades with) |
+
 ### settings.politics
 
 Public opinion, elections, strikes and governments that react. Leave the block out and policy changes only when an event says so; `"politics": {}` switches it on. It needs at least one nation.
@@ -396,6 +422,8 @@ Applied at the start of `day`. Also usable in a separate scenario file (`{ "name
 | `productivity` | `bp`, optional `recipe`, optional `town` | permanent output multiplier `bp`/10000: for one recipe, or for all production |
 | `exportPrice` | `nation`, `good`, `amount` | merchants shipping `good` out of `nation` pay at least `amount` a unit; the state keeps the difference over the seller's price (logged as `export levy`). `0` lifts it |
 | `familySupport` | `amount`, optional `town`/`nation` | support for poor families, per person per day |
+| `collegeFee` | `town`/`nation`, `bp` | a year at college costs `bp` of a year's average pay (0: free). Needs `settings.knowledge` |
+| `researchSupport` | `town`/`nation`, `bp` (up to 8000) | town treasuries pay this share of what firms' research costs, and firms do more of it (needs `settings.knowledge`) |
 | `exchangeRate` | `nation`, `goal` (`peg` or `float`), for a peg `to` (a nation) and `bp` | holds the nation's money fixed to another's at `bp` of today's rate (10000: today's; 8000: a devaluation of a fifth), or lets it float (needs `settings.currencies`) |
 | `election` | optional `nation` | holds an election now (needs `settings.politics`) |
 | `govern` | `nation`, `amount` | `0`: policy changes only by events and your orders; `1`: the government decides for itself again (needs `settings.politics`) |

@@ -231,6 +231,8 @@ namespace Econoline
                     }
                     break;
                 case "rentCap": foreach (var t in TownsFor(e)) t.rentCapBp = (int)Math.Max(-1, e.Amount); detail = (e.Amount >= 0 ? "rents of sitting tenants may rise by at most " + Pct(e.Amount) + " a year" : "rent cap lifted") + Where(e); break;
+                case "collegeFee": foreach (var t in TownsFor(e)) t.collegeFeeBp = e.Bp; detail = (e.Bp == 0 ? "college is free" : "college costs " + Pct(e.Bp) + " of a year's pay") + Where(e); break;
+                case "researchSupport": foreach (var t in TownsFor(e)) t.researchSupportBp = e.Bp; detail = "the state pays " + Pct(e.Bp) + " of what research costs" + Where(e); break;
                 case "propertyTax": foreach (var t in TownsFor(e)) t.propertyTaxBp = e.Bp; detail = "property tax " + Pct(e.Bp) + " a year" + Where(e); break;
                 case "buildHomes":
                     foreach (var t in TownsFor(e)) for (long k = 0; k < e.Amount; k++) AddHome(t, 8000).WorkLeft = workPerHome * 8 / 10;

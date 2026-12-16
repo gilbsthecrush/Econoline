@@ -139,6 +139,7 @@ namespace Econoline
             // people and families from the strata templates
             foreach (var t in towns)
                 for (int i = 0; i < t.strata.Count; i++) GenerateStratum(t, t.strata[i]);
+            InitKnowledge();
 
             // firms, shops and the public service
             foreach (var td in def.Towns)
@@ -171,7 +172,7 @@ namespace Econoline
             }
             InitWar();
             foreach (var t in towns) { OpeningHires(t); RefreshStats(t); }
-            foreach (var t in towns) foreach (var f in t.firms) PrimeFirm(f);
+            foreach (var t in towns) foreach (var f in t.firms) { OpeningKnowHow(f); PrimeFirm(f); }
             foreach (var t in towns) { RebuildSellers(t); foreach (var fam in t.families) PrimeFamily(fam); }
             foreach (var b in banks)
             {
@@ -215,6 +216,7 @@ namespace Econoline
                 MarkupCeilingBp = Math.Max(500, rng.Trait(S.Traits.MarkupCeilingBp.Mean, S.Traits.MarkupCeilingBp.SpreadBp)),
             };
             if (r != null) foreach (var o in r.Outputs) f.Price[o.Key.Index] = Math.Max(1, t.avgPrice[o.Key.Index] > 0 ? t.avgPrice[o.Key.Index] : o.Key.BasePrice);
+            FoundersKnowHow(f, owner);
             t.firms.Add(f); t.sellersDirty = true;
             return f;
         }
@@ -328,6 +330,7 @@ namespace Econoline
             Banking();
             if (Day % 30 == 0)
             {
+                if (KnowledgeOn) KnowledgeMonth();
                 if (S.FirmDynamics) { foreach (var t in towns) { Founding(t); SelfEmployment(t); } CarrierEntryAndExit(); }
                 if (S.Migration) Migration();
                 Government();
@@ -409,6 +412,7 @@ namespace Econoline
                 foreach (var c in Ledger.Currencies) sb.Append(c.PegTo?.Index).Append('.').Append(c.pegPpm).Append('.').Append(c.soldEma).Append('.').Append(c.boughtEma).Append('.').Append(c.usual);
                 foreach (var a in Ledger.Accounts) sb.Append(a.Currency);
             }
+            if (KnowledgeOn) HashKnowledge(sb);
             if (PoliticsOn) HashPolitics(sb);
             foreach (var tr in traders) sb.Append(tr.Id).Append(tr.Location.Id).Append(tr.Destination?.Id).Append(tr.DaysLeft).Append(tr.askPrice);
             using (var sha = SHA256.Create())

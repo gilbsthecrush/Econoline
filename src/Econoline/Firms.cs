@@ -133,6 +133,7 @@ namespace Econoline
             m = m * ShockBp(r, t) / 10000;
             if (r.Resource != null && r.Resource.Capacity > 0) m = m * Math.Max(0, t.resource[r.Id]) / r.Resource.Capacity;
             if (f != null && capitalIdx >= 0) m = m * f.ProductivityBp / 10000;
+            if (KnowledgeOn) m = m * (f != null ? f.KnowHowBp : t.practice[r.slot]) / 10000;
             return Math.Max(0, m);
         }
 
@@ -222,6 +223,7 @@ namespace Econoline
         {
             var f = p.Employer; if (f == null) return;
             f.workers.Remove(p); p.Employer = null; p.UnemployedDays = 0;
+            if (KnowledgeOn && f.Recipe != null) { p.knows = f.Recipe; p.knowsBp = f.KnowHowBp; }
             p.ReservationWage = Math.Max(f.Town.MinWage, f.WageOffer);
         }
 
@@ -274,7 +276,7 @@ namespace Econoline
                 var r = f.Recipe; var g = r.MainOutput;
                 UpdateEquipmentBoost(f);
                 long skill = 0; foreach (var w in f.workers) skill += w.SkillBp;
-                long minutes = skill * S.WorkMinutesPerDay / 10000;
+                long minutes = skill * S.WorkMinutesPerDay / 10000 * (10000 - f.researchBp) / 10000;
                 long capMilli = minutes * 1000 / r.Minutes * Multiplier(t, r, f) / 1000000;
                 f.capacityMilli = capMilli; f.MinutesToday = minutes;
                 long demand = f.salesEmaMilli[g.Index];

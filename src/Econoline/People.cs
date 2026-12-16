@@ -406,18 +406,24 @@ namespace Econoline
                 foreach (var p in f.members)
                 {
                     p.AgeDays++;
-                    if (p.AgeDays == adultDays) { p.WantsWork = rng.Chance(7800); p.ReservationWage = Math.Max(t.MinWage, t.Wage * 9 / 10); }
+                    if (p.AgeDays == adultDays)
+                    {
+                        p.WantsWork = rng.Chance(7800); p.ReservationWage = Math.Max(t.MinWage, t.Wage * 9 / 10);
+                        if (KnowledgeOn && p.WantsWork && StudiesOn(p, t)) { p.WantsWork = false; p.studyMonths = K.CollegeYears * 12; }
+                    }
                     if (p.AgeDays == retireDays) { p.WantsWork = false; if (p.Employer != null) Quit(p); }
                     int ay = p.AgeYears;
                     if (ay >= S.SchoolStartAge && ay < S.SchoolEndAge)
                     {
                         bool attend = true;
                         if (t.SchoolFee > 0) { if (f.Cash >= t.SchoolFee) { Ledger.Transfer(f.Wallet, t.Treasury, t.SchoolFee, "school fee"); t.taxToday += 0; } else attend = false; }
-                        if (attend) { p.SchoolDays++; if (p.SchoolDays % 30 == 0) p.SkillBp += S.EducationSkillPerYearBp / 12; }
+                        if (attend) { p.SchoolDays++; if (p.SchoolDays % 30 == 0) p.SkillBp += SchoolMonth(t); }
                     }
                     else if ((Day + p.Id) % 30 == 0 && ay >= S.AdultAge)
                     {
-                        if (p.Employer != null) p.SkillBp += p.SkillBp * S.SkillGrowthPerYearBp / 10000 / 12;
+                        if (p.studyMonths > 0) Study(p, t);
+                        else if (p.Employer != null) p.SkillBp += p.SkillBp * S.SkillGrowthPerYearBp / 10000 / 12;
+                        else if (KnowledgeOn && p.WantsWork && Retrain(p, t)) { }
                         else if (p.WantsWork && p.UnemployedDays > 30) p.SkillBp = Math.Max(2000, p.SkillBp - p.SkillBp * S.SkillDecayPerYearBp / 10000 / 12);
                     }
                     long ppm = deathPpmPerDay[Math.Min(130, ay)] + (long)famine * p.HungerBp / 10000 * p.HungerBp / 10000 + epidemic * (ay > 60 || ay < 5 ? 3 : 1);

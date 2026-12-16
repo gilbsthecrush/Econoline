@@ -50,6 +50,7 @@ namespace Econoline
         public int BuildDays { get; }
         public Good MainOutput => Outputs[0].Key;
         internal int MainQty => Outputs[0].Value;
+        internal int slot;
         /// <summary>Productivity from events and discoveries (bp, 10000 = normal).</summary>
         public int ProductivityBp { get; internal set; } = 10000;
         public override string ToString() => Id;
@@ -81,6 +82,15 @@ namespace Econoline
         public int UnemployedDays { get; internal set; }
         /// <summary>Share of needs unmet lately (bp, smoothed).</summary>
         public int HungerBp { get; internal set; }
+        /// <summary>Has finished college (with settings.knowledge).</summary>
+        public bool Graduate { get; internal set; }
+        /// <summary>Left college early because the family could no longer pay.</summary>
+        public bool DroppedOut { get; internal set; }
+        public bool Student => studyMonths > 0;
+        internal int studyMonths, knowsBp;
+        internal long feesDue;
+        /// <summary>The kind of work last done for somebody else, and how well that business did it.</summary>
+        internal Recipe knows;
         internal Army army;
         /// <summary>The army this person serves in, or null.</summary>
         public Army Army => army;
@@ -226,6 +236,12 @@ namespace Econoline
         public bool Open => ClosedDay == 0;
         /// <summary>Output multiplier from equipment (bp).</summary>
         public int ProductivityBp { get; internal set; } = 10000;
+        /// <summary>How well it does its work against the usual at the start (with settings.knowledge): its own methods, beside people and machines.</summary>
+        public int KnowHowBp { get; internal set; } = 10000;
+        /// <summary>Share of its work that goes into research.</summary>
+        public int ResearchBp => researchBp;
+        internal int researchBp, ideas;
+        internal long learnCarry;
         /// <summary>Share of the staff's capacity used last week (bp).</summary>
         public int UtilisationBp { get; internal set; } = 10000;
 
@@ -367,6 +383,17 @@ namespace Econoline
         public long HomesBuilt => homesBuilt;
         public long HomesSold => homesSold;
         // politics (see Politics.cs)
+        internal long[] practice, bestPractice, heardPractice;
+        internal long knowHowBp = 10000;
+        internal int schoolBp = 10000, graduatesBp, students, graduated, droppedOut, retrained, collegeFeeBp, researchSupportBp;
+        internal readonly List<Firm> breakthroughs = new List<Firm>();
+        /// <summary>How well its businesses work against the start (bp), how well its schools are staffed (bp) and how many adults are graduates (bp).</summary>
+        public long KnowHowBp => knowHowBp;
+        public int SchoolBp => schoolBp;
+        public int GraduatesBp => graduatesBp;
+        public int Students => students;
+        public int CollegeFeeBp => collegeFeeBp;
+        public int ResearchSupportBp => researchSupportBp;
         /// <summary>The kind of money used here.</summary>
         internal int currency;
         internal int approvalBp, voters, strikeUntil = -999, strikeBp, strikes;

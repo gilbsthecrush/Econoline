@@ -104,6 +104,16 @@ namespace Econoline
                 if (r.YieldVarianceBp < 0 || r.YieldVarianceBp > 9000) e.Add(p + ".yieldVarianceBp must be 0..9000.");
             }
 
+            var kn = s.Knowledge;
+            if (kn != null && kn.Enabled)
+            {
+                foreach (var (name, v) in new[] { ("teacherShareBp", kn.TeacherShareBp), ("openingGraduatesBp", kn.OpeningGraduatesBp), ("retrainPerMonthBp", kn.RetrainPerMonthBp), ("breakthroughBp", kn.BreakthroughBp), ("diffusionPerYearBp", kn.DiffusionPerYearBp) })
+                    if (v < 0 || v > 10000) e.Add("settings.knowledge." + name + " must be 0..10000.");
+                if (kn.CollegeYears < 0 || kn.CollegeYears > 10) e.Add("settings.knowledge.collegeYears must be 0..10.");
+                if (kn.ResearchBp < 0 || kn.ResearchBp > 2000) e.Add("settings.knowledge.researchBp must be 0..2000.");
+                if (kn.PupilsPerTeacher < 1 || kn.ResearchMinWorkers < 1 || kn.CollegeFeeBp < 0 || kn.CollegeSkillPerYearBp < 0 || kn.OpeningSpreadBp < 0 || kn.OpeningSpreadBp > 5000 || kn.IdeasPerYearBp < 0 || kn.IdeaGainBp < 0 || kn.IdeaGainBp > 2000)
+                    e.Add("settings.knowledge: pupilsPerTeacher and researchMinWorkers must be positive, the rest non-negative (openingSpreadBp up to 5000, ideaGainBp up to 2000).");
+            }
             var cu = s.Currencies;
             if (cu != null && cu.Enabled)
             {
@@ -275,7 +285,7 @@ namespace Econoline
             return e;
         }
 
-        static readonly string[] EventTypes = { "yield", "tax", "stimulus", "closeRoute", "embargo", "minWage", "wage", "publicService", "benefit", "pension", "population", "tariff", "borders", "interestRate", "productivity", "priceFloor", "priceCap", "ration", "randomEvents", "discovery", "exportPrice", "familySupport", "exchangeRate", "election", "govern", "rentCap", "propertyTax", "buildHomes", "mobilize", "demobilize", "war", "offensive", "peace", "blockade", "warFinance", "warBonds", "default" };
+        static readonly string[] EventTypes = { "yield", "tax", "stimulus", "closeRoute", "embargo", "minWage", "wage", "publicService", "benefit", "pension", "population", "tariff", "borders", "interestRate", "productivity", "priceFloor", "priceCap", "ration", "randomEvents", "discovery", "exportPrice", "familySupport", "collegeFee", "researchSupport", "exchangeRate", "election", "govern", "rentCap", "propertyTax", "buildHomes", "mobilize", "demobilize", "war", "offensive", "peace", "blockade", "warFinance", "warBonds", "default" };
 
         /// <summary>Checks one event against a world definition.</summary>
         public static List<string> ValidateEvent(EventDefinition ev, WorldDefinition d, string p)
@@ -319,6 +329,10 @@ namespace Econoline
                 case "election": case "govern":
                     if (d.Settings?.Politics == null || !d.Settings.Politics.Enabled) e.Add(p + " needs the politics module (settings.politics).");
                     if (ev.Type == "govern") Need(ev.Nation, "nation");
+                    break;
+                case "collegeFee": case "researchSupport":
+                    if (d.Settings?.Knowledge == null || !d.Settings.Knowledge.Enabled) e.Add(p + " needs the education and technology module (settings.knowledge).");
+                    TownOk(false); if (ev.Bp < 0 || ev.Bp > (ev.Type == "collegeFee" ? 50000 : 8000)) e.Add(p + ".bp must be 0.." + (ev.Type == "collegeFee" ? "50000" : "8000") + ".");
                     break;
                 case "rentCap": case "propertyTax": case "buildHomes":
                     TownOk(false);

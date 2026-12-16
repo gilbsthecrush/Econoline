@@ -14,7 +14,7 @@ namespace Econoline
     public sealed class LifeWatch
     {
         readonly World world;
-        sealed class Seen { public Firm Employer; public bool Army; public int Years; }
+        sealed class Seen { public Firm Employer; public bool Army, Graduate, DroppedOut; public int Years; }
         readonly Dictionary<Person, Seen> before = new Dictionary<Person, Seen>();
         readonly Dictionary<string, string> firms = new Dictionary<string, string>();
         Home home; bool ownsHome;
@@ -33,7 +33,7 @@ namespace Econoline
         /// <summary>Businesses the family owns or part-owns today.</summary>
         public IEnumerable<Firm> Owned() { foreach (var t in world.Towns) foreach (var f in t.Firms) if (world.Owns(family, f)) yield return f; }
 
-        static Seen Look(Person p) => new Seen { Employer = p.Employer, Army = p.Soldier, Years = p.AgeYears };
+        static Seen Look(Person p) => new Seen { Employer = p.Employer, Army = p.Soldier, Years = p.AgeYears, Graduate = p.Graduate, DroppedOut = p.DroppedOut };
         void Note(string kind, string text) => Story.Add(new LifeEvent { Day = world.Day, Kind = kind, Text = text });
         void Settle(Family f)
         {
@@ -77,10 +77,12 @@ namespace Econoline
                     was.Employer = p.Employer;
                 }
                 if (p.Soldier != was.Army) { Note("war", p.FirstName + (p.Soldier ? " was called up into the army." : " came home from the army.")); was.Army = p.Soldier; }
+                if (p.Graduate && !was.Graduate) { Note("school", p.FirstName + " graduated from college."); was.Graduate = true; }
+                if (p.DroppedOut && !was.DroppedOut) { Note("school", p.FirstName + " left college: the family could not pay for it."); was.DroppedOut = true; }
                 if (p.AgeYears != was.Years)
                 {
                     if (p.AgeYears == world.Settings.SchoolStartAge) Note("school", p.FirstName + " started school.");
-                    else if (p.AgeYears == adult) Note("school", p.FirstName + " came of age.");
+                    else if (p.AgeYears == adult) Note("school", p.FirstName + (p.Student ? " came of age and went to college." : " came of age."));
                     was.Years = p.AgeYears;
                 }
             }

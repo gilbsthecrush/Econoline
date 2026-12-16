@@ -184,6 +184,9 @@ namespace Econoline
         /// <summary>Each nation has its own money and exchange rates move (off unless given; <c>"currencies": {}</c> turns it on).</summary>
         public CurrencySettingsDefinition Currencies { get; set; }
 
+        /// <summary>College, retraining, research and the spread of better ways of working (off unless given; <c>"knowledge": {}</c> turns it on).</summary>
+        public KnowledgeSettingsDefinition Knowledge { get; set; }
+
         /// <summary>Approval, elections, strikes and governments that react (off unless given; <c>"politics": {}</c> turns it on).</summary>
         public PoliticsSettingsDefinition Politics { get; set; }
 
@@ -284,6 +287,40 @@ namespace Econoline
         public int PegBandBp { get; set; } = 100;
         /// <summary>Change in a currency's value over a year, in percent, that makes the news.</summary>
         public int NewsMovePct { get; set; } = 10;
+    }
+
+    /// <summary>The education and technology module (settings.knowledge).</summary>
+    public sealed class KnowledgeSettingsDefinition
+    {
+        public bool Enabled { get; set; } = true;
+        /// <summary>Share of the public staff who teach (about a quarter in most rich countries).</summary>
+        public int TeacherShareBp { get; set; } = 2500;
+        /// <summary>Children one teacher can teach well; with more, they learn less.</summary>
+        public int PupilsPerTeacher { get; set; } = 15;
+        /// <summary>Years of study after coming of age (0: nobody studies on).</summary>
+        public int CollegeYears { get; set; } = 4;
+        /// <summary>Pay and output gained by each year of it (studies of many countries find 8-10%).</summary>
+        public int CollegeSkillPerYearBp { get; set; } = 900;
+        /// <summary>Yearly fee as a share of a year's average pay. Events can change it.</summary>
+        public int CollegeFeeBp { get; set; } = 1500;
+        /// <summary>Adults with a degree at the start.</summary>
+        public int OpeningGraduatesBp { get; set; } = 3000;
+        /// <summary>People out of work for three months who take a month's course, of those who can afford it.</summary>
+        public int RetrainPerMonthBp { get; set; } = 1000;
+        /// <summary>How much firms differ at the start in how well they work.</summary>
+        public int OpeningSpreadBp { get; set; } = 1000;
+        /// <summary>Share of its work a business with a 10% profit margin puts into research (more with more profit, up to three times this).</summary>
+        public int ResearchBp { get; set; } = 200;
+        /// <summary>Smallest staff with which a business does research.</summary>
+        public int ResearchMinWorkers { get; set; } = 5;
+        /// <summary>Chance in a year that such research finds a better way of working.</summary>
+        public int IdeasPerYearBp { get; set; } = 2000;
+        /// <summary>What an idea adds to output on average.</summary>
+        public int IdeaGainBp { get; set; } = 350;
+        /// <summary>Ideas that turn out to be five times as good, and make the news.</summary>
+        public int BreakthroughBp { get; set; } = 300;
+        /// <summary>How much of the gap to the best business in town a firm closes in a year by copying (half that for the towns it trades with).</summary>
+        public int DiffusionPerYearBp { get; set; } = 1500;
     }
 
     /// <summary>The politics module (settings.politics). Needs nations.</summary>

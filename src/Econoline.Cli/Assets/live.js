@@ -256,6 +256,8 @@
     ['Housing', [
       ['rentCap', 'Cap on rent rises', 'any', [['amount', 'Most a rent may rise in a year (%)', 2, 'pc']], 'rentCapBp'], ['propertyTax', 'Property tax', 'any', [['bp', 'Share of a home\'s value a year (%)', 1, 'pc']], 'propertyTaxBp'],
       ['buildHomes', 'Build homes to let', 'any', [['amount', 'Homes per town', 50]]]], 'housing'],
+    ['Education and research', [
+      ['collegeFee', 'College fees', 'any', [['bp', 'A year\'s fee as % of a year\'s pay', 0, 'pc']], 'collegeFeeBp'], ['researchSupport', 'Pay towards research', 'any', [['bp', 'Share of the cost the state pays (%)', 30, 'pc']], 'researchSupportBp']], 'knowledge'],
     ['Trade and prices', [
       ['tariff', 'Tariff on imports', 'nation', [['bp', 'New rate (%)', 10, 'pc']], 'tariffBp'], ['borders', 'Open or close the borders', 'nation', [['amount', 'Borders', 0, 'yes']], 'openBorders'], ['embargo', 'Embargo', 'pair', [DAYS]], ['closeRoute', 'Close a road', 'road', [DAYS]],
       ['priceCap', 'Price cap', 'any', [['good'], ['amount', 'Highest price (0 lifts it)', 5, 'money']]], ['ration', 'Ration a good', 'any', [['good'], ['amount', 'Thousandths of a unit per person per day (0 lifts it)', 500]]], ['exportPrice', 'Export price', 'nation', [['good'], ['amount', 'Price abroad (0 lifts it)', 10, 'money']]]]],
@@ -331,6 +333,7 @@
       h('p', null, 'Savings ' + Econoline.money(l.savings) + ' · income ' + Econoline.money(l.income) + ' a day' + (l.hunger >= 10 ? ' · going without ' + l.hunger + '% of what they need' : ''), c);
       if (l.family.length) h('p', null, 'With ' + l.family.map(function (m) { return m.name + (m.partner ? ' (partner)' : '') + ', ' + m.age; }).join('; '), c);
       if (l.home) h('p', null, l.home.charAt(0).toUpperCase() + l.home.slice(1), c);
+      if (l.studies || l.degree) h('p', null, l.studies ? 'Studying at college' : 'Has a degree', c);
       if (l.approves >= 0) h('p', null, l.approves >= 60 ? 'Pleased with the government' : l.approves >= 40 ? 'In two minds about the government' : 'Fed up with the government', c);
       if (l.firms.length) h('p', null, 'Owns ' + l.firms.slice(0, 4).join(', ') + (l.firms.length > 4 ? ' and ' + (l.firms.length - 4) + ' more' : ''), c);
       var o = h('ol', null, null, c); l.story.slice().reverse().forEach(function (s) { var li = h('li', null, null, o); h('time', null, 'day ' + s.day, li); h('span', null, s.text, li); }); if (tops[i]) o.scrollTop = tops[i];

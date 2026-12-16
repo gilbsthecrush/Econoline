@@ -112,6 +112,10 @@ Econoline comes in four parts:
 - A country that imports more than it exports sees its money fall, until its goods are cheap enough to turn trade round.
 - Banks chase cheap currencies and better interest. A fixed rate holds only as long as the central bank has reserves.
 
+**Education and technology (optional, `"knowledge": {}`)**
+- Schools are as good as their staffing. Young people go to college if it should pay and their family can carry it.
+- Firms spend part of their profit on research. Better ways of working spread to competitors and along trade routes, and leave with staff who start up alone.
+
 **Politics (optional, `"politics": {}`)**
 
 - Families approve or disapprove of their government by what has happened to them, vote for the party that cares about their worries, and strike when they have had enough.
