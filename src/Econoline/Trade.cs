@@ -16,12 +16,14 @@ namespace Econoline
                     tr.DaysLeft--;
                     if (tr.DaysLeft > 0) continue;
                     tr.Location = tr.Destination; tr.Destination = null; tr.stuckDays = 0; tr.askPrice = 0; tr.Location.sellersDirty = true;
+                    Ledger.ChangeInto(tr.Cash, tr.Location.currency);
                 }
                 bool loaded = false; for (int g = 0; g < goods.Count; g++) if (tr.Cargo[g] > 0) loaded = true;
                 if (loaded) SellCargo(tr); else PlanTrip(tr);
-                if (Day % 30 == 0 && tr.Cash.Balance > tr.openingCash * 3 / 2)
+                long capital = Ledger.Convert(tr.openingCash, tr.Home.currency, tr.Cash.Currency);
+                if (Day % 30 == 0 && tr.Cash.Balance > capital * 3 / 2)
                 {
-                    long div = (tr.Cash.Balance - tr.openingCash) / 2;
+                    long div = (tr.Cash.Balance - capital) / 2;
                     if (tr.Owner != null && tr.Owner.members.Count > 0) PayOwner(tr.Cash, tr.Owner, div, "trade profit");
                     else Ledger.Transfer(tr.Cash, tr.Home.Treasury, div, "trade profit");
                 }
@@ -158,7 +160,7 @@ namespace Econoline
                     foreach (var s in here.sellers[g]) { long spare = s.Stock[g] - s.salesEmaMilli[g] * Math.Min(3, InvDays(s, g)) / 1000; if (s.Open && spare > 0) { buy = Math.Min(buy, s.Price[g]); avail += spare; } }
                     if (buy == long.MaxValue) continue;
                     if (foreign && here.Nation != null) buy = Math.Max(buy, here.Nation.ExportPrice(g));
-                    long sell = ShortagePrice(dest, g) * 10000 / (10000 + S.MerchantMarginBp);
+                    long sell = At(ShortagePrice(dest, g), dest, here) * 10000 / (10000 + S.MerchantMarginBp);
                     if (foreign) sell = sell * (10000 - Math.Min(9000, dest.Nation.TariffBp)) / 10000;
                     if (r.Blockaded(Day)) sell = sell * (10000 - r.SeizeBp) / 10000; // running a blockade: expect to lose some cargoes
                     long haul = HaulPerUnit(r.DistanceKm, wageHour, capacity, speed) + FuelCostPerUnit(here, r.DistanceKm, fuelUseBp);
@@ -185,7 +187,7 @@ namespace Econoline
             {
                 bool loaded = false; for (int g = 0; g < goods.Count; g++) if (tr.Cargo[g] > 0) loaded = true;
                 if (loaded || tr.OnRoad) continue;
-                if (tr.idle < 90 && tr.Cash.Balance * 4 >= tr.openingCash) continue;
+                if (tr.idle < 90 && tr.Cash.Balance * 4 >= Ledger.Convert(tr.openingCash, tr.Home.currency, tr.Cash.Currency)) continue;
                 if (tr.Cash.Balance > 0) { if (tr.Owner != null && tr.Owner.members.Count > 0) PayOwner(tr.Cash, tr.Owner, tr.Cash.Balance, "carrier wound up"); else Ledger.Transfer(tr.Cash, tr.Home.Treasury, tr.Cash.Balance, "carrier wound up"); }
                 traders.Remove(tr); Ledger.Close(tr.Cash); tr.Cargo.Closed = true; if (tr.tank != null) tr.tank.Closed = true; tr.Location.sellersDirty = true; CarriersClosed++;
             }
@@ -207,7 +209,7 @@ namespace Econoline
                 foreach (var fam in t.families) { if (fam.members.Count == 0) continue; long stake = fam.Wealth * (10000 - fam.RiskAversionBp / 2) / 20000; if (stake >= cash && stake > bestStake && rng.Chance(fam.EntrepreneurshipBp * 20)) { bestStake = stake; owner = fam; } }
                 if (owner == null) return;
                 string id = (sea ? "ship" : "carrier") + (++carrierCounter) + "-" + t.Id;
-                var tr = new Trader(id, t.Name + (sea ? " shipping line " : " carrier ") + carrierCounter, t, Ledger.Open("trader:" + id, AccountKind.Trader), GoodsLedger.Open("trader:" + id), capacity, speed, owner) { Sea = sea, FuelUseBp = fuelUseBp };
+                var tr = new Trader(id, t.Name + (sea ? " shipping line " : " carrier ") + carrierCounter, t, Ledger.Open("trader:" + id, AccountKind.Trader, t.currency), GoodsLedger.Open("trader:" + id), capacity, speed, owner) { Sea = sea, FuelUseBp = fuelUseBp };
                 tr.stall = new Firm("stall:" + id, tr.Name + " stall", t, null, FirmKind.Shop, tr.Cash, tr.Cargo, goods.Count) { Owner = owner }; tr.unitCost = new long[goods.Count];
                 tr.openingCash = TakeFromFamily(owner, tr.Cash, cash, "carrier start");
                 traders.Add(tr); CarriersOpened++;
@@ -232,7 +234,7 @@ namespace Econoline
                     foreach (var s in here.sellers[g]) { long spare = s.Stock[g] - s.salesEmaMilli[g] * Math.Min(3, InvDays(s, g)) / 1000; if (s.Open && spare > 0) { buy = Math.Min(buy, s.Price[g]); avail += spare; } }
                     if (buy == long.MaxValue) continue;
                     if (foreign && here.Nation != null) buy = Math.Max(buy, here.Nation.ExportPrice(g)); // an exporting state may set the price abroad
-                    long destRetail = ShortagePrice(dest, g); // word of a shortage travels: buyers there will pay more than the last going price
+                    long destRetail = At(ShortagePrice(dest, g), dest, here); // word of a shortage travels: buyers there will pay more than the last going price
                     long sell = destRetail * 10000 / (10000 + S.MerchantMarginBp);
                     if (foreign) sell = sell * (10000 - Math.Min(9000, dest.Nation.TariffBp)) / 10000;
                     if (r.Blockaded(Day)) sell = sell * (10000 - r.SeizeBp) / 10000; // running a blockade: expect to lose some cargoes
@@ -272,6 +274,7 @@ namespace Econoline
                         if (none) foreach (var s in src.sellers[g]) if (s.Open && s.Kind == FirmKind.Producer && s.Recipe.MainOutput.Index == g && s.Price[g] > 0) buy = Math.Min(buy, s.Price[g]);
                         if (buy == long.MaxValue) continue;
                         if (src.Nation != null && here.Nation != src.Nation) buy = Math.Max(buy, src.Nation.ExportPrice(g));
+                        buy = At(buy, src, here);
                         long sell = ShortagePrice(here, g) * 10000 / (10000 + S.MerchantMarginBp);
                         long haul = 2 * (HaulPerUnit(r.DistanceKm, wageHour, tr.Capacity, tr.SpeedKmPerDay) + FuelCostPerUnit(here, r.DistanceKm, tr.FuelUseBp));
                         long rot = buy * Math.Min(10000, (long)goods[g].SpoilPerDayBp * days / 2) / 10000;

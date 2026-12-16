@@ -191,6 +191,25 @@ Families pay rent or a mortgage each month, look for another home when theirs no
 | `homeSavingBp` | 2000 | share of what it could spend on comforts that a family saving for a home puts aside |
 | `homelessMortalityX100` | 300 | how many times likelier a person without a home is to die than others their age |
 
+### settings.currencies
+
+Each nation has its own money. Leave the block out and the world shares one; `"currencies": {}` switches it on. It needs at least one nation; nations that give the same `currency` id share theirs.
+
+Every currency starts at the same worth. Carriers and people who move change their money when they cross a border, and each order moves the rate: a country that buys more abroad than it sells sees its money fall, which makes its goods cheaper abroad until trade turns. Banks put part of their assets into money that looks cheap against prices there or pays better interest after inflation, which steadies rates and lets an interest rate move them. A nation with `pegTo` holds its rate fixed: its central bank buys its own money back with foreign reserves when it weakens and sells it when it strengthens. When the reserves are gone, so is the fixed rate. Money is conserved separately in every currency.
+
+A family with a mortgage does not emigrate (refugees leave the home to the bank). A town that changes hands keeps its money. Totals for the world are given in the first currency at the day's rates. Debts, taxes and prices are always in the local money.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `enabled` | true | false switches the module off |
+| `marketDepthBp` | 2000 | size of the exchange market: what it holds of each currency, as a share of an average nation's money. A smaller market swings more |
+| `bankAbroadBp` | 2000 | most of a bank's assets it will hold in foreign money when that looks cheap or pays better interest |
+| `returnPerYearBp` | 2000 | how fast banks expect a currency to return to where prices at home and abroad match, a year |
+| `swingReturnBp` | 20000 | how fast they expect a short swing away from the last months' rate to pass, a year (20000: within half a year) |
+| `reservesBp` | 3000 | foreign money a central bank with a fixed rate starts with, as a share of what the exchange market holds |
+| `pegBandBp` | 100 | how far a fixed rate may stray before the central bank steps in |
+| `newsMovePct` | 10 | change in a currency's value over a year, in percent, that makes the news |
+
 ### settings.politics
 
 Public opinion, elections, strikes and governments that react. Leave the block out and policy changes only when an event says so; `"politics": {}` switches it on. It needs at least one nation.
@@ -278,6 +297,8 @@ Needs and wants are **layered**: a stratum uses its own `needs`/`wants` if given
 | `needs`, `wants` | defaults for every town in this nation |
 | `bank` | optional `{ "name", "cash", "policyRateBp", "owner" }`: the nation's bank. It takes household deposits, lends to firms at the policy rate plus `loanSpreadBp`, pays savers interest and its profit to `owner` (`"town:stratum"`, default the nation treasury) |
 | `army` | optional `{ "name", "home", "soldiersBp", "cash" }`: a standing army raised on day 0 from `soldiersBp` of the workforce (default 100 = 1%), based at the town `home`, with `cash` taken from the treasury. A nation pays for war with war loans until a `warFinance` event says otherwise |
+| `currency`, `currencyName` | with `settings.currencies`: the id of its money (default: its own; the same id in two nations makes a shared currency) and what it is called |
+| `pegTo` | with `settings.currencies`: the currency id its money is held fixed to for as long as its reserves last (default: it floats) |
 | `party` | optional: id of the party in office at the start (`settings.politics.parties`); default, the one people would elect |
 
 A town with no `nation` belongs to no nation (no national tax share, grants or tariffs). The v0.1 single `nation` object still works: its id is `"nation"` and every town without a `nation` field joins it.
@@ -375,6 +396,7 @@ Applied at the start of `day`. Also usable in a separate scenario file (`{ "name
 | `productivity` | `bp`, optional `recipe`, optional `town` | permanent output multiplier `bp`/10000: for one recipe, or for all production |
 | `exportPrice` | `nation`, `good`, `amount` | merchants shipping `good` out of `nation` pay at least `amount` a unit; the state keeps the difference over the seller's price (logged as `export levy`). `0` lifts it |
 | `familySupport` | `amount`, optional `town`/`nation` | support for poor families, per person per day |
+| `exchangeRate` | `nation`, `goal` (`peg` or `float`), for a peg `to` (a nation) and `bp` | holds the nation's money fixed to another's at `bp` of today's rate (10000: today's; 8000: a devaluation of a fifth), or lets it float (needs `settings.currencies`) |
 | `election` | optional `nation` | holds an election now (needs `settings.politics`) |
 | `govern` | `nation`, `amount` | `0`: policy changes only by events and your orders; `1`: the government decides for itself again (needs `settings.politics`) |
 | `rentCap` | `amount`, optional `town`/`nation` | most a sitting tenant's rent may rise in a year, in bp; `-1` lifts it. New lettings are free, as under most real caps (needs `settings.housing`) |

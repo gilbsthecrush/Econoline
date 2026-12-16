@@ -367,6 +367,8 @@ namespace Econoline
         public long HomesBuilt => homesBuilt;
         public long HomesSold => homesSold;
         // politics (see Politics.cs)
+        /// <summary>The kind of money used here.</summary>
+        internal int currency;
         internal int approvalBp, voters, strikeUntil = -999, strikeBp, strikes;
         internal readonly int[] worried = new int[6];
         /// <summary>How much the town approves of its government.</summary>
@@ -594,7 +596,11 @@ namespace Econoline
         internal readonly int[] rateByMonth = new int[12];
         /// <summary>Public debt the bank holds (lent to its nation's treasury).</summary>
         public long BondsHeld { get; internal set; }
-        public long Equity => Cash.Balance + LoansOutstanding + BondsHeld - Deposits;
+        public long Equity => Cash.Balance + LoansOutstanding + BondsHeld + foreignValue - Deposits;
+        /// <summary>With separate currencies: what it holds of each, and the worth of it all in its own money at today's rates.</summary>
+        internal Account[] abroad;
+        internal long foreignValue;
+        public long ForeignAssets => foreignValue;
         public long LoansMade { get; internal set; }
         public long WrittenOff { get; internal set; }
         public int Defaults { get; internal set; }

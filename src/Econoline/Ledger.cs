@@ -13,6 +13,8 @@ namespace Econoline
         /// <summary>More than one town pays into or out of this account.</summary>
         internal readonly bool Shared;
         internal bool Closed;
+        /// <summary>The kind of money in it (an index into <see cref="World.Currencies"/>; 0 when the world shares one).</summary>
+        public int Currency { get; internal set; }
         public string Id { get; }
         public AccountKind Kind { get; }
         /// <summary>Cash in minor units. Never negative.</summary>
@@ -30,7 +32,7 @@ namespace Econoline
     /// The single book of all money. Money moves only by <see cref="Transfer"/>; it enters only by
     /// <see cref="Issue"/> and leaves only by <see cref="Retire"/> (both logged). Sum of balances always equals <see cref="TotalIssued"/>.
     /// </summary>
-    public sealed class Ledger
+    public sealed partial class Ledger
     {
         readonly List<Account> accounts = new List<Account>();
         readonly Dictionary<string, Account> byId = new Dictionary<string, Account>();
@@ -42,11 +44,11 @@ namespace Econoline
         public IReadOnlyDictionary<string, long> FlowsToday => flowsToday;
         public List<string> IssueLog { get; } = new List<string>();
 
-        public Account Open(string id, AccountKind kind)
+        public Account Open(string id, AccountKind kind, int currency = 0)
         {
             Lane.Forbid("Opening an account");
             if (byId.ContainsKey(id)) throw new ArgumentException("Account already exists: " + id);
-            var a = new Account(id, kind);
+            var a = new Account(id, kind) { Currency = currency };
             accounts.Add(a); byId[id] = a; return a;
         }
 
@@ -59,7 +61,7 @@ namespace Econoline
             if (amount == 0) return;
             Lane.Forbid("Creating money"); Reopen(to);
             to.Balance = checked(to.Balance + amount);
-            TotalIssued = checked(TotalIssued + amount);
+            TotalIssued = checked(TotalIssued + amount); issued[to.Currency] += amount;
             if (IssueLog.Count < 100000) IssueLog.Add(reason + ": " + amount + " to " + to.Id);
         }
 
@@ -74,7 +76,7 @@ namespace Econoline
             Lane.Forbid("Destroying money");
             if (from.Balance < amount) throw new ConservationException("Retire overdraft: " + from.Id + " has " + from.Balance + ", tried to retire " + amount + " (" + reason + ")");
             from.Balance -= amount;
-            TotalIssued -= amount; TotalRetired += amount;
+            issued[from.Currency] -= amount; TotalIssued -= amount; TotalRetired += amount;
             if (IssueLog.Count < 100000) IssueLog.Add("retired " + reason + ": " + amount + " from " + from.Id);
         }
 
@@ -93,13 +95,18 @@ namespace Econoline
                 // towns are running side by side: an account they share can be paid into (it arrives when all are done) but not out of
                 if (from.Shared) throw new InvalidOperationException("Paying out of " + from.Id + " (" + memo + ") while towns run side by side.");
                 from.Balance -= amount;
-                if (to.Shared) lane.Credit(to, amount); else to.Balance = checked(to.Balance + amount);
+                if (from.Currency != to.Currency) lane.Abroad.Add((from.Currency, to, amount)); // changed when all towns are done
+                else if (to.Shared) lane.Credit(to, amount); else to.Balance = checked(to.Balance + amount);
                 lane.Flows[memo] = (lane.Flows.TryGetValue(memo, out var w) ? w : 0) + amount;
                 return;
             }
-            if (to.Closed) Reopen(to);
-            from.Balance -= amount;
-            to.Balance = checked(to.Balance + amount);
+            if (from.Currency != to.Currency) PayAbroad(from, to, amount, memo);
+            else
+            {
+                if (to.Closed) Reopen(to);
+                from.Balance -= amount;
+                to.Balance = checked(to.Balance + amount);
+            }
             flowsToday[memo] = (flowsToday.TryGetValue(memo, out var v) ? v : 0) + amount;
         }
 
@@ -108,6 +115,7 @@ namespace Econoline
         internal void Merge(Lane lane)
         {
             foreach (var f in lane.Flows) flowsToday[f.Key] = (flowsToday.TryGetValue(f.Key, out var v) ? v : 0) + f.Value;
+            foreach (var (currency, to, amount) in lane.Abroad) { if (to.Closed) Reopen(to); to.Balance = checked(to.Balance + Exchange(amount, currency, to.Currency)); }
             for (int i = 0; i < lane.Payees.Count; i++) lane.Payees[i].Balance = checked(lane.Payees[i].Balance + lane.Dues[i]);
         }
 
@@ -125,24 +133,29 @@ namespace Econoline
         /// <summary>Recounts every balance. Returns null when money is conserved, else a description of the fault.</summary>
         public string Check()
         {
-            long sum = 0; string fault = null; Count(0, accounts.Count, ref sum, ref fault);
-            return Verdict(sum, fault);
+            var sums = new long[Kinds]; string fault = null; Count(0, accounts.Count, sums, ref fault);
+            return Verdict(sums, fault);
         }
 
-        internal void Count(int from, int to, ref long sum, ref string fault)
+        /// <summary>How many kinds of money there are.</summary>
+        internal int Kinds => Math.Max(1, Currencies.Count);
+
+        internal void Count(int from, int to, long[] sums, ref string fault)
         {
             for (int i = from; i < to; i++)
             {
                 var a = accounts[i];
                 if (a.Balance < 0) { fault = "Negative balance: " + a; return; }
-                sum = checked(sum + a.Balance);
+                sums[a.Currency] = checked(sums[a.Currency] + a.Balance);
             }
         }
 
-        internal string Verdict(long sum, string fault)
+        internal string Verdict(long[] sums, string fault)
         {
             if (fault != null) return fault;
-            return sum == TotalIssued ? null : "Money not conserved: balances " + sum + " vs issued " + TotalIssued;
+            for (int i = 0; i < sums.Length; i++)
+                if (sums[i] != issued[i]) return "Money not conserved" + (sums.Length > 1 ? " (" + Currencies[i].Name + ")" : "") + ": balances " + sums[i] + " vs issued " + issued[i];
+            return null;
         }
 
         public long TotalMoney() { long s = 0; foreach (var a in accounts) s += a.Balance; return s; }

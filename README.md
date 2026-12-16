@@ -107,6 +107,11 @@ Econoline comes in four parts:
 - Families rent, buy with a mortgage, own outright, or go without a home. Landlords set rents by how full the town is; builders build when homes sell for more than they cost.
 - Job losses and rate rises turn into late rent, evictions and repossessions. Towns can cap rents, tax property and build homes to let.
 
+**Currencies (optional, `"currencies": {}`)**
+- Each nation has its own money, or shares one. Rates follow what people buy and sell across the border.
+- A country that imports more than it exports sees its money fall, until its goods are cheap enough to turn trade round.
+- Banks chase cheap currencies and better interest. A fixed rate holds only as long as the central bank has reserves.
+
 **Politics (optional, `"politics": {}`)**
 
 - Families approve or disapprove of their government by what has happened to them, vote for the party that cares about their worries, and strike when they have had enough.

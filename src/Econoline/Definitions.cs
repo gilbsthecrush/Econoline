@@ -181,6 +181,9 @@ namespace Econoline
         /// <summary>Homes, rents, mortgages and building (off unless given; <c>"housing": {}</c> turns it on with real-world defaults).</summary>
         public HousingSettingsDefinition Housing { get; set; }
 
+        /// <summary>Each nation has its own money and exchange rates move (off unless given; <c>"currencies": {}</c> turns it on).</summary>
+        public CurrencySettingsDefinition Currencies { get; set; }
+
         /// <summary>Approval, elections, strikes and governments that react (off unless given; <c>"politics": {}</c> turns it on).</summary>
         public PoliticsSettingsDefinition Politics { get; set; }
 
@@ -261,6 +264,26 @@ namespace Econoline
         public int HomeSavingBp { get; set; } = 2000;
         /// <summary>How many times likelier a person without a home is to die than others their age.</summary>
         public int HomelessMortalityX100 { get; set; } = 300;
+    }
+
+    /// <summary>The currencies module (settings.currencies). Needs nations.</summary>
+    public sealed class CurrencySettingsDefinition
+    {
+        public bool Enabled { get; set; } = true;
+        /// <summary>Size of the exchange market: what it holds of each currency, as a share of an average nation's money. A smaller market swings more.</summary>
+        public int MarketDepthBp { get; set; } = 2000;
+        /// <summary>Most of a bank's assets it will hold in foreign money when that looks cheap or pays better interest.</summary>
+        public int BankAbroadBp { get; set; } = 2000;
+        /// <summary>How fast banks expect a currency to return to where prices at home and abroad match, a year.</summary>
+        public int ReturnPerYearBp { get; set; } = 2000;
+        /// <summary>How fast they expect a short swing away from the last months' rate to pass, a year (20000: within half a year).</summary>
+        public int SwingReturnBp { get; set; } = 20000;
+        /// <summary>Foreign money a central bank with a fixed rate starts with, as a share of what the exchange market holds.</summary>
+        public int ReservesBp { get; set; } = 3000;
+        /// <summary>How far a fixed rate may stray before the central bank steps in.</summary>
+        public int PegBandBp { get; set; } = 100;
+        /// <summary>Change in a currency's value over a year, in percent, that makes the news.</summary>
+        public int NewsMovePct { get; set; } = 10;
     }
 
     /// <summary>The politics module (settings.politics). Needs nations.</summary>
@@ -435,6 +458,12 @@ namespace Econoline
         public BankDefinition Bank { get; set; }
         /// <summary>The nation's army (optional; one is raised when the nation mobilises or goes to war).</summary>
         public ArmyDefinition Army { get; set; }
+        /// <summary>With settings.currencies: the id of its money (default: its own; nations that give the same id share it).</summary>
+        public string Currency { get; set; }
+        /// <summary>What its money is called (default: the nation's name and the world currency's).</summary>
+        public string CurrencyName { get; set; }
+        /// <summary>Holds its money fixed to this currency (an id) for as long as its reserves last; leave out to let it float.</summary>
+        public string PegTo { get; set; }
         /// <summary>The party in office at the start (an id from settings.politics.parties; default: the one people would elect).</summary>
         public string Party { get; set; }
     }

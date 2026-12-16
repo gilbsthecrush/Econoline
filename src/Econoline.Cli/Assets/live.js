@@ -196,6 +196,7 @@
     var b = $('placebar'); b.innerHTML = ''; h('h2', null, label(), b);
     if (sel) h('button', null, 'Back to the whole world', b).onclick = function () { choose(null); }; else h('span', 'empty', 'Click a town or a nation on the map to look closer.', b);
     var at = sel == null ? (map.nations.length === 1 ? 0 : -1) : sel.n != null ? sel.n : nationAt(sel.t), gov = at >= 0 ? st.nations[at] : null;
+    if (gov && gov.money) h('p', 'gov', gov.money.name + ': worth ' + gov.money.worth + ' abroad (100 at the start), ' + (gov.money.heldTo ? 'held to the ' + gov.money.heldTo : 'floating'));
     if (gov && gov.party) h('p', 'gov', gov.party + (sel && sel.n == null ? ' governs ' + map.nations[at].name : ' in office') + (gov.runsItself ? '' : ', taking orders from you') + ' · next election ' + date(gov.election) + (gov.worries.length ? ' · main worries: ' + gov.worries.map(function (w) { return w.what + ' ' + w.pct + '%'; }).join(', ') : ''), b);
     var t = $('tiles'); t.innerHTML = '';
     ['population', 'unemployment', 'inflation', 'unmet', 'wage', 'wealthPerHead', 'treasury'].concat(map.politics ? ['approval'] : []).forEach(function (m) {
@@ -248,6 +249,8 @@
     ['Work and welfare', [
       ['minWage', 'Minimum wage', 'any', [['amount', 'Per hour', 5, 'money']], 'minWage'], ['benefit', 'Unemployment benefit', 'any', [['amount', 'Per day', 10, 'money']], 'benefit'], ['pension', 'Pension', 'any', [['amount', 'Per day', 10, 'money']], 'pension'],
       ['familySupport', 'Support for poor families', 'any', [['amount', 'Per person per day', 3, 'money']], 'support'], ['publicService', 'Public services', 'any', [['amount', 'Minutes of work per resident per day', 30]], 'service']]],
+    ['Currencies', [
+      ['exchangeRate', 'Fix or free the exchange rate', 'pair', [['goal', 'Rate', 'peg', [{ id: 'peg', name: 'Hold it fixed to the other nation\'s money' }, { id: 'float', name: 'Let it float' }]], ['bp', 'Fixed at, as % of today\'s rate', 100, 'pc']]]], 'currencies'],
     ['Politics', [
       ['election', 'Hold an election now', 'nation', []], ['govern', 'Who decides policy', 'nation', [['amount', 'Decisions', 1, [{ id: '1', name: 'The government decides for itself' }, { id: '0', name: 'Only you decide' }]]], 'runsItself']], 'politics'],
     ['Housing', [

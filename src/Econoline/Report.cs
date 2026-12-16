@@ -190,6 +190,13 @@ namespace Econoline
                 .Concat(e.Votes.Select(v => (v * 100.0 / Math.Max(1, e.VotesCast)).ToString("F0", CultureInfo.InvariantCulture) + "%")).ToArray()).ToArray(),
         };
 
+        static object CurrencyTable(World w) => new Dictionary<string, object>
+        {
+            ["columns"] = new[] { "Currency", "Used in", "Worth now (100 on day 0)", "Held to", "Reserves", "Fixed rate given up" },
+            ["rows"] = w.Currencies.Select(c => new[] { c.Name, string.Join(", ", w.Towns.Where(t => w.CurrencyOf(t) == c).Select(t => t.Name)), w.ValueOf(c).ToString("F0", CultureInfo.InvariantCulture), c.PegTo?.Name ?? "floats",
+                c.PegTo == null ? "" : (c.Reserves / Math.Max(1, w.Definition.Currency.MinorPerMajor)).ToString("N0", CultureInfo.InvariantCulture), c.Devaluations == 0 ? "never" : c.Devaluations == 1 ? "once" : c.Devaluations + " times" }).ToArray(),
+        };
+
         /// <summary>The measures of each module that is on, for the world, its nations and its towns.</summary>
         static object[] ModuleData(World world, IReadOnlyList<DaySnapshot> h)
         {
@@ -199,7 +206,7 @@ namespace Econoline
             return ms.Select((m, i) => (m, i)).GroupBy(x => x.m.Module).Select(g => (object)new Dictionary<string, object>
             {
                 ["title"] = g.Key,
-                ["table"] = g.Key == "Politics" ? ElectionTable(world) : null,
+                ["table"] = g.Key == "Politics" ? ElectionTable(world) : g.Key == "Currencies" ? CurrencyTable(world) : null,
                 ["measures"] = g.Select(x => new Dictionary<string, object>
                 {
                     ["title"] = x.m.Title, ["note"] = x.m.Note, ["unit"] = x.m.Unit, ["world"] = Line(0, x.i),

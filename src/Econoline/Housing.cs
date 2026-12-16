@@ -339,7 +339,7 @@ namespace Econoline
             {
                 if (o.Town != t && h.Occupant == null) PutUp(h);
                 else if (f == o) { if (o.Wealth < o.needSpendEma * 20 && o.ExpectedIncome < o.needSpendEma + o.outgoings) PutUp(h); } // living off a home that can no longer be afforded
-                else if ((Day / 30 + h.Id) % 12 == 0 && ReturnBp(h, Value(h)) < LongRate(t.Nation?.Bank) - 200) PutUp(h); // selling costs money too
+                else if ((Day / 30 + h.Id) % 12 == 0 && ReturnBp(h, Value(h)) < LongRate(BankOf(t)) - 200) PutUp(h); // selling costs money too
             }
             if (h.Occupant != null) Outgoings(h.Occupant);
         }
@@ -512,7 +512,7 @@ namespace Econoline
             for (int i = buyers.Count - 1; i > 0; i--) { int j = rng.Range(0, i); var x = buyers[i]; buyers[i] = buyers[j]; buyers[j] = x; }
             foreach (var f in buyers)
             {
-                var b = f.bank ?? t.Nation?.Bank; bool toLive = f.Home == null || f.Home.Owner != f;
+                var b = f.bank ?? BankOf(t); bool toLive = f.Home == null || f.Home.Owner != f;
                 int age = 0; foreach (var p in f.members) age = Math.Max(age, p.AgeYears);
                 int months = Math.Min(H.MortgageMonths, Math.Max(0, (70 - age) * 12));
                 long purse = Math.Max(0, f.Wealth - f.ExpectedIncome * 30), room = Math.Max(0, f.ExpectedIncome * 30 * H.MaxPaymentShareBp / 10000 - Debts(f));
@@ -643,6 +643,7 @@ namespace Econoline
         /// <summary>A family that is ending: its home, the homes it owns and what it owes.</summary>
         void EstateHomes(Family f, Family heir)
         {
+            if (heir != null && heir.Wallet.Currency != f.Wallet.Currency) heir = null; // homes and debts stay with the money they are reckoned in
             if (f.credit != null)
             {
                 var l = f.credit; long pay = Math.Min(l.Principal, f.Cash); if (pay > 0) { Ledger.Retire(f.Wallet, pay, "household loan repaid"); Owe(l, -pay); }
@@ -677,6 +678,19 @@ namespace Econoline
             var old = f.Home; Leave(f);
             if (old != null && old.Owner == f) PutUp(old);
             if (!MoveIn(f, 5000)) Outgoings(f);
+        }
+
+        /// <summary>What a family owes before it goes where other money is used: it pays what it can, and its bank takes any home it has not paid off.</summary>
+        void SettleHousehold(Family f)
+        {
+            if (f.credit != null)
+            {
+                var l = f.credit; long pay = Math.Min(l.Principal, f.Cash); if (pay > 0) { Ledger.Retire(f.Wallet, pay, "household loan repaid"); Owe(l, -pay); }
+                if (l.Principal > 0) { l.Bank.WrittenOff += l.Principal; l.Bank.writtenOffToday += l.Principal; }
+                EndHouseholdLoan(l);
+            }
+            foreach (var h in f.owned.ToArray())
+                if (h.Loan != null) { if (h == f.Home) Leave(f); f.owned.Remove(h); h.Owner = null; h.HeldBy = h.Loan.Bank; h.formerOwner = null; h.Loan.Family = null; PutUp(h); }
         }
 
         /// <summary>Homes lost to fighting.</summary>
@@ -714,7 +728,7 @@ namespace Econoline
             if (b == 0) { if (Math.Abs(g) < 400) t.mood.Homes = 0; }
             else if (b > Math.Abs(t.mood.Homes) || Math.Sign(g) != Math.Sign(t.mood.Homes))
             {
-                t.mood.Homes = g > 0 ? b : -b; var bank = t.Nation?.Bank; int dr = bank == null ? 0 : bank.PolicyRateBp - bank.rateByMonth[m];
+                t.mood.Homes = g > 0 ? b : -b; var bank = BankOf(t); int dr = bank == null ? 0 : bank.PolicyRateBp - bank.rateByMonth[m];
                 long empty = (long)t.toLet.Count * 10000 / Math.Max(1, t.homes.Count); string why;
                 if (g > 0) why = dr <= -75 ? "borrowing is cheaper: the bank's rate is down to " + Pct(bank.PolicyRateBp) + " from " + Pct(bank.rateByMonth[m]) : empty < H.VacancyBp / 2 ? "only " + Near(empty) + " of homes stand empty" : "more families can afford to buy than there are homes for sale";
                 else why = dr >= 75 ? "borrowing costs more: the bank's rate is up to " + Pct(bank.PolicyRateBp) + " from " + Pct(bank.rateByMonth[m]) : t.repossessionsMonth * 200 > t.homes.Count ? "banks are selling homes they repossessed" : empty > H.VacancyBp * 2 ? Near(empty) + " of homes stand empty" : t.UnemploymentBp > 1200 ? "with " + Near(t.UnemploymentBp) + " out of work, few can buy" : "there are more sellers than families able to buy";

@@ -65,7 +65,7 @@ namespace Econoline
         Family NewFamily(Town t, string origin, HouseholdDefinition h, Family like)
         {
             var id = "fam:" + (++familyCounter);
-            var f = new Family(id, t, Ledger.Open(id, AccountKind.Household), GoodsLedger.Open(id), goods.Count, Math.Max(1, S.KnownSellers)) { Number = familyCounter, Origin = origin, Class = origin };
+            var f = new Family(id, t, Ledger.Open(id, AccountKind.Household, t.currency), GoodsLedger.Open(id), goods.Count, Math.Max(1, S.KnownSellers)) { Number = familyCounter, Origin = origin, Class = origin };
             var tr = S.Traits;
             int Draw(TraitDefinition d, int parent) => like == null ? rng.Trait(d.Mean, d.SpreadBp) : (int)Math.Max(0, (parent + (long)rng.Trait(d.Mean, d.SpreadBp)) / 2);
             f.PatienceMonths = Math.Max(1, Draw(tr.PatienceMonths, like?.PatienceMonths ?? 0));
@@ -80,7 +80,7 @@ namespace Econoline
             f.needDefs = h?.Needs ?? like?.needDefs ?? t.needDefs ?? new List<NeedDefinition>();
             f.wantDefs = h?.Wants ?? like?.wantDefs ?? t.wantDefs ?? new List<WantDefinition>();
             f.needCarryMilli = new long[f.needDefs.Count];
-            f.bank = t.Nation?.Bank;
+            f.bank = BankOf(t);
             t.families.Add(f);
             return f;
         }
@@ -611,6 +611,7 @@ namespace Econoline
                     foreach (var r in routes)
                     {
                         var o = r.Other(t); if (o == null || r.Closed(Day) || !BordersAllow(t, o)) continue;
+                        if (CurrenciesOn && !FreeToCross(f, o)) continue;
                         if (HousingOn && o.toLet.Count <= o.seekers) continue; // nowhere to live there
                         long gainPerDay = (ExpectedWorkerIncome(o) - here) * workers;
                         long cost = (long)r.DistanceKm * S.MovingCostPerKm * f.members.Count + here * 30 * workers;
@@ -636,9 +637,10 @@ namespace Econoline
         {
             var from = f.Town;
             foreach (var p in f.members) { if (p.Employer != null) Quit(p); p.ReservationWage = Math.Max(dest.MinWage, dest.Wage * 9 / 10); }
+            if (CurrenciesOn) CrossCurrency(f, dest);
             from.families.Remove(f); dest.families.Add(f); f.Town = dest; f.movedOnDay = Day;
             from.MigratedOut += f.members.Count; dest.MigratedIn += f.members.Count;
-            if (f.bank == null) f.bank = dest.Nation?.Bank;
+            if (f.bank == null) f.bank = BankOf(dest);
             for (int g = 0; g < goods.Count; g++) { Array.Clear(f.Known[g], 0, f.Known[g].Length); FillKnown(f, g); }
             if (HousingOn) Resettle(f);
         }

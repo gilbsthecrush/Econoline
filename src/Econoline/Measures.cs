@@ -34,16 +34,20 @@ namespace Econoline
             new MeasureInfo("homeless", "Housing", "Without a home", "%", "Share of people"),
             new MeasureInfo("emptyHomes", "Housing", "Empty homes", "%", "Homes standing empty and to let"),
             new MeasureInfo("householdDebt", "Housing", "Household debt per person", "", "Mortgages and personal loans"),
+            new MeasureInfo("exchangeRate", "Currencies", "Value of the currency", "", "Against the other currencies; 100 on day 0"),
             new MeasureInfo("approval", "Politics", "Approval of the government", "%", "Share of adults"),
         };
         internal double approval;
+        internal double exchange;
+        /// <summary>Puts every sum of money into other money.</summary>
+        internal Tally Times(double rate) { wage *= rate; wealth *= rate; treasury *= rate; debt *= rate; rent *= rate; homePrice *= rate; hhDebt *= rate; return this; }
         static Tally() { Names = new string[All.Count]; for (int i = 0; i < Names.Length; i++) Names[i] = All[i].Name; }
         internal double rent, homePrice, owners, homeless, homes, empty, hhDebt;
 
         internal void Add(Tally t)
         {
             people += t.people; workforce += t.workforce; unemployed += t.unemployed; cpi += t.cpi; inflation += t.inflation; wage += t.wage; need += t.need; unmet += t.unmet;
-            approval += t.approval; rent += t.rent; homePrice += t.homePrice; owners += t.owners; homeless += t.homeless; homes += t.homes; empty += t.empty; hhDebt += t.hhDebt;
+            exchange += t.exchange; approval += t.approval; rent += t.rent; homePrice += t.homePrice; owners += t.owners; homeless += t.homeless; homes += t.homes; empty += t.empty; hhDebt += t.hhDebt;
             wealth += t.wealth; output += t.output; firms += t.firms; debt += t.debt; treasury += t.treasury; soldiers += t.soldiers;
         }
 
@@ -72,6 +76,7 @@ namespace Econoline
                     case "owners": return owners / p / 100;
                     case "homeless": return homeless * 100 / p;
                     case "emptyHomes": return empty * 100 / Math.Max(1, homes);
+                    case "exchangeRate": return exchange / p;
                     case "approval": return approval / p / 100;
                     case "householdDebt": return hhDebt / p / major;
                     default: throw new ArgumentException("Unknown measure '" + name + "'. Use one of: " + string.Join(", ", Names) + ".");
@@ -95,7 +100,7 @@ namespace Econoline
     {
         /// <summary>The measures that mean something in this world: the usual ones and those of the modules it has switched on.</summary>
         public IReadOnlyList<MeasureInfo> Measures => Tally.All.Where(m => m.Module == null || ModuleOn(m.Module)).ToList();
-        bool ModuleOn(string module) => module == "Housing" ? HousingOn : module == "Politics" && PoliticsOn;
+        bool ModuleOn(string module) => module == "Housing" ? HousingOn : module == "Currencies" ? CurrenciesOn : module == "Politics" && PoliticsOn;
 
         /// <summary>Today's module measures for the world, every nation and every town (for the history); null when no module with measures is on.</summary>
         double[][] ModuleValues()
@@ -104,6 +109,7 @@ namespace Econoline
             var areas = new List<Tally>(); var byTown = towns.ToDictionary(t => t, TallyOf); var all = NewTally();
             foreach (var t in towns) all.Add(byTown[t]);
             areas.Add(all);
+            if (CurrenciesOn) areas[0] = TallyOf();
             foreach (var n in nations) { var x = NewTally(); foreach (var t in n.towns) x.Add(byTown[t]); OfNation(x, n); areas.Add(x); }
             foreach (var t in towns) areas.Add(byTown[t]);
             return areas.Select(a => names.Select(m => Math.Round(a[m], 3)).ToArray()).ToArray();
@@ -121,6 +127,7 @@ namespace Econoline
             x.people = t.Population; x.workforce = t.Workforce; x.unemployed = t.Unemployed; x.cpi = (double)t.Cpi * t.Population; x.inflation = (double)t.InflationBp * t.Population;
             x.wage = (double)t.Wage * t.Workforce; x.need = t.needToday; x.unmet = t.unmetNeedToday; x.firms = t.firms.Count; x.treasury = t.Treasury.Balance;
             foreach (var f in t.families) x.wealth += f.Wealth;
+            if (CurrenciesOn) x.exchange = ValuePpm(Ledger.Currencies[t.currency]) / 10000.0 * t.Population;
             if (PoliticsOn) x.approval = (double)t.approvalBp * t.Population;
             if (HousingOn)
             {
@@ -143,7 +150,9 @@ namespace Econoline
         public Tally TallyOf()
         {
             var x = NewTally();
-            foreach (var n in nations) x.Add(TallyOf(n));
+            // money adds up in the first currency, at today's rates
+            double Rate(int currency) => CurrenciesOn ? Ledger.RatePpm(currency, 0) / 1000000.0 : 1;
+            foreach (var n in nations) x.Add(TallyOf(n).Times(Rate(n.Treasury.Currency)));
             foreach (var t in towns) if (t.Nation == null) x.Add(TallyOf(t));
             return x;
         }

@@ -428,22 +428,24 @@ namespace Econoline
             if (f.profitEma > 0 && Lend(f, need, f.profitEma)) return;
             var o = f.Owner;
             if (o == null || f.profitEma < -f.wageBillEma / 2) return;
-            long wealth = o.Wealth;
+            long wealth = Ledger.Convert(o.Wealth, o.Wallet.Currency, f.Cash.Currency);
             if (wealth < need * 4 || !rng.Chance(10000 - o.RiskAversionBp / 2)) return;
             TakeFromFamily(o, f.Cash, need, "owner equity");
         }
 
-        /// <summary>Pays from a family's cash, withdrawing from its deposit if needed. Returns what was paid.</summary>
+        /// <summary>Pays from a family's cash, withdrawing from its deposit if needed. The amount, and what is returned as paid, are in the receiver's money.</summary>
         long TakeFromFamily(Family o, Account to, long amount, string memo)
         {
+            int from = o.Wallet.Currency; amount = Ledger.Convert(amount, to.Currency, from);
             if (o.Cash < amount && o.Deposit > 0 && o.bank != null)
             {
                 long w = Math.Min(o.Deposit, Math.Min(amount - o.Cash, o.bank.Cash.Balance));
                 if (w > 0) { Ledger.Transfer(o.bank.Cash, o.Wallet, w, "withdrawal"); o.Deposit -= w; }
             }
             long pay = Math.Min(amount, o.Cash);
-            if (pay > 0) Ledger.Transfer(o.Wallet, to, pay, memo);
-            return pay;
+            if (pay <= 0) return 0;
+            long before = to.Balance; Ledger.Transfer(o.Wallet, to, pay, memo);
+            return from == to.Currency ? pay : to.Balance - before;
         }
 
         // ---------------------------------------------------------------- merchants restock
@@ -701,7 +703,7 @@ namespace Econoline
                 if (need > 0 && price > 0)
                 {
                     long gainPerUnitYear = f.revenueEma * S.CapitalBoostBp / 10000 / Math.Max(1, (long)f.workers.Count * S.CapitalPerWorker) * 360;
-                    int rate = (t.Nation?.Bank?.PolicyRateBp ?? 500) + S.LoanSpreadBp;
+                    int rate = (BankOf(t)?.PolicyRateBp ?? 500) + S.LoanSpreadBp;
                     if (gainPerUnitYear * 10000 / price > rate + 1000)
                     {
                         long spend = need * price;
@@ -747,7 +749,7 @@ namespace Econoline
         /// <summary>Asks the bank for credit. The bank prices the risk from the firm's profits; new money is created if it says yes.</summary>
         bool Lend(Firm f, long amount, long expectedProfitPerDay)
         {
-            var bank = f.Town.Nation?.Bank;
+            var bank = BankOf(f.Town);
             if (bank == null || amount <= 0) return false;
             long deposits = bank.Deposits;
             if (bank.Cash.Balance < deposits * S.BankReserveRatioBp / 10000) return false;
@@ -806,7 +808,7 @@ namespace Econoline
             int keep = f.workers.Count;
             long working = 30L * dailyWage * keep;
             long cost = assets + margin * keep * 60 + working;
-            int policy = t.Nation?.Bank?.PolicyRateBp ?? 0;
+            int policy = BankOf(t)?.PolicyRateBp ?? 0;
             Family buyer = null; long best = 0;
             foreach (var fam in t.families)
             {
@@ -945,7 +947,7 @@ namespace Econoline
             var cands = Candidates(t); if (cands.Count == 0) return;
             long wageHour = Math.Max(t.MinWage, t.Wage * 105 / 100);
             long dailyWage = DailyWage(wageHour);
-            int policy = t.Nation?.Bank?.PolicyRateBp ?? 0;
+            int policy = BankOf(t)?.PolicyRateBp ?? 0;
             // founders hire from the people looking for work (less the jobs already on offer), and see each other's new businesses
             long free = t.Unemployed; foreach (var x in t.firms) if (x.Open) free -= x.Vacancies;
             free = Math.Max(free, t.Workforce / 50); // a few can always be tempted away from other jobs

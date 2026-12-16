@@ -145,7 +145,7 @@ namespace Econoline
             var ad = n.def.Army;
             Town home = !string.IsNullOrEmpty(ad?.Home) && townById.TryGetValue(ad.Home, out var h) ? h : n.towns[0];
             string id = "army:" + n.Id;
-            var a = new Army(id, ad?.Name ?? n.Name + " Army", n, home, Ledger.Open(id, AccountKind.Army), GoodsLedger.Open(id + ":depot"), GoodsLedger.Open(id + ":field"), goods.Count);
+            var a = new Army(id, ad?.Name ?? n.Name + " Army", n, home, Ledger.Open(id, AccountKind.Army, n.Treasury.Currency), GoodsLedger.Open(id + ":depot"), GoodsLedger.Open(id + ":field"), goods.Count);
             n.Army = a; armies.Add(a);
             return a;
         }

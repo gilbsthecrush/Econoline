@@ -102,14 +102,16 @@ namespace Econoline
             var nds = new List<NationDefinition>(def.Nations ?? new List<NationDefinition>());
             if (def.Nation != null && nds.All(n => n.Id != (def.Nation.Id ?? "nation"))) { if (def.Nation.Id == null) def.Nation.Id = "nation"; nds.Insert(0, def.Nation); }
             var nationById = new Dictionary<string, Nation>();
+            AddCurrencies(nds);
             foreach (var nd in nds)
             {
-                var n = new Nation(nd, Ledger.Open("nation:" + nd.Id, AccountKind.Nation)) { def = nd };
+                int cur = CurrencyIndex(nd);
+                var n = new Nation(nd, Ledger.Open("nation:" + nd.Id, AccountKind.Nation, cur)) { def = nd };
                 Ledger.Issue(n.Treasury, nd.Treasury, "opening nation treasury");
                 nations.Add(n); nationById[n.Id] = n;
                 if (nd.Bank != null)
                 {
-                    var b = new Bank(nd.Bank.Name ?? n.Name + " Bank", n, Ledger.Open("bank:" + n.Id, AccountKind.Bank), nd.Bank.PolicyRateBp);
+                    var b = new Bank(nd.Bank.Name ?? n.Name + " Bank", n, Ledger.Open("bank:" + n.Id, AccountKind.Bank, cur), nd.Bank.PolicyRateBp);
                     Ledger.Issue(b.Cash, nd.Bank.Cash, "opening bank capital");
                     n.Bank = b; banks.Add(b);
                 }
@@ -119,10 +121,10 @@ namespace Econoline
             foreach (var td in def.Towns)
             {
                 var t = new Town(td, goods.Count) { rng = Rng.Stream(seed, (ulong)towns.Count) };
-                t.Treasury = Ledger.Open("treasury:" + td.Id, AccountKind.Treasury);
-                Ledger.Issue(t.Treasury, td.Treasury, "opening treasury");
                 string nid = td.Nation ?? (def.Nation != null ? def.Nation.Id : null);
-                if (nid != null && nationById.TryGetValue(nid, out var nat)) { t.Nation = nat; nat.towns.Add(t); }
+                if (nid != null && nationById.TryGetValue(nid, out var nat)) { t.Nation = nat; nat.towns.Add(t); t.currency = nat.Treasury.Currency; }
+                t.Treasury = Ledger.Open("treasury:" + td.Id, AccountKind.Treasury, t.currency);
+                Ledger.Issue(t.Treasury, td.Treasury, "opening treasury");
                 t.needDefs = td.Needs ?? t.Nation?.def.Needs ?? def.Needs;
                 t.wantDefs = td.Wants ?? t.Nation?.def.Wants ?? def.Wants;
                 t.strata = td.Households.ToList();
@@ -186,7 +188,7 @@ namespace Econoline
                     var home = Town(trd.Home);
                     Family owner = null;
                     if (!string.IsNullOrEmpty(trd.Owner)) { var parts = trd.Owner.Split(':'); if (parts.Length == 2 && townById.TryGetValue(parts[0], out var ot)) owner = OwnerFamily(ot, parts[1]); }
-                    var tr = new Trader(id, trd.Name, home, Ledger.Open("trader:" + id, AccountKind.Trader), GoodsLedger.Open("trader:" + id), trd.Capacity, trd.SpeedKmPerDay, owner) { FuelUseBp = trd.FuelUseBp, Sea = trd.Sea };
+                    var tr = new Trader(id, trd.Name, home, Ledger.Open("trader:" + id, AccountKind.Trader, home.currency), GoodsLedger.Open("trader:" + id), trd.Capacity, trd.SpeedKmPerDay, owner) { FuelUseBp = trd.FuelUseBp, Sea = trd.Sea };
                     tr.stall = new Firm("stall:" + id, (trd.Name ?? id) + " stall", home, null, FirmKind.Shop, tr.Cash, tr.Cargo, goods.Count) { Owner = owner }; tr.unitCost = new long[goods.Count];
                     Ledger.Issue(tr.Cash, trd.Cash, "opening trader cash");
                     tr.openingCash = trd.Cash;
@@ -196,6 +198,7 @@ namespace Econoline
             foreach (var t in towns) { BasketWeights(t); t.Cpi = 10000; for (int m = 0; m < 12; m++) t.cpiByMonth[m] = 10000; }
             foreach (var t in towns) for (int m = 0; m < 12; m++) { t.wageByMonth[m] = t.Wage; t.unempByMonth[m] = t.UnemploymentBp; for (int g = 0; g < goods.Count; g++) t.priceByMonth[m][g] = t.avgPrice[g] > 0 ? t.avgPrice[g] : goods[g].BasePrice; }
             InitHousing();
+            InitCurrencies();
             InitPolitics();
             scheduled.AddRange((def.Events ?? new List<EventDefinition>()).OrderBy(e => e.Day)); // events of one day happen in the order given
             foreach (var g in def.Goals ?? new List<GoalDefinition>()) goals.Add(new Goal { Definition = g });
@@ -204,7 +207,7 @@ namespace Econoline
 
         Firm NewFirm(string id, string name, Town t, Recipe r, FirmKind kind, Family owner)
         {
-            var f = new Firm(id, name, t, r, kind, Ledger.Open("firm:" + id, AccountKind.Firm), GoodsLedger.Open("firm:" + id), goods.Count)
+            var f = new Firm(id, name, t, r, kind, Ledger.Open("firm:" + id, AccountKind.Firm, t.currency), GoodsLedger.Open("firm:" + id), goods.Count)
             {
                 Owner = owner, FoundedDay = Day, WageOffer = Math.Max(t.MinWage, t.Wage > 0 ? t.Wage : t.OpeningWage),
                 InventoryDays = Math.Max(1, rng.Trait(S.Traits.InventoryDays.Mean, S.Traits.InventoryDays.SpreadBp)),
@@ -238,7 +241,7 @@ namespace Econoline
         /// <summary>Buys from the cheapest sellers in town, paying their asking prices plus sales tax.</summary>
         public TradeReceipt Buy(string town, string good, long qty, Holder buyer)
         {
-            var t = Town(town); var g = Good(good);
+            var t = Town(town); var g = Good(good); OwnMoney(buyer, t);
             if (t.sellersDirty) RebuildSellers(t);
             long units = 0, total = 0, tax = 0;
             var list = t.sellers[g.Index].Where(f => f.Open && f.Stock[g.Index] > 0).OrderBy(f => f.Price[g.Index]).ToList();
@@ -260,7 +263,7 @@ namespace Econoline
         /// <summary>Sells goods to the town's merchants at what they will pay (their price less their margin), within their cash.</summary>
         public TradeReceipt Sell(string town, string good, long qty, Holder seller)
         {
-            var t = Town(town); var g = Good(good);
+            var t = Town(town); var g = Good(good); OwnMoney(seller, t);
             long units = 0, total = 0;
             foreach (var shop in t.firms.Where(f => f.Kind == FirmKind.Shop && f.Open).ToList())
             {
@@ -315,6 +318,7 @@ namespace Econoline
             EachTown(Restock);
             if (armies.Count > 0) ArmyProcurement();
             Trade();
+            if (CurrenciesOn) ExchangeDay();
             foreach (var t in towns) if (t.sellersDirty) RebuildSellers(t);
             HousingDay();
             EachTown(t => { Households(t); FirmDecisions(t); });
@@ -345,14 +349,15 @@ namespace Econoline
         {
             // every account and every stockpile is recounted, in blocks side by side
             const int block = 4096; int a = Ledger.Accounts.Count, p = GoodsLedger.Piles.Count, blocks = (Math.Max(a, p) + block - 1) / block;
-            var money = new long[blocks]; var held = new long[blocks][]; var moneyFault = new string[blocks]; var goodsFault = new string[blocks];
+            var money = new long[blocks][]; var held = new long[blocks][]; var moneyFault = new string[blocks]; var goodsFault = new string[blocks];
             SideBySide(blocks, i =>
             {
-                long sum = 0; Ledger.Count(Math.Min(a, i * block), Math.Min(a, (i + 1) * block), ref sum, ref moneyFault[i]); money[i] = sum;
+                Ledger.Count(Math.Min(a, i * block), Math.Min(a, (i + 1) * block), money[i] = new long[Ledger.Kinds], ref moneyFault[i]);
                 GoodsLedger.Count(Math.Min(p, i * block), Math.Min(p, (i + 1) * block), held[i] = new long[goods.Count], ref goodsFault[i]);
             });
             var total = new long[goods.Count]; foreach (var h in held) for (int g = 0; g < total.Length; g++) total[g] += h[g];
-            string err = Ledger.Verdict(money.Sum(), moneyFault.FirstOrDefault(x => x != null)) ?? GoodsLedger.Verdict(total, goodsFault.FirstOrDefault(x => x != null));
+            var sums = new long[Ledger.Kinds]; foreach (var m in money) for (int c = 0; c < sums.Length; c++) sums[c] += m[c];
+            string err = Ledger.Verdict(sums, moneyFault.FirstOrDefault(x => x != null)) ?? GoodsLedger.Verdict(total, goodsFault.FirstOrDefault(x => x != null));
             LastConservationError = err;
             if (err != null && ThrowOnViolation) throw new ConservationException("Day " + Day + ": " + err);
         }
@@ -399,6 +404,11 @@ namespace Econoline
                     foreach (var h in t.homes) sb.Append(h.Id).Append(h.Owner?.Id).Append(h.Occupant?.Id).Append(h.Rent).Append('.').Append(h.Ask).Append('.').Append(h.QualityBp).Append('.').Append(h.wear).Append('.').Append(h.WorkLeft).Append('.').Append(h.arrears).Append('.').Append(h.Loan?.Principal).Append(h.Loan?.Payment);
                     foreach (var f in t.families) sb.Append(f.nest).Append('.').Append(f.outgoings).Append('.').Append(f.credit?.Principal);
                 }
+            if (CurrenciesOn)
+            {
+                foreach (var c in Ledger.Currencies) sb.Append(c.PegTo?.Index).Append('.').Append(c.pegPpm).Append('.').Append(c.soldEma).Append('.').Append(c.boughtEma).Append('.').Append(c.usual);
+                foreach (var a in Ledger.Accounts) sb.Append(a.Currency);
+            }
             if (PoliticsOn) HashPolitics(sb);
             foreach (var tr in traders) sb.Append(tr.Id).Append(tr.Location.Id).Append(tr.Destination?.Id).Append(tr.DaysLeft).Append(tr.askPrice);
             using (var sha = SHA256.Create())

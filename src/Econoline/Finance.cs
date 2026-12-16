@@ -35,7 +35,7 @@ namespace Econoline
             // families move spare cash to the bank, and draw on it when short (weekly, spread over the week)
             foreach (var t in towns)
             {
-                var bank = t.Nation?.Bank;
+                var bank = BankOf(t);
                 for (int i = 0; i < t.families.Count; i++)
                 {
                     var f = t.families[i];

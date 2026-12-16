@@ -181,6 +181,7 @@ namespace Econoline
                     foreach (var t in TownsFor(e)) t.FamilySupport = e.Amount;
                     detail = "family support " + Money(e.Amount) + " a person a day" + Where(e);
                     break;
+                case "exchangeRate": detail = ExchangeRateEvent(e, nation); break;
                 case "election": foreach (var n in nations) if ((nation == null || n == nation) && n.towns.Count > 0) { Count(n); HoldElection(n, true); } detail = "an election is held" + Where(e); break;
                 case "govern": nation.PlayerRun = e.Amount == 0; detail = nation.Name + (nation.PlayerRun ? " now changes policy only when ordered to" : "'s government decides for itself"); break;
                 case "population":

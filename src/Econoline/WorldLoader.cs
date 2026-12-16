@@ -104,6 +104,19 @@ namespace Econoline
                 if (r.YieldVarianceBp < 0 || r.YieldVarianceBp > 9000) e.Add(p + ".yieldVarianceBp must be 0..9000.");
             }
 
+            var cu = s.Currencies;
+            if (cu != null && cu.Enabled)
+            {
+                var ns = AllNations(d); if (ns.Count == 0) e.Add("settings.currencies needs at least one nation.");
+                if (cu.MarketDepthBp < 1 || cu.ReservesBp < 0 || cu.PegBandBp < 0 || cu.NewsMovePct < 1) e.Add("settings.currencies: marketDepthBp and newsMovePct must be positive, reservesBp and pegBandBp non-negative.");
+                var used = ns.Select(n => n.Currency ?? n.Id).Distinct().ToList(); if (used.Count > 60) e.Add("settings.currencies: at most 60 currencies.");
+                foreach (var n in ns) if (!string.IsNullOrEmpty(n.PegTo))
+                    {
+                        if (!used.Contains(n.PegTo)) e.Add("nation '" + n.Id + "'.pegTo: no nation uses a currency '" + n.PegTo + "'.");
+                        else if (n.PegTo == (n.Currency ?? n.Id)) e.Add("nation '" + n.Id + "'.pegTo is its own currency.");
+                        else if (ns.Any(x => (x.Currency ?? x.Id) == n.PegTo && !string.IsNullOrEmpty(x.PegTo))) e.Add("nation '" + n.Id + "'.pegTo: '" + n.PegTo + "' is itself held to another currency.");
+                    }
+            }
             var po = s.Politics;
             if (po != null && po.Enabled)
             {
@@ -262,7 +275,7 @@ namespace Econoline
             return e;
         }
 
-        static readonly string[] EventTypes = { "yield", "tax", "stimulus", "closeRoute", "embargo", "minWage", "wage", "publicService", "benefit", "pension", "population", "tariff", "borders", "interestRate", "productivity", "priceFloor", "priceCap", "ration", "randomEvents", "discovery", "exportPrice", "familySupport", "election", "govern", "rentCap", "propertyTax", "buildHomes", "mobilize", "demobilize", "war", "offensive", "peace", "blockade", "warFinance", "warBonds", "default" };
+        static readonly string[] EventTypes = { "yield", "tax", "stimulus", "closeRoute", "embargo", "minWage", "wage", "publicService", "benefit", "pension", "population", "tariff", "borders", "interestRate", "productivity", "priceFloor", "priceCap", "ration", "randomEvents", "discovery", "exportPrice", "familySupport", "exchangeRate", "election", "govern", "rentCap", "propertyTax", "buildHomes", "mobilize", "demobilize", "war", "offensive", "peace", "blockade", "warFinance", "warBonds", "default" };
 
         /// <summary>Checks one event against a world definition.</summary>
         public static List<string> ValidateEvent(EventDefinition ev, WorldDefinition d, string p)
@@ -291,6 +304,18 @@ namespace Econoline
                     if (ev.Amount < 0) e.Add(p + ".amount cannot be negative (0 lifts it).");
                     break;
                 case "randomEvents": break;
+                case "exchangeRate":
+                    if (d.Settings?.Currencies == null || !d.Settings.Currencies.Enabled) { e.Add(p + " needs the currencies module (settings.currencies)."); break; }
+                    if (!Need(ev.Nation, "nation")) break;
+                    if (ev.Goal == "float") break;
+                    if (ev.Goal != "peg") { e.Add(p + ".goal must be float or peg."); break; }
+                    if (Need(ev.To, "to") && NationOk(ev.To, "to"))
+                    {
+                        string Money(string id) { var n = AllNations(d).Find(x => x.Id == id); return n?.Currency ?? id; }
+                        if (Money(ev.To) == Money(ev.Nation)) e.Add(p + ": " + ev.Nation + " and " + ev.To + " use the same money.");
+                    }
+                    if (ev.Bp < 100 || ev.Bp > 100000) e.Add(p + ".bp (the fixed rate as a share of today's) must be 100..100000.");
+                    break;
                 case "election": case "govern":
                     if (d.Settings?.Politics == null || !d.Settings.Politics.Enabled) e.Add(p + " needs the politics module (settings.politics).");
                     if (ev.Type == "govern") Need(ev.Nation, "nation");

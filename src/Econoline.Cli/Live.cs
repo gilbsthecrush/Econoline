@@ -76,7 +76,7 @@ namespace Econoline.Cli
             name = world.Definition.Name,
             startYear = world.Definition.StartYear,
             currency = world.Definition.Currency,
-            measures = world.Measures.Select(m => m.Name), info = world.Measures.Select(m => new { name = m.Name, module = m.Module, title = m.Title, unit = m.Unit, note = m.Note }), housing = world.HousingOn, politics = world.PoliticsOn,
+            measures = world.Measures.Select(m => m.Name), info = world.Measures.Select(m => new { name = m.Name, module = m.Module, title = m.Title, unit = m.Unit, note = m.Note }), housing = world.HousingOn, politics = world.PoliticsOn, currencies = world.CurrenciesOn,
             nations = world.Nations.Select(n => new { id = n.Id, name = n.Name }),
             towns = world.Towns.Select(t => { var d = world.Definition.Towns.Find(x => x.Id == t.Id); return new { id = t.Id, name = t.Name, x = d?.X, y = d?.Y }; }),
             routes = world.Routes.Select(r => new { a = r.A.Id, b = r.B.Id, km = r.DistanceKm, sea = r.Sea }),
@@ -84,6 +84,8 @@ namespace Econoline.Cli
             recipes = world.Definition.Recipes.Select(r => r.Id),
             war = world.Settings.War.Enabled,
         };
+
+        object Money(Currency c) => c == null ? null : new { name = c.Name, worth = Math.Round(world.ValueOf(c)), heldTo = c.PegTo?.Name };
 
         double[] Values(Tally t) => world.Measures.Select(m => Math.Round(t[m.Name], 2)).ToArray();
 
@@ -112,6 +114,7 @@ namespace Econoline.Cli
                 {
                     id = n.Id, tariffBp = n.TariffBp, openBorders = n.OpenBorders, rateBp = n.Bank?.PolicyRateBp, draftBp = n.DraftBp,
                     party = n.Government?.Name, runsItself = !n.PlayerRun, election = n.NextElectionDay, worries = world.PoliticsOn ? Worries(n) : null,
+                    money = Money(world.CurrencyOf(n)),
                     atWarWith = world.Wars.Where(w => w.Active && w.Involves(n)).Select(w => (w.Attacker == n ? w.Defender : w.Attacker).Id),
                 }),
                 towns = world.Towns.Select(t => new

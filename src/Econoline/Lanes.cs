@@ -21,6 +21,8 @@ namespace Econoline
         internal readonly Dictionary<string, long> Flows = new Dictionary<string, long>();
         internal readonly List<Account> Payees = new List<Account>();
         internal readonly List<long> Dues = new List<long>();
+        /// <summary>Payments into another currency: they are exchanged when every town is done.</summary>
+        internal readonly List<(int currency, Account to, long amount)> Abroad = new List<(int, Account, long)>();
 
         internal Lane(Rng rng, int goods) { Rng = rng; Produced = new long[goods]; Consumed = new long[goods]; }
 
@@ -33,7 +35,7 @@ namespace Econoline
         internal void Reset()
         {
             Array.Clear(Produced, 0, Produced.Length); Array.Clear(Consumed, 0, Consumed.Length);
-            Flows.Clear(); Payees.Clear(); Dues.Clear();
+            Flows.Clear(); Payees.Clear(); Dues.Clear(); Abroad.Clear();
         }
 
         internal static void Forbid(string what)
